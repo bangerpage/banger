@@ -321,6 +321,17 @@ describe("inline emphasis", () => {
       [selector, props] as const,
     );
 
+  it("a link takes the colour of the text around it", async () => {
+    const d = await deck(
+      "{}",
+      `<bang-frame id="a" tone="accent"><bang-text id="t">See <a id="l" href="https://example.com">example.com</a></bang-text></bang-frame>`,
+      "light",
+    );
+    const s = await style(d.page, "#l", ["color", "textDecorationLine"]);
+    expect(s.color).toBe((await style(d.page, "#t", ["color"])).color);
+    expect(s.textDecorationLine).toBe("underline");
+  });
+
   it("AC-EMPH-1 renders b one step heavier and br as a line break", async () => {
     const light = await deck("{}", EMPH, "light");
     expect((await style(light.page, "#tx b", ["fontWeight"])).fontWeight).toBe("700");

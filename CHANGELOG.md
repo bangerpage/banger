@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+### Runtime (`@bangerpage/core`)
+
+- A link (`<a href>`) in a frame takes the colour of the text around it, with an underline, instead of the browser's blue, which could not be read on an accent or inverse ground.
+
+### Skill
+
+- The nesting section explains how small a parent's own content reads on its stop (divided by the larger number of its `span`), how to make the children's cells visible from the parent (`tone` or a `bang-card grow`), what to do with more than six children (group them and nest grandchildren, or split the parent), and what `overview` shows in a deck with nested frames.
+- `reference/components.md` gives the px of each size (`xs` to `2xl`) for text and `bang-shape`, and `reference/patterns.md` says how to write a link in running text.
+
 ## 0.3.0
 
 ### Runtime (`@bangerpage/core`)

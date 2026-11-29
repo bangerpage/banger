@@ -46,6 +46,7 @@ bang-frame:not([valign="spread"]):has(> bang-title:first-child) > :nth-last-chil
 bang-frame:not([valign="spread"]):has(> bang-frame) > bang-title:first-child { margin-bottom: 0; }
 bang-frame:not([valign="spread"]):has(> bang-frame) > :nth-last-child(1 of :not(bang-frame, bang-free[overlay])) { margin-bottom: auto; }
 /* Inline emphasis lives in the document: ::slotted() cannot reach a <mark> inside a list's li. The text colour is pinned to ink so the highlight contrast check holds whatever the surrounding tone. */
+bang-frame a { color: inherit; text-decoration-thickness: 0.06em; text-underline-offset: 0.15em; }
 bang-text mark, bang-title mark, bang-list mark { color: var(--bang-color-ink); background: linear-gradient(transparent 60%, var(--bang-highlight, color-mix(in srgb, var(--bang-color-signal) 40%, transparent)) 60%); -webkit-box-decoration-break: clone; box-decoration-break: clone; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 /* Tone frames flip the text colour and put signal or ink behind it, so a light band would swallow the text; underline in the text colour instead. */
 bang-frame[tone="accent"] :is(bang-text, bang-title, bang-list) mark, bang-frame[tone="inverse"] :is(bang-text, bang-title, bang-list) mark { color: inherit; background: linear-gradient(transparent 88%, currentColor 88%); }

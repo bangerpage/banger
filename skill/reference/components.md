@@ -4,6 +4,8 @@
 
 Every element accepts these global attributes: `id` `lang` `dir` `data-step` `aria-*` `role`. Never write a `style` attribute except inside `bang-free`; pick values from the attributes below instead.
 
+The sizes `xs` `s` `m` `l` `xl` `2xl` are 28, 36, 48, 64, 96, 144 px in a 1920x1080 frame: the font size of text, and the height of a `bang-shape`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.
+
 ## bang-card
 
 A box that stacks its children. `panel` is a framed surface (the custom theme's `cardShadow` and `cardRadius` change

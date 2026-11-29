@@ -55,8 +55,14 @@ function attributeRows(decl) {
   });
 }
 
+/** The size tokens as [name, px] pairs, read from the generated theme CSS. */
+function readSizes() {
+  const css = readFileSync(join(coreRoot, "src/theme/theme.generated.ts"), "utf8");
+  return [...css.matchAll(/--bang-size-([a-z0-9]+): (\d+)px;/g)].map((m) => [m[1], Number(m[2])]);
+}
+
 /** Markdown for `skill/reference/components.md`, from a parsed `custom-elements.json`. */
-export function renderComponentsMd(manifest) {
+export function renderComponentsMd(manifest, sizes = readSizes()) {
   const decls = manifest.modules
     .flatMap((module) => module.declarations ?? [])
     .filter((decl) => decl.kind === "class" && decl.tagName)
@@ -67,6 +73,8 @@ export function renderComponentsMd(manifest) {
     "# Components",
     "",
     `Every element accepts these global attributes: ${GLOBAL_ATTRS.map((a) => `\`${a}\``).join(" ")}. Never write a \`style\` attribute except inside \`bang-free\`; pick values from the attributes below instead.`,
+    "",
+    `The sizes ${sizes.map(([k]) => `\`${k}\``).join(" ")} are ${sizes.map(([, v]) => v).join(", ")} px in a 1920x1080 frame: the font size of text, and the height of a \`bang-shape\`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.`,
     "",
   ];
   for (const decl of decls) {
