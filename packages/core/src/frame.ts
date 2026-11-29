@@ -155,8 +155,8 @@ ${unsafeCSS(
 
   /**
    * A large name shown over the frame when the camera is far away (the overview, or a stop on another frame), with the
-   * content faded behind it. It fades out as the camera comes close. Use it to name a place on a map or a chapter.
-   * Experimental, made for `format="map"`; it may change in any release.
+   * content faded behind it. It fades out as the camera comes close. Use it to name a place on a map, a chapter, or a
+   * child frame seen from its parent. Experimental; it may change in any release.
    * In a deck with `languages`, write `label-<language>` (for example `label-en`) for each other language; a language without one shows `label`.
    */
   @property() label?: string;

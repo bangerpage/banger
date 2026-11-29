@@ -58,7 +58,7 @@ describe("nested frames cli", () => {
   });
 
   it("check warns when the parent's own content is under a child frame", async () => {
-    const deck = await deckCopy("covered", (html) => html.replace('id="a" at="0,2"', 'id="a" at="0,1"'));
+    const deck = await deckCopy("covered", (html) => html.replace('id="a" at="0,2"', 'id="a" at="0,0"'));
     const result = await runBin(["check", deck]);
     expect(result.code).toBe(1);
     expect(result.stdout + result.stderr).toContain('bang-text#verdict: it is under the child frame frame "a"');
