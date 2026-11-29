@@ -298,13 +298,16 @@ describe("nested frames", () => {
     expect(outside).toEqual(
       expect.arrayContaining([expect.stringContaining('frame "b": its at/span put it outside its parent frame "whole"')]),
     );
-    const fitted = await open(deck().replace('<bang-frame id="b" at="1,1">', '<bang-frame id="b" at="1,1" label="エンジニアリング戦略">'));
-    const label = await fitted.page.evaluate(() => {
-      const l = document.getElementById("b")!.shadowRoot!.querySelector<HTMLElement>(".label")!;
-      return parseFloat(getComputedStyle(l).fontSize);
-    });
-    // 216px is the label's full size; "エンジニアリング" does not fit on one line of a frame at that size.
-    expect(label).toBeLessThan(216);
+    const fitted = await open(
+      deck()
+        .replace('<bang-frame id="b" at="1,1">', '<bang-frame id="b" at="1,1" label="エンジニアリング戦略">')
+        .replace('<bang-frame id="a" at="0,1">', '<bang-frame id="a" at="0,1" label="短い">'),
+    );
+    const labelSize = (id: string) =>
+      fitted.page.evaluate((i) => parseFloat(getComputedStyle(document.getElementById(i)!.shadowRoot!.querySelector(".label")!).fontSize), id);
+    // 216px is the label's full size; "エンジニアリング戦略" does not fit on one line of a frame at that size.
+    expect(await labelSize("b")).toBeLessThan(216);
+    expect(await labelSize("a")).toBe(await labelSize("b"));
     const longLabel = deck().replace('<bang-frame id="b" at="1,1">', '<bang-frame id="b" at="1,1" label="Supercalifragilisticexpialidociousness">');
     expect(await warnings(longLabel)).toEqual([]);
     const twice = await warnings(deck({ stops: `<bang-stop frame="whole"></bang-stop><bang-stop frame="whole" steps="1"></bang-stop>` }));

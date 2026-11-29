@@ -206,10 +206,19 @@ ${unsafeCSS(
     this.fitLabel();
   }
 
-  /** Shrinks the label (to 60% at most) until each part between spaces fits on a line. */
+  /** The size this frame's own label fits at, in px; 0 without a label. */
+  private labelFit = 0;
+
+  /**
+   * Shrinks the label (to 60% at most) until each part between spaces fits on a line, then gives every labelled frame
+   * with the same parent the smallest of their sizes, so labels side by side read as one set.
+   */
   private fitLabel(): void {
     const el = this.renderRoot.querySelector<HTMLElement>(".label");
-    if (!el) return;
+    if (!el) {
+      this.labelFit = 0;
+      return;
+    }
     el.style.removeProperty("font-size");
     el.style.overflowWrap = "normal";
     let size = parseFloat(getComputedStyle(el).fontSize);
@@ -218,6 +227,12 @@ ${unsafeCSS(
       el.style.fontSize = `${size}px`;
     }
     el.style.removeProperty("overflow-wrap");
+    this.labelFit = size;
+    const siblings = [...(this.parentElement?.children ?? [])].filter(
+      (c): c is BangFrame => c instanceof BangFrame && c.labelFit > 0,
+    );
+    const smallest = Math.min(...siblings.map((f) => f.labelFit));
+    for (const f of siblings) f.renderRoot.querySelector<HTMLElement>(".label")?.style.setProperty("font-size", `${smallest}px`);
   }
 
   render() {

@@ -9,7 +9,7 @@
 - A frame that holds child frames packs its own content at the top, whether or not it opens with a `bang-title`.
 - `banger check` warns when two stops in a row show the same picture, such as a stop without `steps` (which reveals every step) followed by a stop on the same frame with the last step.
 - A frame's `label` is no longer described as made for `format="map"`: it also names a child frame when the camera is on its parent.
-- A frame's `label` shrinks (to 60% at most) until each part between spaces fits on a line, with a wider margin at the sides, and breaks only at spaces and punctuation. A label still too long breaks inside instead of widening the frame, which shifted the frame's content and was reported as content that does not fit. The frame's `crumb` fades with its content while the label shows.
+- A frame's `label` shrinks (to 60% at most) until each part between spaces fits on a line, with a wider margin at the sides, and breaks only at spaces and punctuation. Labelled frames with the same parent share the smallest of their sizes. A label still too long breaks inside instead of widening the frame, which shifted the frame's content and was reported as content that does not fit. The frame's `crumb` fades with its content while the label shows.
 
 ### Skill
 
