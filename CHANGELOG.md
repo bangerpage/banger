@@ -9,12 +9,12 @@
 - A frame that holds child frames packs its own content at the top, whether or not it opens with a `bang-title`.
 - `banger check` warns when two stops in a row show the same picture, such as a stop without `steps` (which reveals every step) followed by a stop on the same frame with the last step.
 - A frame's `label` is no longer described as made for `format="map"`: it also names a child frame when the camera is on its parent.
-- A `label` too long for its frame breaks onto another line instead of widening the frame, which shifted the frame's content and was reported as content that does not fit. The frame's `crumb` fades with its content while the label shows.
+- A frame's `label` shrinks (to 60% at most) until each part between spaces fits on a line, with a wider margin at the sides, and breaks only at spaces and punctuation. A label still too long breaks inside instead of widening the frame, which shifted the frame's content and was reported as content that does not fit. The frame's `crumb` fades with its content while the label shows.
 
 ### Skill
 
 - The skill describes when and how to nest frames, with a full example in `reference/patterns.md`.
-- The skill tells the agent to use a square `span` for a parent, and `label` to name a child seen from its parent.
+- The skill tells the agent to prefer a square `span` for a parent (but not to leave cells empty to get one), and `label` to name a child seen from its parent.
 - The skill asks about other-language audiences while agreeing on the outline, adds a language to the same deck instead of copying it, and tells the author how viewers switch languages (`?lang=`, the browser language, the `l` key, `--lang`).
 
 ## 0.2.4

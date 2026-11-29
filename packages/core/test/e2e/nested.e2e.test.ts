@@ -298,6 +298,13 @@ describe("nested frames", () => {
     expect(outside).toEqual(
       expect.arrayContaining([expect.stringContaining('frame "b": its at/span put it outside its parent frame "whole"')]),
     );
+    const fitted = await open(deck().replace('<bang-frame id="b" at="1,1">', '<bang-frame id="b" at="1,1" label="エンジニアリング戦略">'));
+    const label = await fitted.page.evaluate(() => {
+      const l = document.getElementById("b")!.shadowRoot!.querySelector<HTMLElement>(".label")!;
+      return parseFloat(getComputedStyle(l).fontSize);
+    });
+    // 216px is the label's full size; "エンジニアリング" does not fit on one line of a frame at that size.
+    expect(label).toBeLessThan(216);
     const longLabel = deck().replace('<bang-frame id="b" at="1,1">', '<bang-frame id="b" at="1,1" label="Supercalifragilisticexpialidociousness">');
     expect(await warnings(longLabel)).toEqual([]);
     const twice = await warnings(deck({ stops: `<bang-stop frame="whole"></bang-stop><bang-stop frame="whole" steps="1"></bang-stop>` }));

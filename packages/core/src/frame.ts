@@ -73,13 +73,13 @@ ${unsafeCSS(
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: var(--bang-space-24);
+      padding: var(--bang-space-24) calc(var(--bang-space-24) * 1.5);
       box-sizing: border-box;
       text-align: center;
       overflow: hidden;
       text-wrap: balance;
-      word-break: auto-phrase;
-      /* A phrase wider than the frame breaks inside instead of widening the frame, which would scroll its content. */
+      /* A label is a short name: it breaks only at spaces, and fitLabel shrinks it so each part fits. What is still too wide breaks inside instead of widening the frame, which would scroll its content. */
+      word-break: keep-all;
       overflow-wrap: anywhere;
       font-family: var(--bang-font-display);
       font-weight: var(--bang-heading-weight, 800);
@@ -179,6 +179,45 @@ ${unsafeCSS(
     const lang = this.closest("bang-root")?.getAttribute("lang")?.toLowerCase();
     const localized = lang ? this.getAttribute(`${name}-${lang}`)?.trim() : "";
     return localized || this[name]?.trim() || "";
+  }
+
+  private resizes?: ResizeObserver;
+  private readonly refit = () => this.fitLabel();
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // Web fonts change the label's width, so fit it again whenever fonts finish loading.
+    document.fonts?.addEventListener("loadingdone", this.refit);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    document.fonts?.removeEventListener("loadingdone", this.refit);
+    this.resizes?.disconnect();
+    this.resizes = undefined;
+  }
+
+  protected updated(): void {
+    // The root sizes the frame after it renders, so the label is fitted again whenever the frame's size changes.
+    if (!this.resizes && typeof ResizeObserver !== "undefined") {
+      this.resizes = new ResizeObserver(this.refit);
+      this.resizes.observe(this);
+    }
+    this.fitLabel();
+  }
+
+  /** Shrinks the label (to 60% at most) until each part between spaces fits on a line. */
+  private fitLabel(): void {
+    const el = this.renderRoot.querySelector<HTMLElement>(".label");
+    if (!el) return;
+    el.style.removeProperty("font-size");
+    el.style.overflowWrap = "normal";
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    for (let i = 0; i < 4 && el.scrollWidth > el.clientWidth + 1; i++) {
+      size *= 0.88;
+      el.style.fontSize = `${size}px`;
+    }
+    el.style.removeProperty("overflow-wrap");
   }
 
   render() {
