@@ -76,8 +76,11 @@ ${unsafeCSS(
       padding: var(--bang-space-24);
       box-sizing: border-box;
       text-align: center;
+      overflow: hidden;
       text-wrap: balance;
       word-break: auto-phrase;
+      /* A phrase wider than the frame breaks inside instead of widening the frame, which would scroll its content. */
+      overflow-wrap: anywhere;
       font-family: var(--bang-font-display);
       font-weight: var(--bang-heading-weight, 800);
       letter-spacing: var(--bang-heading-tracking, -0.03em);
@@ -87,7 +90,8 @@ ${unsafeCSS(
       opacity: calc(1 - var(--bang-near, 1));
       pointer-events: none;
     }
-    :host([label]) ::slotted(:not(bang-frame)) {
+    :host([label]) ::slotted(:not(bang-frame)),
+    :host([label]) .crumb {
       opacity: calc(0.12 + 0.88 * var(--bang-near, 1));
     }
     .fog {

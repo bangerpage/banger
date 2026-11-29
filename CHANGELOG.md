@@ -9,6 +9,7 @@
 - A frame that holds child frames packs its own content at the top, whether or not it opens with a `bang-title`.
 - `banger check` warns when two stops in a row show the same picture, such as a stop without `steps` (which reveals every step) followed by a stop on the same frame with the last step.
 - A frame's `label` is no longer described as made for `format="map"`: it also names a child frame when the camera is on its parent.
+- A `label` too long for its frame breaks onto another line instead of widening the frame, which shifted the frame's content and was reported as content that does not fit. The frame's `crumb` fades with its content while the label shows.
 
 ### Skill
 

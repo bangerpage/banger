@@ -298,6 +298,8 @@ describe("nested frames", () => {
     expect(outside).toEqual(
       expect.arrayContaining([expect.stringContaining('frame "b": its at/span put it outside its parent frame "whole"')]),
     );
+    const longLabel = deck().replace('<bang-frame id="b" at="1,1">', '<bang-frame id="b" at="1,1" label="Supercalifragilisticexpialidociousness">');
+    expect(await warnings(longLabel)).toEqual([]);
     const twice = await warnings(deck({ stops: `<bang-stop frame="whole"></bang-stop><bang-stop frame="whole" steps="1"></bang-stop>` }));
     expect(twice).toEqual(expect.arrayContaining([expect.stringContaining('stops 1 and 2 on frame "whole" show the same picture')]));
     const wrapped = await warnings(deck({ wrapB: true }));
