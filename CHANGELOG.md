@@ -8,8 +8,13 @@
 - `banger check` warns when a child frame is outside its parent, when an element sits between a child and its parent, and when the parent's own content is under a child frame, where it would be hidden.
 - A frame that holds child frames packs its own content at the top, whether or not it opens with a `bang-title`.
 - `banger check` warns when two stops in a row show the same picture, such as a stop without `steps` (which reveals every step) followed by a stop on the same frame with the last step.
+- Nested frames and a frame's `label` are beta: they are checked and supported, but how a parent lays out its own content and how a label is sized may still change in a minor release. `format="map"` stays experimental.
 - A frame's `label` is no longer described as made for `format="map"`: it also names a child frame when the camera is on its parent.
 - A frame's `label` shrinks (to 60% at most) until each part between spaces fits on a line, with a wider margin at the sides, and breaks only at spaces and punctuation. Labelled frames with the same parent share the smallest of their sizes. A label still too long breaks inside instead of widening the frame, which shifted the frame's content and was reported as content that does not fit. The frame's `crumb` fades with its content while the label shows.
+
+### Examples and docs
+
+- `examples/nested` is a deck in English and Japanese that shows a whole picture on a parent frame, zooms into each child and comes back. The README describes nested frames, with a picture.
 
 ### Skill
 

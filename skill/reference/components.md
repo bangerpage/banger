@@ -94,6 +94,7 @@ A 1920x1080 area of the canvas. Content that does not fit is clipped.
 
 A `bang-frame` written directly inside another `bang-frame` is a child: it sits in the parent's cells and has its own stops.
 Write the children after the parent's own content (and before a `bang-free[overlay]`).
+Nesting is beta: how a parent lays out its own content may still change in a minor release.
 
 | Attribute | Values | Default | Description |
 | --- | --- | --- | --- |
@@ -102,7 +103,7 @@ Write the children after the parent's own content (and before a `bang-free[overl
 | `tone` | `default`, `accent`, `inverse` | `default` | The frame's ground: `default` uses the theme's paper, `accent` the theme's signal, `inverse` the theme's ink. Text colours follow so they stay readable. Use it for covers and section dividers. |
 | `ground` | `default`, `cover` | `default` | Which ground the frame uses. `cover` applies the custom theme's `coverGradient`; `tone` wins over it, and without a `coverGradient` the normal ground stays. |
 | `crumb` | string | - | A bold heading-size line (36px) at the top left, inside the top margin. It does not move the content and is cut to one line. In a deck with `languages`, write `crumb-<language>` (for example `crumb-en`) for each other language; a language without one shows `crumb`. |
-| `label` | string | - | A large name shown over the frame when the camera is far away (the overview, or a stop on another frame), with the content faded behind it. It fades out as the camera comes close. Use it to name a place on a map, a chapter, or a child frame seen from its parent. Experimental; it may change in any release. In a deck with `languages`, write `label-<language>` (for example `label-en`) for each other language; a language without one shows `label`. |
+| `label` | string | - | A large name shown over the frame when the camera is far away (the overview, or a stop on another frame), with the content faded behind it. It fades out as the camera comes close. Use it to name a place on a map, a chapter, or a child frame seen from its parent. Beta: how it is sized may still change in a minor release. In a deck with `languages`, write `label-<language>` (for example `label-en`) for each other language; a language without one shows `label`. |
 | `valign` | `center`, `spread` | `center` | Vertical position of the children. `center` centres them; `spread` puts the first child at the top and the last at the bottom, with the rest between. Use it to split a cover's title from the name. With one child it sits at the top. |
 
 Slots:

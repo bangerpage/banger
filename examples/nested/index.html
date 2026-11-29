@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banger nested frames</title>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.0/dist/index.js"></script>
+<bang-root theme="light" languages="en ja">
+  <bang-frame id="cover" at="0,0" tone="accent">
+    <bang-stack gap="l">
+      <bang-title size="2xl">
+        <span lang="en">Halving our build time</span>
+        <span lang="ja">ビルドの時間を半分にした話</span>
+      </bang-title>
+      <bang-text size="l" lang="en">The whole picture first, then each part up close</bang-text>
+      <bang-text size="l" lang="ja">まず全体を見せて、それから 1 つずつ寄る</bang-text>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="moves" at="1,0" span="3,2">
+    <bang-stack gap="l">
+      <bang-title size="2xl">
+        <span lang="en">Three moves, one build</span>
+        <span lang="ja">3 つの手で、1 つのビルドを速くする</span>
+      </bang-title>
+      <bang-title size="xl" tone="accent" data-step="1">
+        <span lang="en">Each move was small. Together: 18 minutes became 8.</span>
+        <span lang="ja">1 つずつは小さな手。重ねると 18 分が 8 分になった</span>
+      </bang-title>
+    </bang-stack>
+    <bang-frame id="measure" at="0,1" label="Measure" label-ja="測る" crumb="1 / 3" crumb-ja="1 / 3" tone="inverse">
+      <bang-stack gap="l">
+        <bang-title size="xl">
+          <span lang="en">Measure first</span>
+          <span lang="ja">まず測る</span>
+        </bang-title>
+        <bang-stat lang="en" value="60%" label="of the time went into installing the same dependencies" label-size="l" size="2xl" tone="accent"></bang-stat>
+        <bang-stat lang="ja" value="60%" label="の時間が、毎回同じ依存を入れ直すことに使われていた" label-size="l" size="2xl" tone="accent"></bang-stat>
+      </bang-stack>
+    </bang-frame>
+    <bang-frame id="cache" at="1,1" label="Cache" label-ja="とっておく" crumb="2 / 3" crumb-ja="2 / 3" tone="inverse">
+      <bang-stack gap="l">
+        <bang-title size="xl">
+          <span lang="en">Keep what does not change</span>
+          <span lang="ja">変わらないものはとっておく</span>
+        </bang-title>
+        <bang-stat lang="en" value="−6 min" label="by caching the package store, keyed by the lockfile" label-size="l" size="2xl" tone="accent"></bang-stat>
+        <bang-stat lang="ja" value="−6 分" label="lockfile ごとにパッケージの置き場をキャッシュした" label-size="l" size="2xl" tone="accent"></bang-stat>
+      </bang-stack>
+    </bang-frame>
+    <bang-frame id="split" at="2,1" label="Split" label-ja="分ける" crumb="3 / 3" crumb-ja="3 / 3" tone="inverse">
+      <bang-stack gap="l">
+        <bang-title size="xl">
+          <span lang="en">Split the tests</span>
+          <span lang="ja">テストを分ける</span>
+        </bang-title>
+        <bang-stat lang="en" value="−4 min" label="by running the tests in four shards at once" label-size="l" size="2xl" tone="accent"></bang-stat>
+        <bang-stat lang="ja" value="−4 分" label="テストを 4 つに分けて同時に流した" label-size="l" size="2xl" tone="accent"></bang-stat>
+      </bang-stack>
+    </bang-frame>
+  </bang-frame>
+
+  <bang-frame id="next" at="4,0" span="2,2">
+    <bang-stack gap="l">
+      <bang-title size="2xl">
+        <span lang="en">What we try next</span>
+        <span lang="ja">次に試すこと</span>
+      </bang-title>
+      <bang-title size="xl" tone="muted">
+        <span lang="en">Two ideas, each worth a closer look</span>
+        <span lang="ja">寄って見ておきたい 2 つの案</span>
+      </bang-title>
+    </bang-stack>
+    <bang-frame id="remote" at="0,1" label="Share the cache" label-ja="共有する" tone="accent">
+      <bang-title size="xl">
+        <span lang="en">Share the cache across machines</span>
+        <span lang="ja">キャッシュをマシンの間で共有する</span>
+      </bang-title>
+      <bang-list size="l" step="1">
+        <li lang="en">A fresh runner starts warm</li>
+        <li lang="ja">新しい runner も温まった状態で始まる</li>
+        <li lang="en">Laptops reuse what CI built</li>
+        <li lang="ja">手元のマシンが CI の作ったものを使える</li>
+      </bang-list>
+    </bang-frame>
+    <bang-frame id="skip" at="1,1" label="Skip work" label-ja="飛ばす" tone="accent">
+      <bang-title size="xl">
+        <span lang="en">Skip what a change cannot affect</span>
+        <span lang="ja">変更が届かない所は飛ばす</span>
+      </bang-title>
+      <bang-list size="l" step="1">
+        <li lang="en">Build only the packages a change touches</li>
+        <li lang="ja">変更が触れた package だけを build する</li>
+        <li lang="en">Run only the tests that import them</li>
+        <li lang="ja">それを読み込むテストだけを流す</li>
+      </bang-list>
+    </bang-frame>
+  </bang-frame>
+
+  <bang-frame id="end" at="0,1" tone="inverse">
+    <bang-stack gap="l">
+      <bang-title size="2xl">
+        <span lang="en">Show the whole.<br>Then zoom in.</span>
+        <span lang="ja">全体を見せてから、<br>寄って話す</span>
+      </bang-title>
+      <bang-text size="l" tone="muted" lang="en">Each part sits inside the picture it belongs to.</bang-text>
+      <bang-text size="l" tone="muted" lang="ja">どの話も、それが属する全体の絵の中にある</bang-text>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-path>
+    <bang-stop frame="cover"><bang-notes lang="en">One sentence: we halved the build time.</bang-notes><bang-notes lang="ja">一言で: ビルドの時間を半分にした。</bang-notes></bang-stop>
+    <bang-stop frame="moves" steps="0"><bang-notes lang="en">The whole picture: three moves.</bang-notes><bang-notes lang="ja">全体の絵: 3 つの手。</bang-notes></bang-stop>
+    <bang-stop frame="measure"><bang-notes lang="en">Zoom into the first move.</bang-notes><bang-notes lang="ja">1 つ目に寄る。</bang-notes></bang-stop>
+    <bang-stop frame="cache"><bang-notes lang="en">Slide to the next one.</bang-notes><bang-notes lang="ja">隣へ滑る。</bang-notes></bang-stop>
+    <bang-stop frame="split"></bang-stop>
+    <bang-stop frame="moves" steps="1"><bang-notes lang="en">Back to the whole, with the result.</bang-notes><bang-notes lang="ja">全体に戻って、結果を出す。</bang-notes></bang-stop>
+    <bang-stop frame="next"></bang-stop>
+    <bang-stop frame="remote"></bang-stop>
+    <bang-stop frame="skip"></bang-stop>
+    <bang-stop frame="end"></bang-stop>
+    <bang-stop overview><bang-notes lang="en">Pull back to the whole canvas.</bang-notes><bang-notes lang="ja">キャンバス全体に引く。</bang-notes></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>

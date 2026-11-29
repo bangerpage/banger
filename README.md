@@ -27,7 +27,7 @@ Save this as `index.html` and open it in a browser. Press the right arrow to mov
 <!doctype html>
 <meta charset="utf-8">
 <title>My talk</title>
-<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.0-rc.5/dist/index.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.0/dist/index.js"></script>
 <bang-root theme="light">
   <bang-frame id="hello" at="0,0">
     <bang-title>Hello</bang-title>
@@ -103,6 +103,32 @@ An element with a `lang` is shown only while that language is selected; elements
 
 `banger check` renders every language and reports translation mistakes, such as a missing `<li>` in one language. `banger snap` and `banger export --pdf` take `--lang <language>|all`.
 
+## Frames inside frames (beta)
+
+A `bang-frame` written directly inside another `bang-frame` becomes a child placed in the parent's cells. Show the whole picture on the parent, zoom into each child in turn, then come back to the parent for the conclusion: the audience keeps seeing where each part belongs.
+
+![A parent frame with its heading at the top and three child frames, each named by a large label](docs/images/nested-parent.png)
+
+```html
+<bang-frame id="moves" at="1,0" span="3,2">
+  <bang-title size="2xl">Three moves, one build</bang-title>
+  <bang-frame id="measure" at="0,1" label="Measure">...</bang-frame>
+  <bang-frame id="cache" at="1,1" label="Cache">...</bang-frame>
+  <bang-frame id="split" at="2,1" label="Split">...</bang-frame>
+</bang-frame>
+<bang-path>
+  <bang-stop frame="moves" steps="0"></bang-stop>
+  <bang-stop frame="measure"></bang-stop>
+  <bang-stop frame="cache"></bang-stop>
+  <bang-stop frame="split"></bang-stop>
+  <bang-stop frame="moves" steps="1"></bang-stop>
+</bang-path>
+```
+
+A child's `at` and `span` count the parent's cells, and the parent packs its own content at the top. `label` names a child while the camera is on its parent. `banger check` warns when a child is outside its parent or covers the parent's own content. `examples/nested/index.html` is a full deck in English and Japanese; it is also published at [banger.page/banger/nested](https://banger.page/banger/nested). Pin the runtime to `@bangerpage/core@0.3.0` or later for such a deck.
+
+Nested frames and `label` are beta: they are checked and supported, but how a parent lays out its own content may still change in a minor release. `format="map"` is experimental, which means its look and attributes may change in any release.
+
 ## Writing decks with AI
 
 `skill/` is an agent skill: `SKILL.md` describes the workflow and the rules, `reference/` lists every element, attribute and pattern, and `templates/starter.html` is the starting point. The skill text is in Japanese; the element reference is in English.
@@ -151,6 +177,7 @@ Every attribute and its values are in `skill/reference/components.md`.
 - `skill/`: the AI skill (`SKILL.md`, component reference, patterns, starter template).
 - `examples/showcase`: the deck in the pictures above.
 - `examples/minimal`: a small deck that shows the main components.
+- `examples/nested`: a deck in English and Japanese that zooms from a whole picture into its parts with nested frames.
 
 `bang-root format="map"` lays the frames out as an experimental map (ground, roads between linked frames, fog over the parts not yet reached). Its look and attributes may change in any release.
 

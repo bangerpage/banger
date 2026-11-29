@@ -27,7 +27,7 @@ Banger は、フレームをキャンバスの上に並べ、その間をカメ�
 <!doctype html>
 <meta charset="utf-8">
 <title>My talk</title>
-<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.0-rc.5/dist/index.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.0/dist/index.js"></script>
 <bang-root theme="light">
   <bang-frame id="hello" at="0,0">
     <bang-title>Hello</bang-title>
@@ -103,6 +103,32 @@ npx @bangerpage/cli export --pdf  # 停止点ごとに 1 ページの PDF
 
 `banger check` はすべての言語を描き、ある言語だけ `<li>` が足りないといった訳し忘れも知らせます。`banger snap` と `banger export --pdf` には `--lang <言語>|all` があります。
 
+## フレームの入れ子 (beta)
+
+`bang-frame` の直下に書いた `bang-frame` は、親のマスに置かれる子になります。親で全体の絵を見せ、子に 1 つずつ寄り、最後に親へ戻って結論を出せば、聞き手はそれぞれの話が全体のどこにあるかを見失いません。
+
+![見出しを上に置いた親のフレームと、大きな label で名前を示した 3 つの子のフレーム](docs/images/nested-parent.png)
+
+```html
+<bang-frame id="moves" at="1,0" span="3,2">
+  <bang-title size="2xl">Three moves, one build</bang-title>
+  <bang-frame id="measure" at="0,1" label="Measure">...</bang-frame>
+  <bang-frame id="cache" at="1,1" label="Cache">...</bang-frame>
+  <bang-frame id="split" at="2,1" label="Split">...</bang-frame>
+</bang-frame>
+<bang-path>
+  <bang-stop frame="moves" steps="0"></bang-stop>
+  <bang-stop frame="measure"></bang-stop>
+  <bang-stop frame="cache"></bang-stop>
+  <bang-stop frame="split"></bang-stop>
+  <bang-stop frame="moves" steps="1"></bang-stop>
+</bang-path>
+```
+
+子の `at` と `span` は親のマスで数え、親は自分の中身を上端に詰めます。`label` は、カメラが親にあるあいだ子の名前を大きく示します。`banger check` は、子が親からはみ出したときと、親の中身を子が覆ったときに知らせます。英語と日本語の 2 言語で書いた発表の全体が `examples/nested/index.html` にあり、[banger.page/banger/nested](https://banger.page/banger/nested) でも見られます。この書き方の発表は、ランタイムを `@bangerpage/core@0.3.0` 以降に固定してください。
+
+フレームの入れ子と `label` は beta です。確かめて支えている機能ですが、親が自分の中身を並べる方法は minor の版で変わることがあります。`format="map"` は実験的な機能で、見た目と属性はどの版でも変わることがあります。
+
 ## AI と書く
 
 `skill/` は AI のための skill です。`SKILL.md` に手順と決まり、`reference/` にすべての要素・属性・型の例、`templates/starter.html` にひな形があります。skill の本文は日本語、要素の一覧は英語です。
@@ -151,6 +177,7 @@ skill を入れた AI は、停止点の並びで構成を合意してから `in
 - `skill/`: AI のための skill (`SKILL.md`、要素の一覧、型の例、ひな形)。
 - `examples/showcase`: 上の画像の発表。
 - `examples/minimal`: 主な部品を使った小さな発表。
+- `examples/nested`: 入れ子のフレームで全体の絵から各部分へ寄る、英語と日本語の発表。
 
 `bang-root format="map"` にすると、フレームを地図のように並べます (地面、つながったフレームの間の道、まだ話していない場所にかかる霧)。実験的な機能で、見た目と属性はどの版でも変わることがあります。
 

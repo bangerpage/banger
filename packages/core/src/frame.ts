@@ -17,6 +17,7 @@ import { themeColorTokens } from "./theme/theme.generated.js";
  *
  * A `bang-frame` written directly inside another `bang-frame` is a child: it sits in the parent's cells and has its own stops.
  * Write the children after the parent's own content (and before a `bang-free[overlay]`).
+ * Nesting is beta: how a parent lays out its own content may still change in a minor release.
  *
  * @element bang-frame
  * @slot - The frame's content.
@@ -160,7 +161,7 @@ ${unsafeCSS(
   /**
    * A large name shown over the frame when the camera is far away (the overview, or a stop on another frame), with the
    * content faded behind it. It fades out as the camera comes close. Use it to name a place on a map, a chapter, or a
-   * child frame seen from its parent. Experimental; it may change in any release.
+   * child frame seen from its parent. Beta: how it is sized may still change in a minor release.
    * In a deck with `languages`, write `label-<language>` (for example `label-en`) for each other language; a language without one shows `label`.
    */
   @property() label?: string;
