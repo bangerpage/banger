@@ -6,10 +6,15 @@
 
 - A `bang-frame` can sit inside another `bang-frame`. The child's `at` and `span` count the cells of the parent's `span`, it stays 16:9, and it works as an ordinary frame for stops, steps, `region`, `focus` and `show`. Children of the same parent slide at the same size instead of pulling back. A deck with nested frames needs runtime 0.3.0 or later.
 - `banger check` warns when a child frame is outside its parent, when an element sits between a child and its parent, and when the parent's own content is under a child frame, where it would be hidden.
+- A frame that holds child frames packs its own content at the top, whether or not it opens with a `bang-title`.
+- `banger check` warns when two stops in a row show the same picture, such as a stop without `steps` (which reveals every step) followed by a stop on the same frame with the last step.
+- A frame's `label` is no longer described as made for `format="map"`: it also names a child frame when the camera is on its parent.
 
 ### Skill
 
 - The skill describes when and how to nest frames, with a full example in `reference/patterns.md`.
+- The skill tells the agent to use a square `span` for a parent, and `label` to name a child seen from its parent.
+- The skill asks about other-language audiences while agreeing on the outline, adds a language to the same deck instead of copying it, and tells the author how viewers switch languages (`?lang=`, the browser language, the `l` key, `--lang`).
 
 ## 0.2.4
 

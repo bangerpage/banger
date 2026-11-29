@@ -266,11 +266,17 @@ describe("nested frames", () => {
     expect(await opacity(page, "#a")).toBe(1);
   });
 
-  it("AC-10 the last piece of a parent's own content shares the free space with its title", async () => {
+  it("AC-10 a parent packs its own content at the top, with or without a leading title", async () => {
+    const margin = (page: Page, sel: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).marginBottom, sel);
     const html = deck({ stops: `<bang-stop frame="whole"></bang-stop>` })
       .replace('<bang-text id="verdict" data-step="1">Verdict</bang-text>', '<bang-text id="verdict">Verdict</bang-text>');
     const { page } = await open(html);
-    expect(await page.evaluate(() => getComputedStyle(document.getElementById("verdict")!).marginBottom)).not.toBe("0px");
+    expect(await margin(page, "#whole > bang-title")).toBe("0px");
+    expect(await margin(page, "#verdict")).not.toBe("0px");
+    const stacked = await open(
+      html.replace(/<bang-title>Whole<\/bang-title>\s*<bang-text id="verdict">Verdict<\/bang-text>/, '<bang-stack id="head"><bang-title>Whole</bang-title><bang-text>Verdict</bang-text></bang-stack>'),
+    );
+    expect(await margin(stacked.page, "#head")).not.toBe("0px");
     const overlay = html.replace(/(<bang-frame id="b"[^\n]*<\/bang-frame>)/, '$1<bang-free overlay></bang-free>');
     const withOverlay = await open(overlay);
     expect(await withOverlay.page.evaluate(() => getComputedStyle(document.getElementById("verdict")!).marginBottom)).not.toBe("0px");
@@ -292,6 +298,8 @@ describe("nested frames", () => {
     expect(outside).toEqual(
       expect.arrayContaining([expect.stringContaining('frame "b": its at/span put it outside its parent frame "whole"')]),
     );
+    const twice = await warnings(deck({ stops: `<bang-stop frame="whole"></bang-stop><bang-stop frame="whole" steps="1"></bang-stop>` }));
+    expect(twice).toEqual(expect.arrayContaining([expect.stringContaining('stops 1 and 2 on frame "whole" show the same picture')]));
     const wrapped = await warnings(deck({ wrapB: true }));
     expect(wrapped).toEqual(
       expect.arrayContaining([expect.stringContaining('frame "b": <div> sits between it and its parent frame "whole"')]),

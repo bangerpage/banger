@@ -814,6 +814,16 @@ export class BangRoot extends BangElement {
         out.push(`${sel}: kind="band" needs theme="custom" with a bandGradient; the surface color is used`);
       } else if (tone) out.push(`${sel}: kind="band" inside a frame with tone="${tone}" uses the surface color`);
     }
+    const stops = this.path.stops;
+    for (let i = 1; i < stops.length; i++) {
+      const [a, b] = [stops[i - 1], stops[i]];
+      if (a.kind !== b.kind || a.frame !== b.frame || a.focus !== b.focus || a.steps !== b.steps) continue;
+      if (a.region && b.region && JSON.stringify(a.region) !== JSON.stringify(b.region)) continue;
+      const where = a.frame ? ` on frame "${a.frame}"` : "";
+      out.push(
+        `stops ${i} and ${i + 1}${where} show the same picture; a stop without steps reveals every step, so give the earlier one a smaller steps or remove one`,
+      );
+    }
     return out;
   }
 
