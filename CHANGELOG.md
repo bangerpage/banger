@@ -16,12 +16,14 @@
 ### CLI (`@bangerpage/cli`)
 
 - `banger snap --sheet` shrinks every stop (every step with `--steps all`) onto `sheet-NN.png` pages of 4x5 cells in the out dir, each cell labelled with the stop number, frame id, step and language, so a deck can be reviewed in a few images. A cell with a failed component gets a red frame and the command exits 1.
+- `banger time [--slot <minutes>]` estimates how long the talk runs, per language, from the stops, steps and speaker notes, lists the stops without notes and the 5 longest, and compares the estimate with a slot. It is a rule of thumb and always exits 0.
 - `banger check` warns when a heading (`bang-title`, or the value of `bang-stat`) reads under 24px on a 1920x1080 screen at a stop, measured from the rendered page, so it follows the camera zoom and any transform. Other small text, too many child frames and empty cells are reported only in `--json` as `diagnostics` with `severity: "info"`; they do not change the output lines or the exit code.
 - `check --json` adds `diagnostics` only when there is at least one. Each has candidate `fixes`; `raise-size` carries `edits` that can be applied mechanically, the others are manual.
 
 ### Skill
 
 - `SKILL.md` and `reference/patterns.md` describe `banger snap --sheet` (review the whole deck on a few shrunk images; text and coordinates still come from `snap --stop N`).
+- `SKILL.md` describes `banger time` (estimate the length against a slot; what the estimate cannot know).
 - `SKILL.md` and `reference/patterns.md` describe `bang-pen` (a new "対象を指して丸囲みと矢印を重ねる" recipe), allow an `id` on `mark` / `b` / `i` / `span` for it, and say `bang-free overlay` is only for shapes it cannot draw.
 - `SKILL.md` and `reference/patterns.md` describe `data-lit` and `pending="fade"` (a new "段に合わせて濃くする" recipe), and `reference/components.md` lists them.
 - The nesting section explains how small a parent's own content reads on its stop, how to make the children's cells visible from the parent (`tone` or a `bang-card grow`), what to do with more than six children (group them and nest grandchildren, or split the parent), and what `overview` shows in a deck with nested frames.
