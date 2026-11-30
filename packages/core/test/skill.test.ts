@@ -68,6 +68,13 @@ describe("skill", () => {
     expect(renderComponentsMd(manifest)).toBe(md);
   });
 
+  it("AC-SEEN-20 SKILL.md explains the seen-size check and diagnostics", () => {
+    const md = read("skill/SKILL.md");
+    expect(md).toContain("seen-size");
+    expect(md).toContain("diagnostics");
+    expect(md).toContain("24px");
+  });
+
   it("AC-SKILL-4 SKILL.md has the front matter, headings and key guidance", () => {
     const md = read("skill/SKILL.md");
     expect(md).toMatch(/^---\nname: banger\n/);

@@ -5,10 +5,18 @@
 ### Runtime (`@bangerpage/core`)
 
 - A link (`<a href>`) in a frame takes the colour of the text around it, with an underline, instead of the browser's blue, which could not be read on an accent or inverse ground.
+- `ready()` returns `diagnostics`: structured findings about the current stop (text that reads under 24px on a 1920x1080 screen, too many child frames, empty cells of a parent), each with `measured` values and candidate `fixes`. The message of a `warning` diagnostic is also in `warnings`. `Diagnostic`, `Fix` and `FixEdit` are exported as types.
+- An element's id is escaped in the selectors the runtime reports, so an id such as `a.b` or `1x` finds its element.
+
+### CLI (`@bangerpage/cli`)
+
+- `banger check` warns when a heading (`bang-title`, or the value of `bang-stat`) reads under 24px on a 1920x1080 screen at a stop, measured from the rendered page, so it follows the camera zoom and any transform. Other small text, too many child frames and empty cells are reported only in `--json` as `diagnostics` with `severity: "info"`; they do not change the output lines or the exit code.
+- `check --json` adds `diagnostics` only when there is at least one. Each has candidate `fixes`; `raise-size` carries `edits` that can be applied mechanically, the others are manual.
 
 ### Skill
 
-- The nesting section explains how small a parent's own content reads on its stop (divided by the larger number of its `span`), how to make the children's cells visible from the parent (`tone` or a `bang-card grow`), what to do with more than six children (group them and nest grandchildren, or split the parent), and what `overview` shows in a deck with nested frames.
+- The nesting section explains how small a parent's own content reads on its stop, how to make the children's cells visible from the parent (`tone` or a `bang-card grow`), what to do with more than six children (group them and nest grandchildren, or split the parent), and what `overview` shows in a deck with nested frames.
+- The nesting section gives the measured zoom of a parent's stop (0.290 for `span="3,3"`, 0.229 for `4,3`) and says `banger check` warns about headings under 24px; the nested-map recipe in `reference/patterns.md` uses `span="3,2"` and a larger heading.
 - `reference/components.md` gives the px of each size (`xs` to `2xl`) for text and `bang-shape`, and `reference/patterns.md` says how to write a link in running text.
 
 ## 0.3.0
