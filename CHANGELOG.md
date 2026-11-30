@@ -16,6 +16,7 @@
 ### CLI (`@bangerpage/cli`)
 
 - `banger snap --sheet` shrinks every stop (every step with `--steps all`) onto `sheet-NN.png` pages of 4x5 cells in the out dir, each cell labelled with the stop number, frame id, step and language, so a deck can be reviewed in a few images. A cell with a failed component gets a red frame and the command exits 1.
+- `banger snap --diff <baseline>` re-renders the deck and lists the stops that look different from a baseline (another HTML file, a `snap` folder, or `git:<rev>`), matched by frame id so an inserted stop does not shift the rest. It prints changed, added and removed stops with the changed area, writes before | after | changed-area images to `diff-NN.png`, and with `--json` prints `items`, `summary`, `matchedBy`, `failed`, `images`, `baselineFailed` and `baselineMissingLanguages`. A difference does not change the exit code.
 - `banger time [--slot <minutes>]` estimates how long the talk runs, per language, from the stops, steps and speaker notes, lists the stops without notes and the 5 longest, and compares the estimate with a slot. It is a rule of thumb and always exits 0.
 - `banger check` warns when a heading (`bang-title`, or the value of `bang-stat`) reads under 24px on a 1920x1080 screen at a stop, measured from the rendered page, so it follows the camera zoom and any transform. Other small text, too many child frames and empty cells are reported only in `--json` as `diagnostics` with `severity: "info"`; they do not change the output lines or the exit code.
 - `check --json` adds `diagnostics` only when there is at least one. Each has candidate `fixes`; `raise-size` carries `edits` that can be applied mechanically, the others are manual.
@@ -23,6 +24,7 @@
 ### Skill
 
 - `SKILL.md` and `reference/patterns.md` describe `banger snap --sheet` (review the whole deck on a few shrunk images; text and coordinates still come from `snap --stop N`).
+- `SKILL.md` describes `banger snap --diff` (check that a fix changed only what it should, and what the comparison cannot see).
 - `SKILL.md` describes `banger time` (estimate the length against a slot; what the estimate cannot know).
 - `SKILL.md` and `reference/patterns.md` describe `bang-pen` (a new "対象を指して丸囲みと矢印を重ねる" recipe), allow an `id` on `mark` / `b` / `i` / `span` for it, and say `bang-free overlay` is only for shapes it cannot draw.
 - `SKILL.md` and `reference/patterns.md` describe `data-lit` and `pending="fade"` (a new "段に合わせて濃くする" recipe), and `reference/components.md` lists them.

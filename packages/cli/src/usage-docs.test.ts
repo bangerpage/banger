@@ -30,6 +30,20 @@ describe("docs mention snap --sheet (AC-DOC-1)", () => {
   });
 });
 
+describe("docs mention snap --diff (AC-DOC-1)", () => {
+  const docs: Array<[string, string]> = [
+    ["USAGE", USAGE],
+    ["README.md", read("../../../README.md")],
+    ["README.ja.md", read("../../../README.ja.md")],
+    ["packages/cli/README.md", read("../README.md")],
+    ["skill/SKILL.md", read("../../../skill/SKILL.md")],
+    [`CHANGELOG.md ${FEATURE_VERSION}`, section(read("../../../CHANGELOG.md"), FEATURE_VERSION)],
+  ];
+  it.each(docs)("%s", (_name, text) => {
+    expect(text).toContain("--diff");
+  });
+});
+
 describe("docs mention banger time (AC-DOC-1)", () => {
   const docs: Array<[string, string]> = [
     ["README.md", read("../../../README.md")],

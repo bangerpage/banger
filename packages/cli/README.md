@@ -10,6 +10,7 @@ banger preview      # preview with live reload
 banger check        # list the problems in every stop; exits 1 when there is any
 banger snap         # every stop as a 1920x1080 PNG
 banger snap --sheet # every stop shrunk onto a few images, to review the whole deck at a glance
+banger snap --diff git:HEAD # list the stops that changed since the last commit
 banger time --slot 30 # estimate the talk's length from the speaker notes
 banger export --pdf # one PDF page per stop
 banger skill install # give Claude Code the skill for writing decks
