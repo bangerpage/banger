@@ -7,6 +7,8 @@
 - A link (`<a href>`) in a frame takes the colour of the text around it, with an underline, instead of the browser's blue, which could not be read on an accent or inverse ground.
 - `ready()` returns `diagnostics`: structured findings about the current stop (text that reads under 24px on a 1920x1080 screen, too many child frames, empty cells of a parent), each with `measured` values and candidate `fixes`. The message of a `warning` diagnostic is also in `warnings`. `Diagnostic`, `Fix` and `FixEdit` are exported as types.
 - An element's id is escaped in the selectors the runtime reports, so an id such as `a.b` or `1x` finds its element.
+- `data-lit="n"` / `data-lit="n-m"` on any element shows it faded (opacity 0.5) outside the range of steps and at full strength inside it, so a talk can dim everything but the part being explained. The last step it names counts toward the frame's steps, `ready().warnings` reports an invalid value, and an element with both `data-step` and `data-lit` stays hidden until its step.
+- `bang-list` takes `pending="fade"`: items not yet reached show faintly instead of hidden. A list now marks unreached items with `data-bang-later` / `data-bang-ahead` and no longer writes `data-bang-hidden`, so `data-step` on an `li` and the list's `step` no longer override each other.
 
 ### CLI (`@bangerpage/cli`)
 
@@ -15,6 +17,7 @@
 
 ### Skill
 
+- `SKILL.md` and `reference/patterns.md` describe `data-lit` and `pending="fade"` (a new "段に合わせて濃くする" recipe), and `reference/components.md` lists them.
 - The nesting section explains how small a parent's own content reads on its stop, how to make the children's cells visible from the parent (`tone` or a `bang-card grow`), what to do with more than six children (group them and nest grandchildren, or split the parent), and what `overview` shows in a deck with nested frames.
 - The nesting section gives the measured zoom of a parent's stop (0.290 for `span="3,3"`, 0.229 for `4,3`) and says `banger check` warns about headings under 24px; the nested-map recipe in `reference/patterns.md` uses `span="3,2"` and a larger heading.
 - `reference/components.md` gives the px of each size (`xs` to `2xl`) for text and `bang-shape`, and `reference/patterns.md` says how to write a link in running text.

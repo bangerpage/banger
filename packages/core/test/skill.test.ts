@@ -255,6 +255,21 @@ describe("skill", () => {
     expect(md).toMatch(/`style` 属性.*`bang-free`/);
   });
 
+  it("AC-LIT-10 the skill explains data-lit and pending fade", () => {
+    const skill = read("skill/SKILL.md");
+    expect(skill).toContain("data-lit");
+    expect(skill).toContain('pending="fade"');
+    const section = patternSection("段に合わせて濃くする");
+    expect(section).toContain("```html");
+    expect(section).toContain("data-lit");
+    expect(section).toContain('pending="fade"');
+    expect(section).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\sstyle=/);
+    const components = read("skill/reference/components.md");
+    expect(components).toMatch(/`data-lit`/);
+    const list = components.split(/^## /m).find((s) => s.startsWith("bang-list\n")) ?? "";
+    expect(list).toContain("| `pending` |");
+  });
+
   it("AC-DOC-C3 patterns and components carry the bang-free recipes", () => {
     for (const heading of ["地図を逃げ道で組む", "曲線の矢印と丸囲みを重ねる"]) {
       const section = patternSection(heading);
