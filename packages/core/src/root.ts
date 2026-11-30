@@ -14,6 +14,7 @@ import {
   regionRect,
   retarget,
   contains,
+  frameRect,
   inflate,
   stageToCanvas,
   viewInside,
@@ -46,6 +47,7 @@ import {
   type PathModel,
   type StopModel,
 } from "./state.js";
+import { seenSizeDiagnostics, structureDiagnostics, type Diagnostic } from "./seen-check.js";
 import { readStop } from "./stop.js";
 import { readThemeJson } from "./theme-element.js";
 import { FRAME_TONES, frameToneColors, parseThemeJson, resolveTheme, type ThemeColorToken } from "./theme/custom.js";
@@ -1344,8 +1346,37 @@ export class BangRoot extends BangElement {
       extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings()],
     });
     this.refreshPose();
+    const diagnostics = this.seenDiagnostics();
     const warnings = new Set([...report.warnings, ...frameOverflowWarnings(this.frames)]);
-    return { ...report, warnings: [...warnings] };
+    for (const d of diagnostics) if (d.severity === "warning") warnings.add(d.message);
+    return { ...report, warnings: [...warnings], diagnostics };
+  }
+
+  /** How small the current stop's own text reads, and how its frame holds child frames. Measures the DOM as it is now. */
+  private seenDiagnostics(): Diagnostic[] {
+    const stop = this.path.stops[this.current.stop];
+    if (this.inOverview || !stop || stop.kind === "overview" || stop.frame === undefined) return [];
+    const entry = this.frames.find((f) => f.id === stop.frame);
+    const stageEl = this.renderRoot.querySelector<HTMLElement>(".stage");
+    const view = this.rectFor(this.current, false);
+    if (!entry || !stageEl || !view) return [];
+    const origin = stageEl.getBoundingClientRect();
+    const pose = this.pose;
+    const stage = this.stageNow;
+    const left = origin.left + stage.w / 2 + (view.x - pose.cx) * pose.zoom;
+    const top = origin.top + stage.h / 2 + (view.y - pose.cy) * pose.zoom;
+    const gap = this.isMap ? MAP_GAP : FRAME_GAP;
+    return [
+      ...seenSizeDiagnostics({
+        kind: stop.kind,
+        root: this,
+        frame: entry.el,
+        visible: { left, top, right: left + view.w * pose.zoom, bottom: top + view.h * pose.zoom },
+        stageHeight: stage.h,
+        spanZoom: (span) => poseFor(frameRect([0, 0], span, gap), stage).zoom,
+      }),
+      ...structureDiagnostics(entry.el),
+    ];
   }
 
 

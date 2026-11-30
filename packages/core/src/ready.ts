@@ -3,6 +3,7 @@ import { fontsSettled, loadFonts } from "./base-style.js";
 import { READY_TIMEOUT_MS, selectorOf } from "./element.js";
 import { freeWarnings } from "./free-check.js";
 import { inLanguage } from "./language.js";
+import type { Diagnostic } from "./seen-check.js";
 
 export function withTimeout<T>(promise: Promise<T>, ms: number, message = "timed out"): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -20,11 +21,16 @@ export interface ReadyFailure {
   reason: string;
 }
 
-/** Outcome of `ready()`: `ok` is false when any component failed; `warnings` are non-fatal (e.g. font fallbacks). */
+/**
+ * Outcome of `ready()`: `ok` is false when any component failed; `warnings` are non-fatal (e.g. font fallbacks).
+ * `diagnostics` (set by `bang-root`) are structured findings about the current stop; the `message` of every one with
+ * `severity: "warning"` is also in `warnings`.
+ */
 export interface ReadyReport {
   ok: boolean;
   failed: ReadyFailure[];
   warnings: string[];
+  diagnostics?: Diagnostic[];
 }
 
 export interface ReadyItem {

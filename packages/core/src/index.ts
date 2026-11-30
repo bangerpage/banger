@@ -21,4 +21,5 @@ export { BangRoot } from "./root.js";
 export { version } from "./version.js";
 export type { OverflowItem, RootMode, StopInfo, TextSample } from "./root.js";
 export type { ReadyFailure, ReadyReport } from "./ready.js";
+export type { Diagnostic, Fix, FixEdit } from "./seen-check.js";
 export type { ThemeDefinition } from "./theme/custom.js";

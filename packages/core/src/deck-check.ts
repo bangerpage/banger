@@ -10,7 +10,7 @@ export interface CheckedFrame {
   parent?: CheckedFrame | null;
 }
 
-const frameName = (el: Element) => (el.id ? `frame "${el.id}"` : selectorOf(el));
+export const frameName = (el: Element) => (el.id ? `frame "${el.id}"` : selectorOf(el));
 
 /** `bang-*` tags inside the deck that no Banger element defines; the browser shows their children as plain inline text. */
 export function unknownTagWarnings(root: Element): string[] {

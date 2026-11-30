@@ -11,7 +11,7 @@ export function defineOnce(tag: string, ctor: CustomElementConstructor): void {
 export function selectorOf(el: Element): string {
   const part = (node: Element) => {
     const tag = node.localName;
-    if (node.id) return `${tag}#${node.id}`;
+    if (node.id) return `${tag}#${CSS.escape(node.id)}`;
     const parent = node.parentElement;
     if (!parent) return tag;
     const index = [...parent.children].filter((c) => c.localName === tag).indexOf(node) + 1;

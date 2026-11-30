@@ -39,7 +39,7 @@ function deck(o: DeckOpts = {}): string {
   return `${HEAD}
 <bang-root theme="light"${o.map ? ' format="map"' : ""}>
   <bang-frame id="whole" at="0,0" span="3,2"${o.whole ?? ""}>
-    <bang-title>Whole</bang-title>
+    <bang-title size="xl">Whole</bang-title>
     <bang-text id="verdict" data-step="1">Verdict</bang-text>
     <bang-frame id="a" at="${o.childA ?? "0,1"}">
       <bang-title size="m">A</bang-title>
@@ -274,7 +274,7 @@ describe("nested frames", () => {
     expect(await margin(page, "#whole > bang-title")).toBe("0px");
     expect(await margin(page, "#verdict")).not.toBe("0px");
     const stacked = await open(
-      html.replace(/<bang-title>Whole<\/bang-title>\s*<bang-text id="verdict">Verdict<\/bang-text>/, '<bang-stack id="head"><bang-title>Whole</bang-title><bang-text>Verdict</bang-text></bang-stack>'),
+      html.replace(/<bang-title size="xl">Whole<\/bang-title>\s*<bang-text id="verdict">Verdict<\/bang-text>/, '<bang-stack id="head"><bang-title size="xl">Whole</bang-title><bang-text>Verdict</bang-text></bang-stack>'),
     );
     expect(await margin(stacked.page, "#head")).not.toBe("0px");
     const overlay = html.replace(/(<bang-frame id="b"[^\n]*<\/bang-frame>)/, '$1<bang-free overlay></bang-free>');
