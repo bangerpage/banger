@@ -21,7 +21,10 @@ commands:
   preview [file] [--port N] [--allow-host <name>]
                                    preview with live reload
   snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2]
-       [--lang <language>|all]     render states as 1920x1080 PNGs
+       [--lang <language>|all] [--sheet]
+                                   render states as 1920x1080 PNGs; --sheet writes sheet-NN.png
+                                   instead: every stop shrunk onto a few pages (20 per page) to
+                                   see the flow at a glance (too small to read text or coordinates)
   check [file] [--json]            render every stop and list the problems the runtime finds;
                                    exits 1 when there is any
   export [file] --pdf [--out path] [--steps last|all] [--lang <language>|all]

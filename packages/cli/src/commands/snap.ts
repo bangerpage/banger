@@ -3,12 +3,27 @@ import { dirname, join } from "node:path";
 import { checkLangOption, deckFile, parseArgsStrict } from "../args.js";
 import { captureState, clearStopFiles, expandStates, forEachLanguage, formatReadyFailure, stopFileName } from "../capture.js";
 import { CliError, cannotWrite } from "../errors.js";
+import { snapSheet } from "../sheet.js";
 
-const USAGE = "usage: banger snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <language>|all]";
+const USAGE = "usage: banger snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <language>|all] [--sheet]";
 
 function parseCount(name: string, value: string): number {
   if (!/^\d+$/.test(value)) throw new CliError(2, `invalid --${name}: ${value}`);
   return Number(value);
+}
+
+/** `--sheet` writes only contact sheets, so the options that pick one state or one file make no sense with it (exit 2). */
+export function checkSnapModes(values: {
+  sheet?: boolean;
+  stop?: string;
+  step?: string;
+  out?: string;
+  scale?: string;
+}): void {
+  if (!values.sheet) return;
+  for (const name of ["stop", "step", "out", "scale"] as const) {
+    if (values[name] !== undefined) throw new CliError(2, `--sheet cannot be used with --${name}`);
+  }
 }
 
 export async function runSnap(argv: string[]): Promise<number> {
@@ -24,6 +39,7 @@ export async function runSnap(argv: string[]): Promise<number> {
     "out-dir": { type: "string" },
     scale: { type: "string" },
     lang: { type: "string" },
+    sheet: { type: "boolean" },
   });
   const file = deckFile(positionals, USAGE);
   if (values.scale !== undefined && values.scale !== "1" && values.scale !== "2") {
@@ -41,6 +57,8 @@ export async function runSnap(argv: string[]): Promise<number> {
   const stepArg = values.step === undefined || values.step === "last" ? "last" : parseCount("step", values.step);
   const outDir = values["out-dir"] ?? "snap";
   checkLangOption(values.lang, values.out);
+  checkSnapModes(values);
+  if (values.sheet) return snapSheet(file, { lang: values.lang, selection, outDir });
 
   const failures = new Set<string>();
   await forEachLanguage(file, values.lang, { scale }, async (session, run) => {
