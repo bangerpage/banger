@@ -9,6 +9,7 @@ cd my-talk
 banger preview      # preview with live reload
 banger check        # list the problems in every stop; exits 1 when there is any
 banger snap         # every stop as a 1920x1080 PNG
+banger snap --sheet # every stop shrunk onto a few images, to review the whole deck at a glance
 banger export --pdf # one PDF page per stop
 banger skill install # give Claude Code the skill for writing decks
 banger feedback new # draft feedback for Banger after you finish a deck

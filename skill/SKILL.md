@@ -13,7 +13,7 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 2. 発表ごとにディレクトリを 1 つ作り、`templates/starter.html` をその中の `index.html` にコピーして元にし、フレームと停止点を書く。部品と属性は `reference/components.md` にあるものだけを使う。
 3. そのディレクトリで `banger preview` を実行し、ブラウザでプレビューして動きを確認する。
 4. `banger check` で問題の一覧を出し、出たものを直す。問題が無ければ終了コードは 0 になる。警告のほかに、`banger check --json` の `diagnostics` に、本文の小ささ・子の数・空きマスの info の診断が出る。
-5. `banger snap` で全停止点を画像にして目で見る。check では分からない、見た目の崩れを探す。
+5. `banger snap` で全停止点を画像にして目で見る。check では分からない、見た目の崩れを探す。停止点が多いときは先に `banger snap --sheet` で全体を数枚に縮小して並べ、流れと見た目の揃いを見渡す。縮小画像では字と座標は読めないので、細部は `banger snap --stop N` の画像で見る。
 6. 直して 3 に戻る。
 7. 仕上がったら、Banger 本体に伝えることがあるかを考える。手順は「完成したあとの feedback」に従い、人が頼むか選ぶまで送らない。
 
@@ -70,7 +70,7 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 
 - `banger preview [file]`: プレビューとライブリロード。別の端末から proxy (tailnet など) を通して見るときは、`--allow-host <名前>` でその名前を足す。`[file]` を省くと、今いるディレクトリの `index.html` を使う (`snap` と `export` も同じ)。
 - `banger check [file] [--json]`: 全停止点を最後の段で描き、問題を 1 行ずつ出す。フレームの余白の内側に収まらない中身、カードからはみ出す中身、存在しない `bang-*` の部品名、同じセルに置いたフレーム、子が親のマスの外に出たフレーム、無いフレームを指す停止点、使えない属性の値、読めない色、描けなかった部品が出る。`languages` のある deck は言語ごとに全停止点を描き、警告の行に `[ja] ` のように言語を付ける。訳し忘れと言語ごとの段の数の違いも出る。見出し (`bang-title` と `bang-stat` の値) が 1920x1080 の画面で 24px 未満に見える停止点も警告する (seen-size)。問題があれば終了コード 1。`--json` で `{ ok, stops, warnings, failed, notes }` を出し、診断があるときだけ `diagnostics` を足す。診断は `code` `severity` `message` `lang` `stop` `frame` `target` `measured` `fixes` を持つ。`severity: "warning"` (見出しの小ささ) は `warnings` にも入り、`info` (本文など見出し以外の小ささ、子が 6 つを超える `too-many-children`、子が覆わない `empty-cells`) は `diagnostics` にだけ出て、行の出力にも終了コードにも数えない。`fixes` は編集量の小さい順の直し方の候補で、`raise-size` の `edits` (`target` の要素の `attr` を `to` にする) だけが機械で適用でき、ほかは説明だけの `manual` (`reduce-span` `use-region-stops` `split-children`)。読み込めなかった Web フォントは `note:` の行に出し、問題に数えない (そのときのはみ出しは代わりのフォントで測っているので、本番のフォントでは変わることがある)。
-- `banger snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <言語>|all]`: 状態を 1920x1080 の PNG にする。停止点を省くと全停止点を最後の段で出す。`--steps all` を付けると、順に出す途中の段もすべて出す。自分で見て直すために使う。`--lang <言語>` でその言語で撮り、`--lang all` で言語ごとに `snap/<言語>/` へ撮る (省くと先頭の言語。`--lang all` と `--out` は同時に使えない)。
+- `banger snap [file] [--sheet] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <言語>|all]`: 状態を 1920x1080 の PNG にする。停止点を省くと全停止点を最後の段で出す。`--steps all` を付けると、順に出す途中の段もすべて出す。自分で見て直すために使う。`--lang <言語>` でその言語で撮り、`--lang all` で言語ごとに `snap/<言語>/` へ撮る (省くと先頭の言語。`--lang all` と `--out` は同時に使えない)。`--sheet` を付けると停止点の PNG の代わりに、全停止点 (`--steps all` なら段ごと) を縮小して `sheet-01.png` ... に 1 ページ 20 コマ (4 列) で並べる。コマのラベルは `#7 intro step 2/3 ja` で、`#` の後の番号は `--stop` にそのまま渡せる。描画に失敗した状態は赤い枠と `failed` が付き、終了コードは 1。縮小画像なので小さい字と座標は読めない。`--stop` `--step` `--out` `--scale` とは併用できない。
 - `banger export [file] --pdf [--out path] [--steps last|all] [--lang <言語>|all]`: 停止点ごとに 1 ページの PDF にする。`--lang <言語>` は `deck.<言語>.pdf`、`--lang all` は言語ごとの PDF を書く (省くと先頭の言語の `deck.pdf`。`--lang all` と `--out` は同時に使えない)。
 - `banger theme init [file] [--from <preset>] [--force]`: 同梱のひな形 (`signal` `signal-dark` `sunshine` `midnight`) から `theme.json` を作る。
 - `banger theme apply <theme.json> <deck.html>`: `theme.json` を発表に埋め込み、`theme="custom"` にする。何度実行しても結果は同じ。
