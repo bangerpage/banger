@@ -45,8 +45,10 @@ export class BangStop extends BangElement {
   @property({ type: Boolean }) overview = false;
 
   /**
-   * How many steps can be revealed at this stop. Without it, the first stop on a frame takes as many steps as the
-   * frame's content asks for (`data-step`, and the `step` of lists and charts), and later stops on that frame take none.
+   * How many of the frame's steps are revealed by the end of this stop, counted from the frame's step 0, not
+   * added to the previous stop: two stops that each reveal one more step are `steps="1"` and `steps="2"`. Without it,
+   * the first stop on a frame takes as many steps as the frame's content asks for (`data-step`, and the `step` of
+   * lists and charts), and later stops on that frame take none.
    */
   @property({ type: Number }) steps?: number;
 

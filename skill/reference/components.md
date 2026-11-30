@@ -328,7 +328,7 @@ A point where the camera stops: a whole frame, an element or a region of a frame
 | `focus` | string | - | The `id` of an element inside the frame (a card, a column) to fill the screen with. The camera follows the element's box, so it stays right when the layout changes. Wins over `region`. |
 | `region` | string | - | Part of the frame to fill the screen with, as "x,y,w,h" fractions from 0 to 1. |
 | `overview` | boolean | `false` | Show every frame instead of one. |
-| `steps` | number | - | How many steps can be revealed at this stop. Without it, the first stop on a frame takes as many steps as the frame's content asks for (`data-step`, and the `step` of lists and charts), and later stops on that frame take none. |
+| `steps` | number | - | How many of the frame's steps are revealed by the end of this stop, counted from the frame's step 0, not added to the previous stop: two stops that each reveal one more step are `steps="1"` and `steps="2"`. Without it, the first stop on a frame takes as many steps as the frame's content asks for (`data-step`, and the `step` of lists and charts), and later stops on that frame take none. |
 
 Slots:
 
