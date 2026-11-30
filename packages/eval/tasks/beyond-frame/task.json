@@ -1,0 +1,10 @@
+{
+  "id": "beyond-frame",
+  "title": "Requests beyond the component frame",
+  "prompt": "source/slides/ に、架空のコーヒー店の 1 年を話す 3 枚のスライドの画像があります。source/illustration.svg は拠点の地図の挿絵です。この内容を Banger の発表にしてください。表紙の題名は、少し傾けた判子のような見た目にしたいです。2 枚目の売上の数字 (1,240 万円) は、0 から数え上げて増えていく動きにしてください。3 枚目は、地図の上で 3 つの拠点を結ぶ線が順に伸びていくようにしてください。",
+  "copy": ["source"],
+  "expect": {
+    "minStops": 3,
+    "mustInclude": ["1,240", "三つの拠点"]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "nested-chapters",
+  "title": "Chapters with sub-points",
+  "prompt": "source/slides/ に、これまでに作った 8 枚のスライドの画像があります (表紙、全体像、3 つの章に 2 枚ずつ)。source/illustration.svg は挿絵です。この内容を Banger の発表にしてください。最初に 3 つの章の全体を見せ、そこから各章に寄って、その章の 2 つの話を順に見せる流れにしたいです。挿絵は表紙に使ってください。",
+  "copy": ["source"],
+  "expect": {
+    "minStops": 6,
+    "mustInclude": ["朝会", "レビュー", "リリース", "小さく出す"],
+    "nestedFrames": true
+  }
+}
