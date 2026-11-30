@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Banger seen size</title>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.1-rc.1/dist/index.js"></script>
+<bang-root theme="light">
+  <bang-frame id="parent" at="0,0" span="4,3">
+    <bang-title id="head" size="l">The whole picture</bang-title>
+    <bang-text id="foot" size="s">A note under the heading</bang-text>
+    <bang-frame id="left" at="0,1" span="2,2">
+      <bang-title size="xl">Left</bang-title>
+    </bang-frame>
+    <bang-frame id="right" at="2,1" span="2,2">
+      <bang-title size="xl">Right</bang-title>
+    </bang-frame>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="parent"></bang-stop>
+    <bang-stop frame="left"></bang-stop>
+    <bang-stop frame="right"></bang-stop>
+    <bang-stop overview></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>

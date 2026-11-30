@@ -2,7 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "playwright-core";
 import { BrowserNotFoundError, BrowserSandboxError, installHint, launchBrowser, type BrowserLaunchers } from "./browser.js";
-import { CORE_PACKAGE, coreVersion, type ReadyReport, type StopInfo } from "./core-package.js";
+import { CORE_PACKAGE, coreVersion, type Diagnostic, type ReadyReport, type StopInfo } from "./core-package.js";
 import { CliError, readInput } from "./errors.js";
 import { runtimeVersionWarning } from "./html-transform.js";
 import { startServer } from "./server.js";
@@ -35,6 +35,11 @@ export interface CaptureOptions {
   runtimeVersionCheck?: boolean;
   runtimeTimeoutMs?: number;
   onWarning?: (message: string) => void;
+  /**
+   * Receives every diagnostic `ready()` reports, with the stop it was measured at. A warning diagnostic's message is
+   * then not sent to `onWarning`: the caller owns it.
+   */
+  onDiagnostic?: (diagnostic: Diagnostic, stop: StopInfo) => void;
 }
 
 export const RUNTIME_LOAD_TIMEOUT_MS = 15000;
@@ -219,7 +224,13 @@ export async function withCapture<T>(
             await root.goto(stop, step);
             return root.ready();
           }, ref);
-          for (const message of report.warnings) warn(message);
+          const diagnostics = opts.onDiagnostic && Array.isArray(report.diagnostics) ? report.diagnostics : [];
+          const owned = new Set<string>();
+          for (const diagnostic of diagnostics) {
+            opts.onDiagnostic?.(diagnostic, path[ref.stop]);
+            if (diagnostic.severity === "warning") owned.add(diagnostic.message);
+          }
+          for (const message of report.warnings) if (!owned.has(message)) warn(message);
           return report;
         },
       };

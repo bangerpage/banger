@@ -1,12 +1,18 @@
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { deckFile, parseArgsStrict } from "../args.js";
 import { expandStates, forEachLanguage, formatReadyFailure } from "../capture.js";
-import { CORE_PACKAGE, coreVersion } from "../core-package.js";
+import { CORE_PACKAGE, coreVersion, type Diagnostic, type StopInfo } from "../core-package.js";
 import { readInput } from "../errors.js";
 import { SANDBOX_OFF_WARNING } from "../browser.js";
 import { findRuntimeScript, runtimeVersionWarning } from "../html-transform.js";
 
 const USAGE = "usage: banger check [file] [--json]";
+
+/** A runtime diagnostic with where it was found: the language (only for a deck with languages) and the first stop that showed it. */
+export interface CheckDiagnostic extends Diagnostic {
+  lang?: string;
+  stop: { index: number; kind: StopInfo["kind"]; frame?: string };
+}
 
 export interface CheckResult {
   ok: boolean;
@@ -15,6 +21,8 @@ export interface CheckResult {
   failed: string[];
   /** Web fonts that did not load. The layout was measured with fallback fonts; these do not make the check fail. */
   notes: string[];
+  /** Info findings and fix candidates; present only when there is at least one. Warning diagnostics are also in `warnings`. */
+  diagnostics?: CheckDiagnostic[];
 }
 
 /** The runtime's font messages (`fontsSettled` and `loadFonts` in core's base-style.ts). */
@@ -43,6 +51,17 @@ function oldRuntimeWarning(html: string): string | null {
   return `the deck pins ${CORE_PACKAGE}@${version} but uses languages; that runtime shows every language at once, so pin ${CORE_PACKAGE}@0.2.0 or later`;
 }
 
+/**
+ * Keeps one diagnostic per language, code, severity, frame and target: the one that read smallest, at the place it was
+ * first seen. A structure diagnostic has no measurement, so the first stop that showed it stays.
+ */
+export function addDiagnostic(found: Map<string, CheckDiagnostic>, diagnostic: CheckDiagnostic): void {
+  const key = [diagnostic.lang ?? "", diagnostic.code, diagnostic.severity, diagnostic.frame, diagnostic.target?.selector ?? ""].join("\0");
+  const known = found.get(key);
+  if (!known) found.set(key, diagnostic);
+  else if (known.measured && diagnostic.measured && diagnostic.measured.seenPx < known.measured.seenPx) found.set(key, diagnostic);
+}
+
 /** Renders every stop at its last step, in every language, without taking pictures and collects what the runtime reports. */
 export async function checkDeck(file: string): Promise<CheckResult> {
   const warnings: string[] = [];
@@ -62,10 +81,20 @@ export async function checkDeck(file: string): Promise<CheckResult> {
     } else if (FONT_MESSAGE.test(message)) notes.add(message);
     else warnings.push(`${tag}${message}`);
   };
+  const found = new Map<string, CheckDiagnostic>();
+  let language = "";
+  const onDiagnostic = (diagnostic: Diagnostic, stop: StopInfo) => {
+    addDiagnostic(found, {
+      ...diagnostic,
+      ...(language ? { lang: language } : {}),
+      stop: { index: stop.index, kind: stop.kind, ...(stop.frame !== undefined ? { frame: stop.frame } : {}) },
+    });
+  };
   let firstSteps: number[] = [];
   let firstLanguage = "";
-  const stops = await forEachLanguage(file, "all", { onWarning }, async (session, run) => {
+  const stops = await forEachLanguage(file, "all", { onWarning, onDiagnostic }, async (session, run) => {
     tag = run.tag;
+    language = run.tag === "" ? "" : run.language;
     for (const ref of expandStates(session.path, "last")) {
       const report = await session.goto(ref);
       for (const failure of report.failed) failed.add(`${run.tag}${formatReadyFailure(failure)}`);
@@ -83,7 +112,10 @@ export async function checkDeck(file: string): Promise<CheckResult> {
     }
     return session.path.length;
   });
-  return { ok: warnings.length === 0 && failed.size === 0, stops: stops[0], warnings, failed: [...failed], notes: [...notes] };
+  for (const d of found.values()) if (d.severity === "warning") warnings.push(`${d.lang ? `[${d.lang}] ` : ""}${d.message}`);
+  const result: CheckResult = { ok: warnings.length === 0 && failed.size === 0, stops: stops[0], warnings, failed: [...failed], notes: [...notes] };
+  if (found.size > 0) result.diagnostics = [...found.values()];
+  return result;
 }
 
 export async function runCheck(argv: string[]): Promise<number> {
