@@ -9,6 +9,9 @@
 - An element's id is escaped in the selectors the runtime reports, so an id such as `a.b` or `1x` finds its element.
 - `data-lit="n"` / `data-lit="n-m"` on any element shows it faded (opacity 0.5) outside the range of steps and at full strength inside it, so a talk can dim everything but the part being explained. The last step it names counts toward the frame's steps, `ready().warnings` reports an invalid value, and an element with both `data-step` and `data-lit` stays hidden until its step.
 - `bang-list` takes `pending="fade"`: items not yet reached show faintly instead of hidden. A list now marks unreached items with `data-bang-later` / `data-bang-ahead` and no longer writes `data-bang-hidden`, so `data-step` on an `li` and the list's `step` no longer override each other.
+- `bang-pen` lays a hand-drawn circle, underline or arrow over the element named by `target`, placed by the runtime from the element's position (no coordinates). It takes `kind` (`circle`, `underline`, `arrow`), `tone` and `data-step`, takes no room in the layout, and follows the target through camera zoom, stops, fonts, language switches and late images. An arrow leaves from the side with the most room to the frame edge, and the same `target` and `kind` always draw the same shape. `<b>`, `<i>`, `<mark>` and `<span>` may carry an `id` so a mark can point at one word.
+- `bang-free[overlay]` and `bang-pen` share one definition of "sits over the frame": the title pin and the centring of the body, the "does not fit" check and the overlay placement check ignore both, and the margin rules that used to count children by position now skip them.
+- A focus stop's `id` is looked up the same way as a `bang-pen` target: elements hidden by another language are skipped, so the stop aims at the element of the language on screen. `ready().warnings` (and so `banger check`) warns when a `bang-pen` has no target, points into a child frame, is not directly under a `bang-frame`, or appears before its target. `banger check` no longer warns about a focus `id` on a `lang` element that is shown; it warns only when the shown language has no element with that id.
 
 ### CLI (`@bangerpage/cli`)
 
@@ -17,6 +20,7 @@
 
 ### Skill
 
+- `SKILL.md` and `reference/patterns.md` describe `bang-pen` (a new "対象を指して丸囲みと矢印を重ねる" recipe), allow an `id` on `mark` / `b` / `i` / `span` for it, and say `bang-free overlay` is only for shapes it cannot draw.
 - `SKILL.md` and `reference/patterns.md` describe `data-lit` and `pending="fade"` (a new "段に合わせて濃くする" recipe), and `reference/components.md` lists them.
 - The nesting section explains how small a parent's own content reads on its stop, how to make the children's cells visible from the parent (`tone` or a `bang-card grow`), what to do with more than six children (group them and nest grandchildren, or split the parent), and what `overview` shows in a deck with nested frames.
 - The nesting section gives the measured zoom of a parent's stop (0.290 for `span="3,3"`, 0.229 for `4,3`) and says `banger check` warns about headings under 24px; the nested-map recipe in `reference/patterns.md` uses `span="3,2"` and a larger heading.
