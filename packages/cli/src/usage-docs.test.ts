@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { USAGE } from "./bin.js";
 
-const FEATURE_VERSION = "0.3.1";
+const FEATURE_VERSION = "0.4.0";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 function section(markdown: string, version: string): string {
