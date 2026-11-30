@@ -11,7 +11,9 @@
     "test:e2e": "turbo run test:e2e",
     "typecheck": "turbo run typecheck",
     "gen": "node packages/core/scripts/gen-theme.mjs && pnpm -C packages/core run gen:cem && node scripts/gen-skill.mjs",
-    "gen:check": "pnpm gen && git diff --exit-code"
+    "gen:check": "pnpm gen && git diff --exit-code",
+    "eval": "pnpm -C packages/eval run eval",
+    "eval:compare": "pnpm -C packages/eval run eval:compare"
   },
   "devDependencies": {
     "turbo": "^2.11.11",

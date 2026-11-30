@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { compactTranscriptLine, scrubContextFrom, scrubText, type ScrubContext } from "./scrub.js";
+
+const ctx = (over: Partial<ScrubContext> = {}): ScrubContext => ({
+  secrets: [],
+  home: "/Users/someone",
+  osUser: "sotarok",
+  runDirs: ["/var/folders/ab/T/banger-eval-X", "/private/var/folders/ab/T/banger-eval-X"],
+  ...over,
+});
+
+describe("scrubText", () => {
+  it("hides secrets from the environment and known token shapes", () => {
+    const c = scrubContextFrom({ ANTHROPIC_API_KEY: "sk-ant-abcdefghijklmnopqrstuvwxyz", HOME: "/h", MY_TOKEN: "short" }, []);
+    expect(c.secrets).toEqual(["sk-ant-abcdefghijklmnopqrstuvwxyz"]);
+    const text = "key sk-ant-abcdefghijklmnopqrstuvwxyz and sk-proj_0123456789abcdefghij and ghp_0123456789abcdefghijkl and eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abcdefghij";
+    const out = scrubText(text, c);
+    expect(out).toBe("key [redacted] and [redacted] and [redacted] and [redacted]");
+  });
+
+  it("replaces both forms of the run dir without leaving /private behind, and the home path", () => {
+    const out = scrubText("a /private/var/folders/ab/T/banger-eval-X/index.html b /var/folders/ab/T/banger-eval-X/x c /Users/someone/.zshrc", ctx());
+    expect(out).toBe("a <run>/index.html b <run>/x c ~/.zshrc");
+  });
+
+  it("hides an uncommon account name as a path segment and as a word, not inside another word", () => {
+    const out = scrubText("/Users/sotarok/x\ndrwx------@ 5 sotarok wheel 160 a\nsotarokx", ctx());
+    expect(out).toBe("/Users/<user>/x\ndrwx------@ 5 <user> wheel 160 a\nsotarokx");
+  });
+
+  it.each(["root", "node", "runner", "user", "admin", "ubuntu"])("leaves %s alone as a word and hides it in a path", (osUser) => {
+    const out = scrubText(`:root{--a:1} node dist/cli.js ${osUser} /home/${osUser}/x`, ctx({ osUser }));
+    expect(out).toBe(`:root{--a:1} node dist/cli.js ${osUser} /home/<user>/x`);
+  });
+
+  it("hides addresses but not package pins", () => {
+    expect(scrubText("write to me@example.com now", ctx())).toBe("write to <email> now");
+    const pins = '<script src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.1-rc.1/dist/index.js"></script> the deck pins @bangerpage/core@0.3.0';
+    expect(scrubText(pins, ctx())).toBe(pins);
+  });
+});
+
+describe("compactTranscriptLine", () => {
+  it("omits the base64 payload of an image and nothing else", () => {
+    const line = JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "A".repeat(100) } }] }] } });
+    const out = JSON.parse(compactTranscriptLine(line));
+    expect(out.message.content[0].content[0].source).toEqual({ type: "base64", media_type: "image/png", data: "<omitted 100 bytes>" });
+  });
+
+  it("returns a line that is not JSON, or has no image, as it was", () => {
+    expect(compactTranscriptLine("{broken")).toBe("{broken");
+    const plain = '{"a":  1}';
+    expect(compactTranscriptLine(plain)).toBe(plain);
+  });
+});
