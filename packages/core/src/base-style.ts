@@ -15,10 +15,16 @@ let settledWarnings: string[] | null = null;
 let themeSheet: { request: FontsRequest; status: Promise<"load" | "error"> } | null = null;
 let lastLoad: { key: string; result: Promise<string[]> } | null = null;
 
-const baseCss = `
+/** Opacity of a faded element; must stay at or above the seen-size check's MIN_SEEN_OPACITY so faded text still counts. */
+export const FADED_OPACITY = 0.5;
+
+export const baseCss = `
 html, body { margin: 0; overflow: hidden; background: var(--bang-color-paper, #F6F5F1); }
-[data-step], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms); }
-[data-bang-hidden] { opacity: 0; pointer-events: none; }
+[data-step], [data-lit], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms); }
+[data-bang-faded], [data-bang-ahead] { opacity: ${FADED_OPACITY}; }
+/* A label frame's direct children already fade with the camera through ::slotted, which a document rule outranks; multiply the two. */
+:where(bang-frame[label]) > [data-bang-faded], :where(bang-frame[label]) > [data-bang-ahead] { opacity: calc((0.12 + 0.88 * var(--bang-near, 1)) * ${FADED_OPACITY}); }
+[data-bang-hidden], [data-bang-later] { opacity: 0; pointer-events: none; }
 /* Set after the first mouse flick: a page-turner remote is driving the deck, and its drags would otherwise select text or drag images on every press. */
 html[data-bang-remote] { -webkit-user-select: none; user-select: none; }
 html[data-bang-remote] img { -webkit-user-drag: none; }
@@ -29,7 +35,7 @@ bang-frame [show="near"] { opacity: var(--bang-near, 1); }
 bang-frame [show="far"] { opacity: calc(1 - var(--bang-near, 1)); }
 /* A focus stop keeps its element at full strength and fades the rest, so the edges of neighbours that fall inside the screen read as background rather than as part of the slide. */
 bang-frame[data-bang-spot], bang-frame [data-bang-spot] { transition: opacity var(--bang-duration-slow, 400ms); }
-bang-frame[data-bang-dim], bang-frame [data-bang-dim]:not([data-bang-hidden], [show="far"]) { opacity: 0.16; }
+bang-frame[data-bang-dim], bang-frame [data-bang-dim]:not([data-bang-hidden], [data-bang-later], [show="far"]) { opacity: 0.16; }
 @media (prefers-reduced-motion: reduce) { bang-frame[data-bang-spot], bang-frame [data-bang-spot] { transition: none; } }
 /* Layouts keep their natural height so the frame can centre them; only those holding a chart or image grow. Set here because document rules outrank :host. */
 /* A band spans its stack even when the stack centres or end-aligns its children. */

@@ -96,6 +96,9 @@ export class BangList extends StepAware {
   /** The step at which the first item appears; later items follow one step each. Without it all items show. */
   @property({ type: Number }) step?: number;
 
+  /** What the items not yet reached show as, together with `step`: `hide` keeps them invisible, `fade` shows them faintly until their step. */
+  @property() pending: "hide" | "fade" = "hide";
+
   /** Number the items. */
   @property({ type: Boolean }) ordered = false;
 
@@ -136,13 +139,18 @@ export class BangList extends StepAware {
     const step = this.firstStep();
     const items = this.items();
     const visible = step === undefined ? items.length : Math.min(Math.max(this.frameStep - step + 1, 0), items.length);
-    items.forEach((li, i) => li.toggleAttribute("data-bang-hidden", i >= visible));
-    let previous: Element | undefined;
+    const fade = pick(this, "pending", ["hide", "fade"] as const, "hide") === "fade";
+    const mark = (el: Element, ahead: boolean) => {
+      el.toggleAttribute("data-bang-later", ahead && !fade);
+      el.toggleAttribute("data-bang-ahead", ahead && fade);
+    };
+    items.forEach((li, i) => mark(li, i >= visible));
+    let previous = -1;
     for (const child of this.children) {
       if (child.localName === "li") {
-        if (inLanguage(child)) previous = child;
+        if (inLanguage(child)) previous = items.indexOf(child);
       } else if (child.localName === "bang-list") {
-        child.toggleAttribute("data-bang-hidden", previous?.hasAttribute("data-bang-hidden") ?? false);
+        mark(child, previous >= visible);
       }
     }
   }
@@ -153,10 +161,10 @@ export class BangList extends StepAware {
     const rootSize = pick(base, "size", SIZES, "s");
     const size = nested ? pick(this, "size", SIZES, SIZES[Math.max(SIZES.indexOf(rootSize) - 1, 0)]) : rootSize;
     const tone = pick(base, "tone", TONES, "default");
-    if (nested && (this.hasAttribute("tone") || this.hasAttribute("step"))) {
+    if (nested && (this.hasAttribute("tone") || this.hasAttribute("step") || this.hasAttribute("pending"))) {
       warnOnce(
         "list|nested",
-        "[banger] <bang-list> next to its parent li takes its tone from the outermost list; its tone and step are ignored",
+        "[banger] <bang-list> next to its parent li takes its tone from the outermost list; its tone, step and pending are ignored",
       );
     }
     return html`<style>

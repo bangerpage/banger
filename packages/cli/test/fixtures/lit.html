@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>Banger lit</title>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.3.1-rc.2/dist/index.js"></script>
+<bang-root>
+  <bang-frame id="steps" at="0,0">
+    <bang-title size="m">段に合わせて濃くする</bang-title>
+    <bang-list step="1" pending="fade" size="m">
+      <li>最初の項目</li>
+      <li data-lit="2-2">いま話している項目</li>
+      <li>最後の項目</li>
+    </bang-list>
+    <bang-text data-lit="2">二段目から濃くなる文</bang-text>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="steps"></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>

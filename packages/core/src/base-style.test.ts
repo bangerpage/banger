@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+describe("FADED_OPACITY", () => {
+  it("AC-LIT-7 stays at or above the seen-size floor and below 1", async () => {
+    const { FADED_OPACITY } = await import("./base-style.js");
+    const { MIN_SEEN_OPACITY } = await import("./seen-check.js");
+    expect(FADED_OPACITY).toBeGreaterThanOrEqual(MIN_SEEN_OPACITY);
+    expect(FADED_OPACITY).toBeLessThan(1);
+  });
+});
+
 describe("loadFonts", () => {
   afterEach(() => {
     vi.useRealTimers();

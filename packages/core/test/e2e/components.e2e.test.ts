@@ -81,7 +81,7 @@ describe("components", () => {
   it("AC-CMP-3 list reveals items from its step", async () => {
     const { page } = await open("deck.html", { query: "mode=export" });
     const items = (selector: string) =>
-      page.evaluate((s) => [...document.querySelectorAll(`${s} > li`)].map((li) => li.hasAttribute("data-bang-hidden")), selector);
+      page.evaluate((s) => [...document.querySelectorAll(`${s} > li`)].map((li) => li.hasAttribute("data-bang-later")), selector);
     const go = (stop: number, step: number) =>
       page.evaluate(async ([a, b]) => (document.querySelector("bang-root") as any).goto(a, b), [stop, step]);
     await go(1, 0);

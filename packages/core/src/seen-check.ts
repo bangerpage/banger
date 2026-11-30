@@ -8,6 +8,8 @@ import { parseAt, parseSpan } from "./state.js";
 export const MIN_SEEN_PX = 24;
 /** Below `MIN_SEEN_PX` by more than this counts as too small, like `OVERFLOW_TOLERANCE_PX`. */
 const SEEN_TOLERANCE_PX = 0.5;
+/** Text under this accumulated opacity is not counted as seen. */
+export const MIN_SEEN_OPACITY = 0.5;
 /** More child frames than this under one parent stop reading well. */
 export const MAX_CHILD_FRAMES = 6;
 
@@ -345,7 +347,7 @@ export function measureSeenItems(ctx: SeenContext): SeenItem[] {
     if (ink.width === 0 || ink.height === 0) return;
     const v = ctx.visible;
     if (Math.min(ink.right, v.right) - Math.max(ink.left, v.left) <= 0 || Math.min(ink.bottom, v.bottom) - Math.max(ink.top, v.top) <= 0) return;
-    if (cumulativeOpacity(parent) < 0.5) return;
+    if (cumulativeOpacity(parent) < MIN_SEEN_OPACITY) return;
     const block = blockOf(parent);
     if (!block) return;
     const scale = (block.getBoundingClientRect().width / block.offsetWidth) * (FRAME_HEIGHT / ctx.stageHeight);

@@ -2,7 +2,7 @@
 
 # Components
 
-Every element accepts these global attributes: `id` `lang` `dir` `data-step` `aria-*` `role`. Never write a `style` attribute except inside `bang-free`; pick values from the attributes below instead.
+Every element accepts these global attributes: `id` `lang` `dir` `data-step` `data-lit` `aria-*` `role`. Never write a `style` attribute except inside `bang-free`; pick values from the attributes below instead.
 
 The sizes `xs` `s` `m` `l` `xl` `2xl` are 28, 36, 48, 64, 96, 144 px in a 1920x1080 frame: the font size of text, and the height of a `bang-shape`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.
 
@@ -173,6 +173,7 @@ Nest a list by placing a `bang-list` right after the parent `li`, as a direct ch
 | `size` | `xs`, `s`, `m`, `l`, `xl`, `2xl` | `s` | Text size. |
 | `tone` | `default`, `muted`, `accent` | `default` | Text color. |
 | `step` | number | - | The step at which the first item appears; later items follow one step each. Without it all items show. |
+| `pending` | `hide`, `fade` | `hide` | What the items not yet reached show as, together with `step`: `hide` keeps them invisible, `fade` shows them faintly until their step. |
 | `ordered` | boolean | `false` | Number the items. |
 
 Slots:

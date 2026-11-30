@@ -2,6 +2,7 @@ import { version } from "./version.js";
 import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { pick, warnOnce } from "./attrs.js";
+import { isLit, litNeeded, litWarnings, parseLit } from "./lit.js";
 import { frameOverflowWarnings, nestedFrameWarnings, overlapWarnings, translationWarnings, unknownTagWarnings } from "./deck-check.js";
 import {
   boundsOf,
@@ -1193,6 +1194,11 @@ export class BangRoot extends BangElement {
         const n = Number(el.getAttribute("data-step"));
         if (Number.isFinite(n)) el.toggleAttribute("data-bang-hidden", step < n);
       }
+      for (const el of f.el.querySelectorAll("[data-lit]")) {
+        if (el.closest("bang-frame") !== f.el) continue;
+        const range = parseLit(el.getAttribute("data-lit"));
+        el.toggleAttribute("data-bang-faded", range !== null && !isLit(range, step));
+      }
       for (const el of f.el.querySelectorAll("[step]")) {
         if (el.closest("bang-frame") !== f.el) continue;
         if ("frameStep" in el) (el as StepAware).frameStep = step;
@@ -1343,7 +1349,7 @@ export class BangRoot extends BangElement {
   async ready(opts?: { timeoutMs?: number; fontsTimeoutMs?: number }): Promise<ReadyReport> {
     const report = await collectReady(this, {
       ...opts,
-      extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings()],
+      extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings(), ...litWarnings(this)],
     });
     this.refreshPose();
     const diagnostics = this.seenDiagnostics();
@@ -1503,6 +1509,8 @@ function stepsNeeded(frame: Element): number {
     if (!inLanguage(el) || el.closest("bang-frame") !== frame) continue;
     const data = Number(el.getAttribute("data-step"));
     if (el.hasAttribute("data-step") && Number.isFinite(data)) needed = Math.max(needed, data);
+    const lit = parseLit(el.getAttribute("data-lit"));
+    if (lit) needed = Math.max(needed, litNeeded(lit));
     const count = (el as { stepCount?: unknown }).stepCount;
     if (typeof count === "number") needed = Math.max(needed, count);
   }

@@ -244,6 +244,27 @@
 </bang-root>
 ```
 
+## 段に合わせて濃くする
+
+説明が進むにつれて、今話している所だけを濃くしたいときは `data-lit` を使う。`data-lit="k-k"` は k 段目だけ濃く、前後は薄い。`bang-list` に `pending="fade"` を書くと、まだ出ていない項目が隠れずに薄く出て、自分の段で濃くなる。薄さは 0.5 で決まっていて、書き換えない。`data-lit` は `data-step` と同じ要素に書ける。`snap` と PDF は既定で最後の段の絵なので、今だけ濃い使い方では `--steps all` で全段を書き出す。
+
+```html
+<bang-root>
+  <bang-frame id="focus" at="0,0">
+    <bang-title size="m">3 つの手順</bang-title>
+    <bang-list step="1" pending="fade" size="m">
+      <li data-lit="1-1">下書きを書く</li>
+      <li data-lit="2-2">見て直す</li>
+      <li data-lit="3-3">配る</li>
+    </bang-list>
+    <bang-text data-lit="3">最後まで進むと、この文が濃くなる。</bang-text>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="focus"></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
 ## 多言語で書く
 
 `bang-root` に `languages` を書き、言語ごとの文を同じ場所の兄弟に並べる。見出しは `bang-title` の中の `<span lang>`、箇条書きは `<li lang>`、画像は `lang` を付けた `bang-image` を `lang` の無い `bang-stack` に包んで並べる。フレームの `crumb` は作者の言語を `crumb`、ほかの言語を `crumb-en` のように書く。notes は `bang-notes lang`。focus 停止点の `id` は `lang` の無い要素 (ここでは `bang-stack`) に付ける。

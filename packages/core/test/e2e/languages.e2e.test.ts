@@ -174,7 +174,7 @@ describe("languages", () => {
     const { page: p } = await page(DECK, { query: "lang=en", hash: "#stop=0&step=1" });
     expect((await path(p)).map((s: any) => s.steps)).toEqual([2, 3]);
     const visible = () =>
-      p.evaluate(() => [...document.querySelectorAll("#list > li")].filter((li) => li.getClientRects().length > 0 && !li.hasAttribute("data-bang-hidden")).map((li) => li.textContent));
+      p.evaluate(() => [...document.querySelectorAll("#list > li")].filter((li) => li.getClientRects().length > 0 && !li.hasAttribute("data-bang-later")).map((li) => li.textContent));
     expect(await visible()).toEqual(["one"]);
     await pressL(p);
     expect((await path(p)).map((s: any) => s.steps)).toEqual([2, 1]);

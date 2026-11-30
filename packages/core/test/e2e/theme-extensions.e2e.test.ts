@@ -407,7 +407,7 @@ describe("nested list", () => {
       [selector, props, pseudo ?? ""] as const,
     );
   const hidden = (page: Page, selectors: string[]) =>
-    page.evaluate((sels) => sels.map((s) => document.querySelector(s)!.hasAttribute("data-bang-hidden")), selectors);
+    page.evaluate((sels) => sels.map((s) => (document.querySelector(s)!.hasAttribute("data-bang-hidden") || document.querySelector(s)!.hasAttribute("data-bang-later"))), selectors);
 
   it("AC-NEST-1 draws a smaller hollow marker, hangs wrapped lines and aligns with the parent text", async () => {
     const d = await deck("{}", nest('size="m" tone="accent"'));

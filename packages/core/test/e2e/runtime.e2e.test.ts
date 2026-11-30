@@ -445,7 +445,7 @@ describe("runtime", () => {
     const visible = async () =>
       page.evaluate(() => {
         const hidden = (s: string) => document.querySelector(s)!.hasAttribute("data-bang-hidden");
-        const lis = [...document.querySelectorAll("#stepped > li")].map((li) => li.hasAttribute("data-bang-hidden"));
+        const lis = [...document.querySelectorAll("#stepped > li")].map((li) => li.hasAttribute("data-bang-later"));
         return { s1: hidden("#s1"), s2: hidden("#s2"), lis };
       });
     await call(page, "root.goto(1, 0)");
