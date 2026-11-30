@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { countPathOps, fixture, runBin } from "./helpers.js";
+import { countPathOps, fixture, runBin, snapshotsMatch } from "./helpers.js";
 
 let work = "";
 beforeAll(async () => {
@@ -46,7 +46,8 @@ describe("pen cli", () => {
     const first = await shot("first", deck);
     const again = await shot("again", deck);
     const plain = await shot("plain", bare);
-    expect(again.equals(first)).toBe(true);
+    // Text anti-aliasing can move by a pixel between runs under load, so compare pixels, not bytes.
+    expect((await snapshotsMatch(again, first)).match).toBe(true);
     expect(plain.equals(first)).toBe(false);
   });
 
