@@ -38,6 +38,7 @@ describe("bin", () => {
     ["export with a bad --steps", ["export", "deck.html", "--pdf", "--steps", "some"]],
     ["snap with a bad --scale", ["snap", "deck.html", "--scale", "3"]],
     ["snap with --sheet and --stop", ["snap", "deck.html", "--sheet", "--stop", "0"]],
+    ["snap with --diff and no value", ["snap", "deck.html", "--diff"]],
     ["time with a bad --slot", ["time", "deck.html", "--slot", "0"]],
     ["snap with a bad --steps", ["snap", "deck.html", "--steps", "some"]],
     ["snap with --steps and --stop", ["snap", "deck.html", "--steps", "all", "--stop", "0"]],

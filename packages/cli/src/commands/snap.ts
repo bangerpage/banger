@@ -3,26 +3,37 @@ import { dirname, join } from "node:path";
 import { checkLangOption, deckFile, parseArgsStrict } from "../args.js";
 import { captureState, clearStopFiles, expandStates, forEachLanguage, formatReadyFailure, stopFileName } from "../capture.js";
 import { CliError, cannotWrite } from "../errors.js";
+import { snapDiff } from "../diff.js";
 import { snapSheet } from "../sheet.js";
 
-const USAGE = "usage: banger snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <language>|all] [--sheet]";
+const USAGE = "usage: banger snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <language>|all] [--sheet] [--diff <baseline>] [--json]";
 
 function parseCount(name: string, value: string): number {
   if (!/^\d+$/.test(value)) throw new CliError(2, `invalid --${name}: ${value}`);
   return Number(value);
 }
 
-/** `--sheet` writes only contact sheets, so the options that pick one state or one file make no sense with it (exit 2). */
+/**
+ * `--sheet` and `--diff` write only their own pages, so the options that pick one state or one file make no sense with
+ * them, and neither do the two together (exit 2).
+ */
 export function checkSnapModes(values: {
   sheet?: boolean;
+  diff?: string;
+  json?: boolean;
   stop?: string;
   step?: string;
   out?: string;
   scale?: string;
 }): void {
-  if (!values.sheet) return;
+  if (values.diff !== undefined && values.diff === "") throw new CliError(2, "--diff needs a baseline");
+  if (values.sheet && values.diff !== undefined) throw new CliError(2, "--sheet cannot be used with --diff");
+  if (values.sheet && values.json) throw new CliError(2, "--sheet cannot be used with --json");
+  if (values.json && values.diff === undefined) throw new CliError(2, "--json requires --diff");
+  const mode = values.sheet ? "sheet" : values.diff !== undefined ? "diff" : undefined;
+  if (mode === undefined) return;
   for (const name of ["stop", "step", "out", "scale"] as const) {
-    if (values[name] !== undefined) throw new CliError(2, `--sheet cannot be used with --${name}`);
+    if (values[name] !== undefined) throw new CliError(2, `--${mode} cannot be used with --${name}`);
   }
 }
 
@@ -40,6 +51,8 @@ export async function runSnap(argv: string[]): Promise<number> {
     scale: { type: "string" },
     lang: { type: "string" },
     sheet: { type: "boolean" },
+    diff: { type: "string" },
+    json: { type: "boolean" },
   });
   const file = deckFile(positionals, USAGE);
   if (values.scale !== undefined && values.scale !== "1" && values.scale !== "2") {
@@ -59,6 +72,9 @@ export async function runSnap(argv: string[]): Promise<number> {
   checkLangOption(values.lang, values.out);
   checkSnapModes(values);
   if (values.sheet) return snapSheet(file, { lang: values.lang, selection, outDir });
+  if (values.diff !== undefined) {
+    return snapDiff(file, { baseline: values.diff, lang: values.lang, selection, outDir, json: values.json === true });
+  }
 
   const failures = new Set<string>();
   await forEachLanguage(file, values.lang, { scale }, async (session, run) => {

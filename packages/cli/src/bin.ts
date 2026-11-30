@@ -22,10 +22,12 @@ commands:
   preview [file] [--port N] [--allow-host <name>]
                                    preview with live reload
   snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2]
-       [--lang <language>|all] [--sheet]
+       [--lang <language>|all] [--sheet] [--diff <baseline>] [--json]
                                    render states as 1920x1080 PNGs; --sheet writes sheet-NN.png
                                    instead: every stop shrunk onto a few pages (20 per page) to
-                                   see the flow at a glance (too small to read text or coordinates)
+                                   see the flow at a glance (too small to read text or coordinates);
+                                   --diff compares with a baseline (another HTML file, a snap
+                                   folder, or git:<rev>) and lists the stops that changed
   time [file] [--slot <minutes>] [--json]
                                    estimate the talk's length from the speaker notes and the
                                    number of stops and steps (a rule of thumb, not a measurement),
