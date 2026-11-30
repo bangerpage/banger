@@ -1,7 +1,8 @@
 import type { Rect } from "./camera.js";
 import { selectorOf } from "./element.js";
-import { OVERFLOW_TOLERANCE_PX } from "./free-check.js";
+import { OVERFLOW_TOLERANCE_PX, isOverlayLike } from "./free-check.js";
 import { canonicalLanguage } from "./language.js";
+import { findInFrame } from "./pen-target.js";
 
 export interface CheckedFrame {
   el: HTMLElement;
@@ -95,7 +96,7 @@ function reachPast(container: Element, limit: Edges, scale: number): Reach {
   const reach: Reach = { x: 0, y: 0, worst: null };
   let most = 0;
   for (const child of container.querySelectorAll("*")) {
-    if (child.localName === "script" || child.localName === "style" || child.closest("bang-free")) continue;
+    if (child.localName === "script" || child.localName === "style" || child.localName === "bang-pen" || child.closest("bang-free")) continue;
     // A nested frame (and what it holds) has its own box and its own check.
     const inner = child.closest("bang-frame");
     if (inner && inner !== container && container.contains(inner)) continue;
@@ -173,7 +174,7 @@ export function frameOverflowWarnings(frames: readonly CheckedFrame[]): string[]
       const boxes = childFrames.map((c) => ({ el: c, r: c.getBoundingClientRect() }));
       for (const own of el.children) {
         if (own.localName === "bang-frame" || own.localName === "bang-path") continue;
-        if (own.localName === "bang-free" && own.hasAttribute("overlay")) continue;
+        if (isOverlayLike(own)) continue;
         const r = inkBox(own);
         if (!r) continue;
         const hit = boxes.find(({ r: c }) => overlapPx(r, c) > OVERFLOW_TOLERANCE_PX * scale);
@@ -239,8 +240,8 @@ export function translationWarnings(root: Element, languages: readonly string[])
     }
     if (parent.localName === "bang-frame" && parent.getAttribute("valign") !== "spread") {
       const kids = [...parent.children];
-      const body = kids.filter((k) => !(k.localName === "bang-free" && k.hasAttribute("overlay")));
-      if (kids[0]?.localName === "bang-title" && (canon(kids[0]) || (body.length > 0 && canon(body[body.length - 1])))) {
+      const body = kids.filter((k) => !isOverlayLike(k));
+      if (body[0]?.localName === "bang-title" && (canon(body[0]) || canon(body[body.length - 1]))) {
         out.push(
           `${sel(parent)}: the title or the last child of this frame carries lang, so the layout moves between languages; write the title's languages with <span lang> and put the translated elements inside a bang-stack without lang`,
         );
@@ -265,11 +266,13 @@ export function translationWarnings(root: Element, languages: readonly string[])
     const frame = frames.find((f) => f.id === stop.getAttribute("frame"));
     const id = stop.getAttribute("focus")?.trim();
     if (!id) continue;
-    const target = frame?.querySelector(`#${CSS.escape(id)}`) ?? null;
-    for (let node: Element | null = target; node && node !== frame; node = node.parentElement) {
-      const l = canon(node);
+    if (!frame || findInFrame(frame, id, { intoChildren: true }).kind === "ok") continue;
+    // The id exists only inside content that another language hides; the shown language has no element for the stop to aim at.
+    let hidden: Element | null = frame.querySelector(`#${CSS.escape(id)}`);
+    for (; hidden && hidden !== frame; hidden = hidden.parentElement) {
+      const l = canon(hidden);
       if (l) {
-        out.push(`${sel(stop)}: focus="${id}" points into lang="${l}" content, which is hidden in the other languages; put the id on an element without lang`);
+        out.push(`${sel(stop)}: focus="${id}" points into lang="${l}" content, which is hidden in this language; give the element for each language the same id`);
         break;
       }
     }

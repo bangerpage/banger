@@ -16,6 +16,7 @@ export { BangImage } from "./content/image.js";
 export { BangChart } from "./content/chart.js";
 export { BangShape } from "./content/shape.js";
 export { BangFree } from "./content/free.js";
+export { BangPen } from "./content/pen.js";
 export { BangTheme } from "./theme-element.js";
 export { BangRoot } from "./root.js";
 export { version } from "./version.js";

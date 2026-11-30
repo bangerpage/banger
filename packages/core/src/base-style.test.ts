@@ -9,6 +9,15 @@ describe("FADED_OPACITY", () => {
   });
 });
 
+describe("baseCss margin rules", () => {
+  it("AC-PEN-16 counts the first child past overlays without raising specificity", async () => {
+    const { baseCss } = await import("./base-style.js");
+    expect(baseCss).not.toContain("bang-title:first-child");
+    expect(baseCss).toContain("nth-child(1 of :where(:not(");
+    expect(baseCss).not.toContain("nth-child(1 of :not(");
+  });
+});
+
 describe("loadFonts", () => {
   afterEach(() => {
     vi.useRealTimers();

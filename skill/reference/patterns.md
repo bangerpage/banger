@@ -221,7 +221,7 @@
 
 ## 文中の強調と入れ子の箇条書き
 
-文中の強調は `<b>` (太字) と `<mark>` (マーカー)、引用や出典の原文の斜体は `<i>` だけを使う。属性は付けない。`<mark>` の色は、`highlight` を持つカスタムテーマで決まる。書かなければ強調色の 40% の半透明になる。入れ子の箇条書きは、親の `<li>` の直後に `<bang-list>` を置く。`<li>` の中には書かない (ブラウザが入れ子を壊す)。子は 1 段小さい文字と中抜きの丸で描かれる。親が `xs` や `s` で子が小さすぎるときは、子の `bang-list` に `size` を書く (親と同じ大きさにもできる)。段階表示では、子は直前の親の項目と一緒に出る。出典などのリンクは `<a href="https://...">` を文の中にそのまま書く。色は周りの文字に合い、下線が付く。banger.page で公開したときの開き方は `reference/publishing.md` の「リンクと画面の移動」にある。
+文中の強調は `<b>` (太字) と `<mark>` (マーカー)、引用や出典の原文の斜体は `<i>` だけを使う。属性は付けない (`id` は、1 語を `bang-pen` で指すときだけ付けてよい)。`<mark>` の色は、`highlight` を持つカスタムテーマで決まる。書かなければ強調色の 40% の半透明になる。入れ子の箇条書きは、親の `<li>` の直後に `<bang-list>` を置く。`<li>` の中には書かない (ブラウザが入れ子を壊す)。子は 1 段小さい文字と中抜きの丸で描かれる。親が `xs` や `s` で子が小さすぎるときは、子の `bang-list` に `size` を書く (親と同じ大きさにもできる)。段階表示では、子は直前の親の項目と一緒に出る。出典などのリンクは `<a href="https://...">` を文の中にそのまま書く。色は周りの文字に合い、下線が付く。banger.page で公開したときの開き方は `reference/publishing.md` の「リンクと画面の移動」にある。
 
 ```html
 <bang-root>
@@ -423,9 +423,31 @@
 </bang-root>
 ```
 
+## 対象を指して丸囲みと矢印を重ねる
+
+要素を指す丸・下線・矢印は `bang-pen` を使う。`target` に指す要素の `id` を書き、座標は書かない。フレームの直下に置けば、タイトルの前でも後でもよい。`kind` は `circle` (既定)・`underline`・`arrow`、`data-step` で出す段を決める (対象より先の段にしない)。1 語を指すときは、その語を `<mark id="word">` で包む (`b` `i` `span` でもよい)。矢印はフレームの端までの余白が広い側から出る。矢印が他の文字にかかるときは `banger snap` で見て、`kind` を変えるか対象の周りを空ける。
+
+```html
+<bang-root>
+  <bang-frame id="point" at="0,0">
+    <bang-title size="m">直すと結果が変わる</bang-title>
+    <bang-text size="m">いちばん効くのは <mark id="word">見て直す</mark> 時間。</bang-text>
+    <bang-list size="m">
+      <li id="item">下書きを書く</li>
+      <li>配る</li>
+    </bang-list>
+    <bang-pen target="word" kind="circle" data-step="1"></bang-pen>
+    <bang-pen target="item" kind="underline" data-step="1"></bang-pen>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="point" steps="1"></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
 ## 曲線の矢印と丸囲みを重ねる
 
-他の内容の上に重ねるものは、フレームの最後の子に `bang-free overlay` を 1 つ置く。座標はフレームの左上が原点の px で、`banger snap` の画像で語の位置を読んで合わせる。楕円は `<ellipse>`、曲線は二次ベジエ (`M x0 y0 Q cx cy x2 y2`) の点線で描き、矢じりは `marker-end` で付ける。`marker` の `id` はデッキ内で一意にする。
+`bang-pen` の `circle` / `underline` / `arrow` で足りない形のときだけ、この書き方を使う。他の内容の上に重ねるものは、フレームの最後の子に `bang-free overlay` を 1 つ置く。座標はフレームの左上が原点の px で、`banger snap` の画像で語の位置を読んで合わせる。楕円は `<ellipse>`、曲線は二次ベジエ (`M x0 y0 Q cx cy x2 y2`) の点線で描き、矢じりは `marker-end` で付ける。`marker` の `id` はデッキ内で一意にする。
 
 二次ベジエの制御点は、始点 (x0, y0)、終点 (x2, y2)、曲げ量 h (px。進む向きの左側へ曲げるとき正) から求める。d = (x2 - x0, y2 - y0)、L = d の長さ、制御点 C = ((x0 + x2) / 2 + h * dy / L, (y0 + y2) / 2 - h * dx / L)。曲線の頂点は弦から h / 2 離れる。例えば (1500, 820) から (1180, 640)、h = 60 なら C = (1311, 782)。楕円は `rx` = 語の幅の半分 + 16、`ry` = 行の高さの半分 + 8 を目安にする。
 

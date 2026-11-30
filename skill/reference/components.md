@@ -149,7 +149,7 @@ An image that fills the space left in its container.
 
 A bulleted or numbered list. Write items as `li` children.
 
-Inside the text, only `<b>` (bold: one step heavier than the surroundings), `<mark>` (highlighter: the theme's `highlight`, or the signal colour), `<br>` (an intended line break) and `<i>` (italic: for a quotation or the original text of a source) are used. Give them no attributes. Do not use `<br>` to tune wrapping.
+Inside the text, only `<b>` (bold: one step heavier than the surroundings), `<mark>` (highlighter: the theme's `highlight`, or the signal colour), `<br>` (an intended line break) and `<i>` (italic: for a quotation or the original text of a source) are used. Give them no attributes, except an `id` on `<b>`, `<i>`, `<mark>` or `<span>` when a `bang-pen` points at that one word. Do not use `<br>` to tune wrapping.
 
 ```html
 <bang-list step="1">
@@ -217,6 +217,22 @@ No attributes.
 Slots:
 
 - default: `bang-stop` elements.
+
+## bang-pen
+
+A hand-drawn circle, underline or arrow laid over an element of the same frame, placed by its `id`.
+
+Required: `target`, the `id` of the element to point at; write no coordinates. Put it directly under the `bang-frame` (before or after the title and body; it takes no room in the layout). `kind` is `circle` (default), `underline` or `arrow`; an arrow leaves from the side of the target that has the most room to the frame edge. To point at one word, wrap it in `<mark id="x">` (or `<b>`, `<i>`, `<span>`) and use that `id`. Text targets are measured by their lines, so a short sentence is circled tightly. `data-step="n"` makes the mark appear at step n, drawn as a stroke; it must not appear before its target does. A target inside a child frame is pointed at by a `bang-pen` inside that child frame. The same `target` and `kind` always draw the same shape.
+
+```html
+<bang-pen target="word" kind="circle" data-step="1"></bang-pen>
+```
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `target` | string, required | - | Required. The `id` of the element in the same frame to point at. |
+| `kind` | `circle`, `underline`, `arrow` | `circle` | The shape: a ring around the target, a line under its text, or an arrow pointing at it. |
+| `tone` | `default`, `muted`, `accent` | `accent` | Colour. |
 
 ## bang-root
 
@@ -322,7 +338,7 @@ Slots:
 
 A paragraph of body text.
 
-Inside the text, only `<b>` (bold: one step heavier than the surroundings), `<mark>` (highlighter: the theme's `highlight`, or the signal colour), `<br>` (an intended line break) and `<i>` (italic: for a quotation or the original text of a source) are used. Give them no attributes. Do not use `<br>` to tune wrapping.
+Inside the text, only `<b>` (bold: one step heavier than the surroundings), `<mark>` (highlighter: the theme's `highlight`, or the signal colour), `<br>` (an intended line break) and `<i>` (italic: for a quotation or the original text of a source) are used. Give them no attributes, except an `id` on `<b>`, `<i>`, `<mark>` or `<span>` when a `bang-pen` points at that one word. Do not use `<br>` to tune wrapping.
 
 ```html
 <bang-text size="s" tone="muted">Body text</bang-text>
@@ -376,7 +392,7 @@ Slots:
 
 A heading.
 
-Inside the text, only `<b>` (bold: one step heavier than the surroundings), `<mark>` (highlighter: the theme's `highlight`, or the signal colour), `<br>` (an intended line break) and `<i>` (italic: for a quotation or the original text of a source) are used. Give them no attributes. Do not use `<br>` to tune wrapping. A `<b>` in a heading goes from 800 to 900, which looks the same unless `fontsHref` loads 900.
+Inside the text, only `<b>` (bold: one step heavier than the surroundings), `<mark>` (highlighter: the theme's `highlight`, or the signal colour), `<br>` (an intended line break) and `<i>` (italic: for a quotation or the original text of a source) are used. Give them no attributes, except an `id` on `<b>`, `<i>`, `<mark>` or `<span>` when a `bang-pen` points at that one word. Do not use `<br>` to tune wrapping. A `<b>` in a heading goes from 800 to 900, which looks the same unless `fontsHref` loads 900.
 
 ```html
 <bang-title size="xl">Hello</bang-title>

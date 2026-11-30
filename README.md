@@ -165,6 +165,7 @@ With the skill, the agent agrees on the outline as a list of stops, writes `inde
 | `bang-columns`, `bang-stack`, `bang-card` | Layout. |
 | `bang-stat`, `bang-chart`, `bang-image`, `bang-shape` | Big numbers, charts, images, arrows and marks. |
 | `bang-free` | Free HTML, CSS and SVG for the figure no element can draw. |
+| `bang-pen` | A hand-drawn circle, underline or arrow laid over an element, placed by its id. |
 | `bang-notes` | Speaker notes for a stop. |
 | `bang-theme` | A custom theme as JSON. |
 

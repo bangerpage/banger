@@ -3,6 +3,8 @@ import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { pick, warnOnce } from "./attrs.js";
 import { isLit, litNeeded, litWarnings, parseLit } from "./lit.js";
+import { penWarnings } from "./pen-check.js";
+import { findInFrame, frameBox, penOnPath } from "./pen-target.js";
 import { frameOverflowWarnings, nestedFrameWarnings, overlapWarnings, translationWarnings, unknownTagWarnings } from "./deck-check.js";
 import {
   boundsOf,
@@ -1043,7 +1045,8 @@ export class BangRoot extends BangElement {
   private focusTarget(frameId: string, id: string): { entry: FrameEntry; target: HTMLElement } | null {
     const entry = this.frames.find((f) => f.id === frameId);
     if (!entry) return null;
-    const target = entry.el.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+    const found = findInFrame(entry.el, id, { intoChildren: true });
+    const target = found.kind === "ok" ? found.el : null;
     if (!target) {
       warnOnce(`focus|${frameId}|${id}`, `[banger] <bang-stop focus="${id}"> does not match an element inside frame "${frameId}"; showing the whole frame`);
       return null;
@@ -1059,13 +1062,8 @@ export class BangRoot extends BangElement {
     const outer = entry.el.getBoundingClientRect();
     const inner = target.getBoundingClientRect();
     if (outer.width === 0 || inner.width === 0 || inner.height === 0) return null;
-    const scale = outer.width / entry.rect.w;
-    const box = {
-      x: entry.rect.x + (inner.left - outer.left) / scale,
-      y: entry.rect.y + (inner.top - outer.top) / scale,
-      w: inner.width / scale,
-      h: inner.height / scale,
-    };
+    const local = frameBox(outer, inner, entry.rect.w);
+    const box = { x: entry.rect.x + local.x, y: entry.rect.y + local.y, w: local.w, h: local.h };
     return inflate(box, Math.max(box.w, box.h * (FRAME_WIDTH / FRAME_HEIGHT)) * FOCUS_MARGIN);
   }
 
@@ -1219,7 +1217,11 @@ export class BangRoot extends BangElement {
       const { target } = found;
       for (const f of this.frames) if (f.parent === null && f !== top) this.spotted.push(f.el);
       for (let node: Element = target; node !== top.el && node.parentElement; node = node.parentElement) {
-        for (const sibling of node.parentElement.children) if (sibling !== node) this.spotted.push(sibling);
+        for (const sibling of node.parentElement.children) {
+          if (sibling === node) continue;
+          if (sibling.localName === "bang-pen" && penOnPath(sibling, target)) continue;
+          this.spotted.push(sibling);
+        }
       }
     }
     const dimmed = new Set(this.spotted);
@@ -1272,6 +1274,7 @@ export class BangRoot extends BangElement {
     this.inOverview = opts.overview;
     this.toggleAttribute("data-bang-overview", opts.overview);
     this.applySteps();
+    this.measurePensNow();
     this.applyInert();
     const moved = this.moveCamera(poseFor(rect, this.stageNow), opts.animate, slides ? { pullBack: false } : undefined);
     this.applyClip();
@@ -1349,13 +1352,29 @@ export class BangRoot extends BangElement {
   async ready(opts?: { timeoutMs?: number; fontsTimeoutMs?: number }): Promise<ReadyReport> {
     const report = await collectReady(this, {
       ...opts,
-      extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings(), ...litWarnings(this)],
+      extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings(), ...litWarnings(this), ...penWarnings(this)],
     });
+    await this.measurePens();
     this.refreshPose();
     const diagnostics = this.seenDiagnostics();
     const warnings = new Set([...report.warnings, ...frameOverflowWarnings(this.frames)]);
     for (const d of diagnostics) if (d.severity === "warning") warnings.add(d.message);
     return { ...report, warnings: [...warnings], diagnostics };
+  }
+
+  private pens(): (HTMLElement & { measure?: unknown; updateComplete?: Promise<unknown> })[] {
+    return [...this.querySelectorAll<HTMLElement>("bang-pen")];
+  }
+
+  /** Re-reads every mark's target position; the layout under a mark can move with a step, a camera stop or a language without the target resizing. */
+  private measurePensNow(): void {
+    for (const pen of this.pens()) if (typeof pen.measure === "function") (pen as unknown as { measure(): void }).measure();
+  }
+
+  /** Measures after fonts have loaded, so the marks of a snapshot or a check sit on the final layout, and waits for them to render. */
+  private async measurePens(): Promise<void> {
+    this.measurePensNow();
+    await Promise.all(this.pens().map((pen) => pen.updateComplete));
   }
 
   /** How small the current stop's own text reads, and how its frame holds child frames. Measures the DOM as it is now. */

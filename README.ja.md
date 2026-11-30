@@ -165,6 +165,7 @@ skill を入れた AI は、停止点の並びで構成を合意してから `in
 | `bang-columns`、`bang-stack`、`bang-card` | レイアウト。 |
 | `bang-stat`、`bang-chart`、`bang-image`、`bang-shape` | 大きな数字、グラフ、画像、矢印と印。 |
 | `bang-free` | 部品で描けない図のための、自由な HTML・CSS・SVG。 |
+| `bang-pen` | 要素の id を指して重ねる、手書き風の丸・下線・矢印。 |
 | `bang-notes` | 停止点の発表者ノート。 |
 | `bang-theme` | JSON で書くカスタムテーマ。 |
 

@@ -2,6 +2,7 @@ import { fontsHref } from "./theme/theme.generated.js";
 import { warnOnce } from "./attrs.js";
 import { withTimeout } from "./ready.js";
 import { languageCss } from "./language.js";
+import { OVERLAY_EXCLUDED, OVERLAY_SELECTOR } from "./free-check.js";
 import type { FontsRequest } from "./theme/custom.js";
 
 const FONT_FACES: { family: string; weights: number[] }[] = [
@@ -45,12 +46,12 @@ bang-stack:has(bang-chart, bang-image, bang-free:not([overlay])), bang-columns:h
 bang-columns > :has(bang-free:not([overlay])) { align-self: stretch; }
 /* An arrow or mark between cards sits on the row's centre line, even when the columns stretch their cells. */
 bang-columns > bang-shape { align-self: center; justify-self: center; }
-/* The frame centres its children; when it opens with a title, free space is split between these two auto margins so the title stays on top and the rest is centred below it. */
-bang-frame:not([valign="spread"]) > bang-title:first-child, bang-frame:not([valign="spread"]):has(> bang-title:first-child) > :last-child { margin-bottom: auto; }
-bang-frame:not([valign="spread"]):has(> bang-title:first-child) > :nth-last-child(2):has(+ bang-free[overlay]:last-child) { margin-bottom: auto; }
+/* The frame centres its children; when it opens with a title, free space is split between these two auto margins so the title stays on top and the rest is centred below it. Overlays (bang-free[overlay], bang-pen) are not counted by position; :where() keeps each :nth-child(of) at the specificity of :first-child / :last-child. */
+/* Of the four margin-bottom rules, the parent-frame one (last, (0,3,3)) beats the title reset ((0,2,3)) on specificity alone, so a title-only parent keeps margin-bottom: auto. Do not raise the others' specificity. */
+bang-frame:not([valign="spread"]) > bang-title:nth-child(1 of ${OVERLAY_EXCLUDED}), bang-frame:not([valign="spread"]):has(> bang-title:nth-child(1 of ${OVERLAY_EXCLUDED})) > :nth-last-child(1 of ${OVERLAY_EXCLUDED}) { margin-bottom: auto; }
 /* A parent frame packs its own content at the top, above the cells its child frames use; child frames sit outside the flow, so the last piece of its own content takes the free space. */
-bang-frame:not([valign="spread"]):has(> bang-frame) > bang-title:first-child { margin-bottom: 0; }
-bang-frame:not([valign="spread"]):has(> bang-frame) > :nth-last-child(1 of :not(bang-frame, bang-free[overlay])) { margin-bottom: auto; }
+bang-frame:not([valign="spread"]):has(> bang-frame) > bang-title:nth-child(1 of ${OVERLAY_EXCLUDED}) { margin-bottom: 0; }
+bang-frame:not([valign="spread"]):has(> bang-frame) > :nth-last-child(1 of :not(bang-frame, ${OVERLAY_SELECTOR})) { margin-bottom: auto; }
 /* Inline emphasis lives in the document: ::slotted() cannot reach a <mark> inside a list's li. The text colour is pinned to ink so the highlight contrast check holds whatever the surrounding tone. */
 bang-frame a { color: inherit; text-decoration-thickness: 0.06em; text-underline-offset: 0.15em; }
 bang-text mark, bang-title mark, bang-list mark { color: var(--bang-color-ink); background: linear-gradient(transparent 60%, var(--bang-highlight, color-mix(in srgb, var(--bang-color-signal) 40%, transparent)) 60%); -webkit-box-decoration-break: clone; box-decoration-break: clone; print-color-adjust: exact; -webkit-print-color-adjust: exact; }

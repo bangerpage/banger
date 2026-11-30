@@ -270,6 +270,28 @@ describe("skill", () => {
     expect(list).toContain("| `pending` |");
   });
 
+  it("AC-PEN-9 the skill explains bang-pen and the id exception", () => {
+    const skill = read("skill/SKILL.md");
+    expect(skill).toContain("bang-pen");
+    expect(skill).toContain('<mark id="x">');
+    const section = patternSection("対象を指して丸囲みと矢印を重ねる");
+    expect(section).toContain("```html");
+    expect(section).toContain("bang-pen");
+    expect(section).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\sstyle=/);
+    const patterns = read("skill/reference/patterns.md");
+    expect(patternSection("曲線の矢印と丸囲みを重ねる")).toContain("制御点");
+    expect(patterns).not.toMatch(/属性は付けない。`<mark>`/);
+    const components = read("skill/reference/components.md");
+    const pen = components.split(/^## /m).find((s) => s.startsWith("bang-pen\n")) ?? "";
+    for (const row of ["| `target` |", "| `kind` |", "| `tone` |"]) expect(pen, row).toContain(row);
+    for (const name of ["bang-text", "bang-title", "bang-list"]) {
+      const comp = components.split(/^## /m).find((s) => s.startsWith(`${name}\n`)) ?? "";
+      expect(comp, name).not.toContain("Give them no attributes. ");
+      expect(comp, name).toContain("except an `id`");
+    }
+    for (const file of ["README.md", "README.ja.md"]) expect(read(file), file).toContain("`bang-pen`");
+  });
+
   it("AC-DOC-C3 patterns and components carry the bang-free recipes", () => {
     for (const heading of ["地図を逃げ道で組む", "曲線の矢印と丸囲みを重ねる"]) {
       const section = patternSection(heading);

@@ -70,7 +70,7 @@ ${unsafeCSS(
     .label {
       position: absolute;
       inset: 0;
-      z-index: 1;
+      z-index: 2;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -101,7 +101,7 @@ ${unsafeCSS(
     :host([data-bang-fog]) .fog {
       position: absolute;
       inset: 0;
-      z-index: 2;
+      z-index: 3;
       display: block;
       background:
         radial-gradient(ellipse at 30% 35%, color-mix(in srgb, var(--bang-color-paper) 70%, white) 0 20%, transparent 55%),

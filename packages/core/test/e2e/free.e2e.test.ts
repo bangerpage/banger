@@ -142,6 +142,16 @@ describe("bang-free", () => {
     }
   });
 
+  it("AC-PEN-7 an overlay and a bang-pen can share a frame in either order without warnings", async () => {
+    for (const tail of [
+      `<bang-pen target="x"></bang-pen><bang-free overlay><div>o</div></bang-free>`,
+      `<bang-free overlay><div>o</div></bang-free><bang-pen target="x"></bang-pen>`,
+    ]) {
+      const { page: p } = await deck(`<bang-frame id="a"><bang-pen target="x"></bang-pen><bang-title>T</bang-title><bang-text id="x">text</bang-text>${tail}</bang-frame>`);
+      expect((await ready(p)).warnings).toEqual([]);
+    }
+  });
+
   it("AC-HATCH-5 waits for a slow image, an image added late, and reports a broken one", async () => {
     const slow = await deck(`<bang-frame id="a"><bang-free><div><img id="i" src="/pixel.png?slow" alt=""></div></bang-free></bang-frame>`, {
       routes: async (p) => {
@@ -246,8 +256,8 @@ describe("free warnings", () => {
     const section = patterns.split(/^## /m).find((s) => s.startsWith(`${heading}\n`)) ?? "";
     return /```html\n([\s\S]*?)\n```/.exec(section)?.[1] ?? "";
   };
-  for (const heading of ["地図を逃げ道で組む", "曲線の矢印と丸囲みを重ねる"]) {
-    it(`AC-DOC-C3 renders "${heading}" without warnings`, async () => {
+  for (const heading of ["地図を逃げ道で組む", "曲線の矢印と丸囲みを重ねる", "対象を指して丸囲みと矢印を重ねる"]) {
+    it(`${heading === "対象を指して丸囲みと矢印を重ねる" ? "AC-PEN-9" : "AC-DOC-C3"} renders "${heading}" without warnings`, async () => {
       const html = block(heading);
       expect(html).toContain("<bang-root");
       const { page: p, warnings } = await page(html);

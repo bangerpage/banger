@@ -373,10 +373,63 @@ describe("languages", () => {
   it("AC-I18N-13 warns when focus points into lang content", async () => {
     const deck = (inner: string) => `<bang-root languages="ja en"><bang-frame id="a">${inner}</bang-frame>
       <bang-path><bang-stop frame="a" focus="t"></bang-stop></bang-path></bang-root>`;
-    const { page: bad } = await page(deck('<bang-text lang="ja"><span id="t">x</span></bang-text><bang-text lang="en">y</bang-text>'), { query: "lang=ja" });
-    expect((await warnings(bad)).some((w) => w.includes('focus="t" points into lang="ja" content'))).toBe(true);
+    const { page: bad } = await page(deck('<bang-text lang="ja">x</bang-text><bang-text lang="en"><span id="t">y</span></bang-text>'), { query: "lang=ja" });
+    expect((await warnings(bad)).some((w) => w.includes('focus="t" points into lang="en" content'))).toBe(true);
+    const { page: shownLang } = await page(deck('<bang-text lang="ja"><span id="t">x</span></bang-text><bang-text lang="en">y</bang-text>'), { query: "lang=ja" });
+    expect((await warnings(shownLang)).some((w) => w.includes("points into lang"))).toBe(false);
     const { page: ok } = await page(deck('<bang-stack id="t"><bang-text lang="ja">x</bang-text><bang-text lang="en">y</bang-text></bang-stack>'), { query: "lang=ja" });
     expect((await warnings(ok)).some((w) => w.includes("points into lang"))).toBe(false);
+  });
+
+  it("AC-PEN-19 a focus stop and a bang-pen find the element of the shown language, and a child frame's same id is not taken", async () => {
+    const deck = `<bang-root languages="ja en"><bang-frame id="a">
+        <bang-text size="m"><span lang="ja" id="t">あ</span><span lang="en" id="t">a much longer english phrase</span></bang-text>
+        <bang-pen target="t" kind="circle"></bang-pen>
+        <bang-frame id="c" at="0,0" span="1,1"><bang-text id="inner">x</bang-text></bang-frame>
+      </bang-frame>
+      <bang-path><bang-stop frame="a" focus="t"></bang-stop></bang-path></bang-root>`;
+    const widths: Record<string, number> = {};
+    for (const l of ["ja", "en"]) {
+      const { page: p } = await page(deck, { query: `lang=${l}&mode=export` });
+      const report = await p.evaluate(async () => (await (document.querySelector("bang-root") as any).ready()).warnings as string[]);
+      expect(report.filter((w) => w.includes("bang-pen")), l).toEqual([]);
+      widths[l] = await p.evaluate(() => (document.querySelector("bang-root") as any).getPath()[0].rect.w as number);
+      const pen = await p.evaluate(() => {
+        const circle = document.querySelector("bang-pen")!.shadowRoot!.querySelector("path")!.getBoundingClientRect();
+        const target = [...document.querySelectorAll("#t")].find((e) => e.getClientRects().length > 0)!.getBoundingClientRect();
+        return { cx: circle.left + circle.width / 2, tx: target.left + target.width / 2 };
+      });
+      expect(Math.abs(pen.cx - pen.tx), l).toBeLessThan(20);
+    }
+    expect(widths.en).toBeGreaterThan(widths.ja);
+    const { page: sw } = await page(deck, { query: "lang=ja&mode=export" });
+    await sw.evaluate(async () => await (document.querySelector("bang-root") as any).ready());
+    await sw.evaluate((l) => (document.querySelector("bang-root") as any).setLanguage(l, false), "en");
+    await sw.waitForTimeout(300);
+    const switched = await sw.evaluate(() => {
+      const circle = document.querySelector("bang-pen")!.shadowRoot!.querySelector("path")!.getBoundingClientRect();
+      const target = [...document.querySelectorAll("#t")].find((e) => e.getClientRects().length > 0)!.getBoundingClientRect();
+      const rect = (document.querySelector("bang-root") as any).getPath()[0].rect as { x: number; w: number };
+      return { cx: circle.left + circle.width / 2, tx: target.left + target.width / 2, width: rect.w };
+    });
+    expect(Math.abs(switched.cx - switched.tx)).toBeLessThan(20);
+    expect(switched.width).toBeCloseTo(widths.en, 0);
+    const { page: into } = await page(
+      `<bang-root><bang-frame id="a" span="2,2"><bang-text>x</bang-text><bang-frame id="c" at="0,1" span="1,1"><bang-text id="deep" size="m">deep</bang-text></bang-frame></bang-frame>
+      <bang-path><bang-stop frame="a" focus="deep"></bang-stop><bang-stop frame="a"></bang-stop></bang-path></bang-root>`,
+      { query: "mode=export" },
+    );
+    await into.evaluate(async () => await (document.querySelector("bang-root") as any).ready());
+    const [focusRect, frameRect] = await into.evaluate(() => (document.querySelector("bang-root") as any).getPath().map((s: any) => s.rect) as { x: number; y: number; w: number; h: number }[]);
+    expect(focusRect.w).toBeLessThan(frameRect.w / 2);
+    expect(focusRect.x + focusRect.w / 2).toBeLessThan(frameRect.x + frameRect.w / 2);
+    expect(focusRect.y + focusRect.h / 2).toBeGreaterThan(frameRect.y + frameRect.h / 2);
+    const { page: child } = await page(
+      `<bang-root><bang-frame id="a"><bang-text>x</bang-text><bang-pen target="inner"></bang-pen><bang-frame id="c" at="0,0" span="1,1"><bang-text id="inner">y</bang-text></bang-frame></bang-frame>
+      <bang-path><bang-stop frame="a"></bang-stop></bang-path></bang-root>`,
+      { query: "mode=export" },
+    );
+    expect((await warnings(child)).some((w) => w.includes('target="inner" is inside the child frame'))).toBe(true);
   });
 
   it("AC-I18N-19 warns about crumb and label without a translation, once, in the first language", async () => {

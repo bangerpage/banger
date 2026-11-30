@@ -4,6 +4,15 @@ import type { OverflowItem } from "./root.js";
 
 export const OVERFLOW_TOLERANCE_PX = 2;
 
+/** Elements that sit over a frame without taking a place in its flow. */
+export const OVERLAY_SELECTOR = "bang-free[overlay], bang-pen";
+/** For `:nth-child(1 of ...)`; `:where()` keeps the specificity at 0 so the margin rules keep their order of precedence. */
+export const OVERLAY_EXCLUDED = ":where(:not(bang-free[overlay], bang-pen))";
+
+export function isOverlayLike(el: Element): boolean {
+  return el.matches(OVERLAY_SELECTOR);
+}
+
 export interface Box {
   left: number;
   top: number;
@@ -125,7 +134,9 @@ function misplacedOverlay(free: Element): boolean {
   const parent = free.parentElement;
   if (!inLanguage(free)) return false;
   if (!parent || parent.localName !== "bang-frame") return true;
-  for (let next = free.nextElementSibling; next; next = next.nextElementSibling) if (inLanguage(next)) return true;
+  for (let next = free.nextElementSibling; next; next = next.nextElementSibling) {
+    if (next.localName !== "bang-pen" && inLanguage(next)) return true;
+  }
   return [...parent.children].filter((c) => c.localName === "bang-free" && c.hasAttribute("overlay") && inLanguage(c)).length >= 2;
 }
 
