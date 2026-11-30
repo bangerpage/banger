@@ -11,6 +11,7 @@ import { runPublish } from "./commands/publish.js";
 import { runSkill } from "./commands/skill.js";
 import { runSnap } from "./commands/snap.js";
 import { runTheme } from "./commands/theme.js";
+import { runTime } from "./commands/time.js";
 import { CliError } from "./errors.js";
 import { checkForUpdate } from "./update-check.js";
 
@@ -25,6 +26,10 @@ commands:
                                    render states as 1920x1080 PNGs; --sheet writes sheet-NN.png
                                    instead: every stop shrunk onto a few pages (20 per page) to
                                    see the flow at a glance (too small to read text or coordinates)
+  time [file] [--slot <minutes>] [--json]
+                                   estimate the talk's length from the speaker notes and the
+                                   number of stops and steps (a rule of thumb, not a measurement),
+                                   and compare it with a slot; covers every language
   check [file] [--json]            render every stop and list the problems the runtime finds;
                                    exits 1 when there is any
   export [file] --pdf [--out path] [--steps last|all] [--lang <language>|all]
@@ -55,7 +60,7 @@ commands:
 
   [file] defaults to index.html in the working directory.
   --lang picks one of the deck's languages (default: the first); all writes every language
-  (snap/<language>/, deck.<language>.pdf). check always covers every language.
+  (snap/<language>/, deck.<language>.pdf). check and time always cover every language.
 
   In a terminal, banger checks npm for a newer release once a day and prints a notice.
   Set BANGER_NO_UPDATE_CHECK=1 to turn it off; it is also off when CI is set.
@@ -66,7 +71,7 @@ options:
   --version    show the version
 `;
 
-const COMMANDS = new Set(["init", "preview", "snap", "check", "export", "theme", "skill", "login", "logout", "publish", "feedback"]);
+const COMMANDS = new Set(["init", "preview", "snap", "check", "export", "theme", "skill", "login", "logout", "publish", "feedback", "time"]);
 
 function version(): string {
   const manifest = fileURLToPath(new URL("../package.json", import.meta.url));
@@ -92,6 +97,8 @@ async function dispatch(argv: string[]): Promise<number> {
       return runPreview(rest);
     case "snap":
       return runSnap(rest);
+    case "time":
+      return runTime(rest);
     case "check":
       return runCheck(rest);
     case "export":
