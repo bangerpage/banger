@@ -23,7 +23,7 @@
 
 - `base`: `light` または `dark` (既定 `light`)。
 - 色の種: `paper` (地) `surface` (面) `ink` (本文) `inkMuted` (補足) `line` (罫線) `signal` (強調の塗り)。
-- `onSignal`: `signal` の地 (`tone="accent"` のフレーム) の上の文字色。書かなければ #141414 と #FFFFFF のうち、見た目のコントラスト (APCA) が高いほうになる (既定のオレンジや鮮やかな赤の地では白、明るい黄色の地では黒)。3:1 を割ると警告が出る。4.5:1 に届かない色なら、accent のフレームには見出しと大きな文字だけを置く。
+- `onSignal`: `signal` の地 (`tone="accent"` のフレーム) の上の文字色。書かなければ #141414 と #FFFFFF のうち、見た目のコントラスト (APCA) が高いほうになる (既定のオレンジや鮮やかな赤の地では白、明るい黄色の地では黒)。3:1 を割ると警告が出る。4.5:1 に届かない色なら、accent のフレームには見出しと大きな文字だけを置く。 accent のフレームの中では、この色が `ink` と `signal` の値になる。フレームの中の `on-signal` は別の色に計算し直される (次の「tone のフレームの中の色の変数」)。
 - `paperGradient`: フレームの地のグラデーション。`{ "angle": 135, "colors": ["#FFF6D6", "#FFC800"] }` のように、角度 (0〜360、既定 180 で上から下) と 2〜3 色を書く。
 - `coverGradient`: 表紙用のグラデーション。`paperGradient` と同じ形で、`ground="cover"` を書いたフレームだけの地になる。
 - `bandGradient`: 帯用のグラデーション。同じ形で、`<bang-card kind="band">` の地になる。
@@ -62,6 +62,24 @@
 | `signal` | `tone="accent"` の文字とグラフの 2 本目の系列 (どちらも `signal` から作った `signal-text` で塗る) |
 | `line` | 俯瞰と 16:9 の外側に見えるキャンバスの地、グラフの罫線 |
 | `surface` | `bang-card` の地と枠の内側 |
+
+## tone のフレームの中の色の変数
+
+`tone="accent"` と `tone="inverse"` のフレームの中では、`var(--bang-color-*)` の値がフレームの地に合わせて入れ替わる。`bang-free` の中で変数を使うときは、変数の名前ではなく、この表の役目で選ぶ。地と同じ色は `paper`、地の上の文字は `ink` で書けば、どの tone でも読める。
+
+| 変数 | 通常のフレーム | `tone="accent"` | `tone="inverse"` |
+|---|---|---|---|
+| `paper` | 地 | 強調色 (`signal`、フレームの地) | 本文の色 (`ink`、フレームの地) |
+| `surface` | カードの面 | 地より少し明るい強調色 | 地より少し明るい本文の色 |
+| `ink` | 本文の文字 | テーマの `onSignal` (既定は白) | テーマの `paper` |
+| `ink-muted` | 補足の文字 | ほぼ `ink` と同じ (読める濃さを保つため) | 地に合わせた補足の色 |
+| `line` / `line-strong` | 罫線 | 地に合わせた罫線 | 地に合わせた罫線 |
+| `signal` | 強調の塗り | `ink` と同じ色 | 強調色のまま |
+| `signal-text` | 強調の文字 | `ink` と同じ色 | 地の上で読める強調色 |
+| `on-signal` | `signal` の上の文字 | `signal` (= `ink`) の上の文字なので、地の色に近い反対の色 (既定は黒) | 強調色の上の文字 |
+
+- accent のフレームでは `signal` が文字の色になるので、強調色で塗った部分は地と区別できない。強調は大きさと太さで付ける。
+- 通常のフレームで「強調色の地に `on-signal` の文字」と書いた部分は、accent のフレームの中では白の地に黒の文字になる。地の色のまま見せたい部分は `paper` の地に `ink` の文字で書く。
 
 ## 組版
 
@@ -159,6 +177,7 @@
 - `fontSans` `fontDisplay` `fontMono` は CSS の font-family の並び。使える文字は、名前、引用符、カンマ、ハイフン、ピリオド、空白だけで、300 文字まで。末尾に generic family (`sans-serif` `serif` `monospace`) を入れる。
 - 書体を読み込むときは `fontsHref` に Google Fonts の css2 の URL (`https://fonts.googleapis.com/css2?family=...`) を書く。パラメータは `family` と `display` だけ。他のホストの URL は警告されて無視される。
 - `fontsHref` に書いたファミリ名を `fontSans` などの先頭に書く。書き出し (`snap` と `export`) は読み込み完了を待ってから撮る。
+- 元の資料の書体が Google Fonts に無いときは、同じ種類の書体で置き換える (丸ゴシックは Zen Maru Gothic か M PLUS Rounded 1c、角ゴシックは Noto Sans JP か M PLUS 1p、明朝は Noto Serif JP か Shippori Mincho)。字幅が変わるので、大きな文字ほど `banger snap` ではみ出しと折り返しを確かめ、大きさを詰める。置き換えた書体は人に伝える。
 
 ```json
 {
