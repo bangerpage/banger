@@ -62,6 +62,57 @@ Slots:
 
 - default: A `script` element of type `application/json` holding the option.
 
+## bang-code
+
+Code shown in the theme's colors, with the lines to look at moving from step to step. Write the code in a `script`
+child of type `text/plain`: `<` and `&` need no escaping, leading and trailing blank lines and the common indent are
+dropped. The code cannot contain `</script`; write `<\/script` and it is shown as `</script`.
+
+`syntax` names the programming language: `typescript`, `javascript`, `json`, `bash`, `html`, `css`, `python`, `go`,
+`rust`, `sql`, `yaml`, `markdown` or `diff`, or the aliases `ts`, `js`, `sh`, `py`, `md` and `yml`. Without it, or
+with `text`, the code is drawn without syntax colors. Colors follow the theme; never write color codes. `lang` is
+the page language of a multilingual deck, not the syntax.
+
+`focus` lists the lines to look at, one stage per `|`; each stage is line numbers and ranges (`3`, `2-5`) separated
+by commas or spaces. `step` is the step at which the first stage shows; each following step moves to the next
+stage, and the lines outside the stage fade. Before `step`, lines named by a stage follow `pending` (hidden by
+default) and the other lines are plain. `pending` decides how the lines that a later stage names look until then:
+`hide` keeps their place empty, `fade` shows them faintly. A line named by no stage is context: it stays plain
+before the first stage and fades once the stages begin. `add` and `del` mark lines with a `+` or `-` and a light
+ground; they do not move with the steps.
+
+```html
+<bang-code syntax="typescript" numbers step="1" focus="1-2|4|6-8" add="4" del="6">
+  <script type="text/plain">
+    const a = 1;
+    const b = 2;
+
+    const sum = a + b;
+
+    // before
+    console.log(a);
+    console.log(b);
+  </script>
+</bang-code>
+```
+
+For a multilingual deck, put a sibling `bang-code` with `lang` for each language whose comments differ.
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `syntax` | string | `text` | The programming language of the code, such as `typescript`; the default `text` draws it without colors. |
+| `size` | `xs`, `s`, `m`, `l`, `xl`, `2xl` | `xs` | Text size. |
+| `numbers` | boolean | `false` | Show line numbers on the left. |
+| `step` | number | - | The step at which the first stage of `focus` shows; later stages follow one step each. |
+| `focus` | string | - | The lines to look at, one stage per `\|`: line numbers and ranges such as `1-2\|4\|6-8`. |
+| `pending` | `hide`, `fade` | `hide` | What the lines of a later stage look like until it comes, together with `focus`: `hide` keeps them invisible, `fade` shows them faintly. |
+| `add` | string | - | Lines to mark as added, such as `3-4`. |
+| `del` | string | - | Lines to mark as deleted, such as `6`. |
+
+Slots:
+
+- default: A `script` element of type `text/plain` holding the code.
+
 ## bang-columns
 
 Places children side by side.

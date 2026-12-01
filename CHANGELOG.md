@@ -14,6 +14,8 @@
 - A focus stop's `id` is looked up the same way as a `bang-pen` target: elements hidden by another language are skipped, so the stop aims at the element of the language on screen. `ready().warnings` (and so `banger check`) warns when a `bang-pen` has no target, points into a child frame, is not directly under a `bang-frame`, or appears before its target. `banger check` no longer warns about a focus `id` on a `lang` element that is shown; it warns only when the shown language has no element with that id.
 - A one-finger swipe could be taken by the browser partway and end in `pointercancel`, so the talk did not advance. The host's `touch-action` is now `pinch-zoom` at the top level (the presenter window keeps `pan-y pinch-zoom` for scrolling the notes, and a deck embedded in an iframe keeps it so the embedding page still scrolls vertically over the deck). A one-finger vertical pan of a pinch-zoomed screen becomes a two-finger pan, and a second finger down now cancels the swipe in progress so one finger of a pinch is never a swipe.
 - Tapping the left or right quarter of the screen goes to the previous or next stop or step, on a touch screen opened at the top level (not in an iframe). It does nothing over links, buttons, form controls, `bang-chart`, in the overview, or in the presenter window.
+- `bang-code` shows code in the theme's colors (Shiki, loaded as a lazy chunk only when `syntax` is not `text`). Write the code in a `<script type="text/plain">` child and pick the language with `syntax` (`typescript`, `javascript`, `json`, `bash`, `html`, `css`, `python`, `go`, `rust`, `sql`, `yaml`, `markdown`, `diff`, and the aliases `ts` `js` `sh` `py` `md` `yml`). `focus="1-2|4|6-8"` lists the lines to look at per stage, `step` is the step of the first stage, `pending` is `hide` or `fade` like `bang-list`, `add` / `del` mark lines, and `numbers` shows line numbers. `ready().warnings` reports a wrong `syntax`, a bad `focus`, `lang` used as a syntax name, and a line wider than the box.
+- The build finds license files whatever their case, so a package that ships `license` no longer fails the build on Linux.
 
 ### CLI (`@bangerpage/cli`)
 
@@ -26,6 +28,7 @@
 
 ### Skill
 
+- `SKILL.md`, `reference/patterns.md` and `reference/components.md` describe `bang-code`.
 - `SKILL.md` and `reference/patterns.md` describe `banger snap --sheet` (review the whole deck on a few shrunk images; text and coordinates still come from `snap --stop N`).
 - `SKILL.md` describes `banger snap --diff` (check that a fix changed only what it should, and what the comparison cannot see).
 - `SKILL.md` describes `banger time` (estimate the length against a slot; what the estimate cannot know).

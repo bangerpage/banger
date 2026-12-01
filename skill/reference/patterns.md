@@ -71,6 +71,33 @@
 </bang-root>
 ```
 
+## コードを段ごとに見せる
+
+コードを見せて注目する行を移すときは `bang-code` を使う。本文は子の `<script type="text/plain">` に書き、`syntax` で言語を指す。`focus` は `|` で段を区切り、`step` は 1 つ目の段が出る step。注目の外の行は薄くなる。`add` と `del` は追加行と削除行に静的な印を付ける。色コードも `style` 属性も書かない。
+
+```html
+<bang-root theme="light">
+  <bang-frame id="code" at="0,0">
+    <bang-title size="m">足し算を関数に切り出す</bang-title>
+    <bang-code syntax="typescript" numbers step="1" focus="1-2|4-6|8" add="4-6" del="8">
+      <script type="text/plain">
+        const a = 1;
+        const b = 2;
+
+        function sum(x: number, y: number) {
+          return x + y;
+        }
+
+        console.log(a + b);
+      </script>
+    </bang-code>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="code"><bang-notes>変数、関数、呼び出しの順に注目する</bang-notes></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
 ## 領域ズームと俯瞰で締める
 
 細部へ寄ってから全体に戻す。`region` はフレームの `x,y,w,h` を 0 から 1 の割合で書く。
@@ -294,6 +321,15 @@
     </bang-stop>
   </bang-path>
 </bang-root>
+```
+
+コメントの言葉が違うコードは、`lang` を付けた `bang-code` を `lang` の無い `bang-stack` に包んで並べる。コードの言語は `syntax` で、`lang` とは別に書く。
+
+```html
+<bang-stack>
+  <bang-code lang="ja" syntax="typescript"><script type="text/plain">const n = 1; // 回数</script></bang-code>
+  <bang-code lang="en" syntax="typescript"><script type="text/plain">const n = 1; // count</script></bang-code>
+</bang-stack>
 ```
 
 ## 表紙の題名を上に、名前を下に置く
