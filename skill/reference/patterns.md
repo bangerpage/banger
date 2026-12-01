@@ -517,3 +517,94 @@
   </bang-path>
 </bang-root>
 ```
+
+## 分岐を図で見せる
+
+はい/いいえで道が分かれる流れは、`bang-free` の中に grid で組む。2 列の grid に、全幅の行 (`grid-column: 1 / -1`) で始まりの箱・つなぎの線・判断の箱・分かれの線を縦に積み、その下の 2 列に枝を置く。分かれの線は幅 50% の箱の上と左右の枠線で描くと、両端がちょうど 2 列の中央に来る。判断の箱は `clip-path` で六角形にする。枝に `data-step` を付けると、1 本ずつ出せる。
+
+```html
+<bang-root>
+  <bang-frame id="branch" at="0,0">
+    <bang-title size="m">取り消しの料金が決まるまで</bang-title>
+    <bang-free>
+      <style>
+        .tree { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; height: 100%; align-content: center; }
+        .wide { grid-column: 1 / -1; }
+        .box { padding: 20px 40px; border: 2px solid var(--bang-color-line-strong); border-radius: 8px; background: var(--bang-color-surface); color: var(--bang-color-ink); font-size: 32px; }
+        .ask { padding: 24px 112px; clip-path: polygon(10% 0, 90% 0, 100% 50%, 90% 100%, 10% 100%, 0 50%); background: var(--bang-color-signal); color: var(--bang-color-on-signal); font-size: 36px; font-weight: 700; }
+        .down { width: 3px; height: 40px; background: var(--bang-color-ink-muted); }
+        .fork { width: 50%; height: 40px; border: 3px solid var(--bang-color-ink-muted); border-bottom: 0; }
+        .side { display: flex; flex-direction: column; align-items: center; }
+        .label { margin: 12px 0; color: var(--bang-color-ink-muted); font-size: 28px; font-weight: 700; }
+        .end { border-color: var(--bang-color-signal-text); }
+      </style>
+      <div class="tree">
+        <div class="wide box">運営が取り消しを登録する</div>
+        <div class="wide down"></div>
+        <div class="wide ask">料金は 0 円か?</div>
+        <div class="wide fork"></div>
+        <div class="side" data-step="1">
+          <div class="label">はい</div>
+          <div class="box end">「料金はかかりません」と出す</div>
+        </div>
+        <div class="side" data-step="2">
+          <div class="label">いいえ</div>
+          <div class="box">金額を確定してから知らせる</div>
+        </div>
+      </div>
+    </bang-free>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="branch" steps="2"></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
+## 時間に比例した帯で見せる
+
+期間ごとに値が変わる様子 (料金の割合、工程など) は、長さを時間に比例させた帯にする。帯は grid の `fr` に時間の数をそのまま書き (下の例は 72 時間・24 時間・24 時間・24 時間)、上の目盛りも同じ単位の `fr` で区切る (目盛りの列の合計を帯の合計と同じ 144 にする)。目盛りの文字は `padding-top` で段違いにずらすと重ならない。最後の目盛り (終わりの時刻) は最後の列の右端に `justify-self: end` で置く。段階の色はテーマの色を `color-mix` で混ぜて作る。
+
+```html
+<bang-root>
+  <bang-frame id="timeline" at="0,0">
+    <bang-title size="m">開始が近いほど料金が上がる</bang-title>
+    <bang-free>
+      <style>
+        .tl { display: grid; height: 100%; align-content: center; }
+        .bar { display: grid; grid-template-columns: 72fr 24fr 24fr 24fr; }
+        .marks { display: grid; grid-template-columns: 29fr 20fr 4fr 91fr; height: 240px; }
+        .mark { grid-row: 1; border-left: 3px solid var(--bang-color-line-strong); padding: 0 16px; color: var(--bang-color-ink-muted); font-size: 28px; white-space: nowrap; }
+        .mark:nth-child(1) { grid-column: 1; }
+        .mark:nth-child(2) { grid-column: 2; padding-top: 56px; }
+        .mark:nth-child(3) { grid-column: 3; padding-top: 112px; }
+        .mark:nth-child(4) { grid-column: 4; padding-top: 168px; }
+        .mark.last { grid-column: 4; justify-self: end; border-left: 0; border-right: 3px solid var(--bang-color-line-strong); }
+        .seg { padding: 16px 8px; text-align: center; font-size: 28px; color: var(--bang-color-ink); }
+        .seg b { display: block; font-size: 36px; }
+        .p0 { background: var(--bang-color-surface); }
+        .p30 { background: color-mix(in srgb, var(--bang-color-signal) 30%, var(--bang-color-surface)); }
+        .p50 { background: color-mix(in srgb, var(--bang-color-signal) 55%, var(--bang-color-surface)); }
+        .p100 { background: var(--bang-color-signal); color: var(--bang-color-on-signal); }
+      </style>
+      <div class="tl">
+        <div class="marks">
+          <div class="mark">打診 11/30</div>
+          <div class="mark">リマインド</div>
+          <div class="mark">リマインド</div>
+          <div class="mark">回答期限 12/2</div>
+          <div class="mark last">開始 12/7</div>
+        </div>
+        <div class="bar">
+          <div class="seg p0"><b>0%</b>12/4 9:00 まで</div>
+          <div class="seg p30" data-step="1"><b>30%</b>前々日</div>
+          <div class="seg p50" data-step="2"><b>50%</b>前日</div>
+          <div class="seg p100" data-step="3"><b>100%</b>当日</div>
+        </div>
+      </div>
+    </bang-free>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="timeline" steps="3"></bang-stop>
+  </bang-path>
+</bang-root>
+```

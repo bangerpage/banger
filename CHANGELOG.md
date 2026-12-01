@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+### Skill
+
+- The skill teaches how to draw diagrams as HTML and CSS inside `bang-free`: boxes, connecting lines, a hexagonal decision box, and bands whose length follows time (grid `fr` units), coloured from the theme. `patterns.md` gains "分岐を図で見せる" and "時間に比例した帯で見せる". There is no diagram library; HTML and CSS keep the layout, colours and text size under the author's control.
+
 ## 0.4.0
 
 ### Runtime (`@bangerpage/core`)
