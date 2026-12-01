@@ -38,6 +38,27 @@ export function contrastRatio(a: Rgb, b: Rgb): number {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
+/**
+ * APCA lightness contrast (Lc) of `text` on `background`: positive for dark text on a light ground, negative for
+ * light text on a dark one. WCAG 2 ratios favour dark text on saturated orange and red even where light text reads
+ * better; APCA follows perception there.
+ */
+export function apcaContrast(text: Rgb, background: Rgb): number {
+  const y = ({ r, g, b }: Rgb) => {
+    const raw = 0.2126729 * (r / 255) ** 2.4 + 0.7151522 * (g / 255) ** 2.4 + 0.072175 * (b / 255) ** 2.4;
+    return raw < 0.022 ? raw + (0.022 - raw) ** 1.414 : raw;
+  };
+  const yt = y(text);
+  const yb = y(background);
+  if (Math.abs(yb - yt) < 0.0005) return 0;
+  if (yb > yt) {
+    const s = (yb ** 0.56 - yt ** 0.57) * 1.14;
+    return s < 0.1 ? 0 : (s - 0.027) * 100;
+  }
+  const s = (yb ** 0.65 - yt ** 0.62) * 1.14;
+  return s > -0.1 ? 0 : (s + 0.027) * 100;
+}
+
 /** Linear interpolation per 8-bit channel from `from` (t = 0) to `toward` (t = 1). */
 export function mix(from: Rgb, toward: Rgb, t: number): Rgb {
   const channel = (a: number, b: number) => Math.round(a + (b - a) * t);

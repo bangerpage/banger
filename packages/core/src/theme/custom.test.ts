@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, mix, parseHex, toHex, type Rgb } from "./color.js";
+import { apcaContrast, contrastRatio, mix, parseHex, toHex, type Rgb } from "./color.js";
 import {
   frameToneColors,
   isFontStack,
@@ -126,9 +126,11 @@ describe("custom theme", () => {
       expect(r.focus).toBe("#C2330E");
     });
 
-    it("chooses on-signal as the higher contrast of #141414 and #FFFFFF", () => {
+    it("chooses on-signal as the higher APCA contrast of #141414 and #FFFFFF", () => {
       expect(resolveTheme({ signal: "#FFB000" }).colors["on-signal"]).toBe("#141414");
       expect(resolveTheme({ signal: "#102030" }).colors["on-signal"]).toBe("#FFFFFF");
+      expect(resolveTheme({ signal: "#FF4A1C" }).colors["on-signal"]).toBe("#FFFFFF");
+      expect(resolveTheme({ signal: "#C8260A" }).colors["on-signal"]).toBe("#FFFFFF");
     });
 
     it("passes fonts and the fonts request through", () => {
@@ -190,9 +192,8 @@ describe("custom theme", () => {
         const def: ThemeDefinition = { paper: color(), ink: color(), signal: color() };
         const r = resolveTheme(def).colors;
         expect(["#141414", "#FFFFFF"]).toContain(r["on-signal"]);
-        const high = Math.max(ratio("#141414", r.signal), ratio("#FFFFFF", r.signal));
-        expect(ratio(r["on-signal"], r.signal)).toBe(high);
-        expect(high).toBeGreaterThanOrEqual(4.2);
+        const lc = (text: string) => Math.abs(apcaContrast(rgb(text), rgb(r.signal)));
+        expect(lc(r["on-signal"])).toBe(Math.max(lc("#141414"), lc("#FFFFFF")));
         if (ratio(r.ink, r.paper) >= 4.5 && ratio(r.ink, r.surface) >= 4.5) {
           checked++;
           for (const t of ["ink-muted", "signal-text", "focus"] as const) {
@@ -339,8 +340,10 @@ describe("frameToneColors", () => {
     "keeps body and muted text readable for %s / %s",
     (name, tone) => {
       const colors = frameToneColors(resolveTheme(presetTheme(name)).colors, tone);
-      expect(ratio(colors["ink-muted"], colors.paper)).toBeGreaterThanOrEqual(4.5);
-      expect(ratio(colors["signal-text"], colors.paper)).toBeGreaterThanOrEqual(4.5);
+      // White on a bright signal stays under 4.5:1; muted and accent text then fall back to the text colour itself.
+      const reachable = Math.min(4.5, ratio(colors.ink, colors.paper));
+      expect(ratio(colors["ink-muted"], colors.paper)).toBeGreaterThanOrEqual(reachable);
+      expect(ratio(colors["signal-text"], colors.paper)).toBeGreaterThanOrEqual(reachable);
     },
   );
 });
@@ -552,7 +555,7 @@ describe("onSignal", () => {
     expect(resolved.colors["on-signal"]).toBe("#FFFFFF");
     expect(resolved.warnings).toEqual([]);
     expect(frameToneColors(resolved.colors, "accent").ink).toBe("#FFFFFF");
-    expect(resolveTheme({}).colors["on-signal"]).toBe("#141414");
+    expect(resolveTheme({}).colors["on-signal"]).toBe("#FFFFFF");
   });
 
   it("warns below 3:1 and on values that are not colours", () => {

@@ -13,7 +13,7 @@ export function readThemeJson(root: Element): string | null {
  *
  * - `base`: `"light"` (default) or `"dark"`.
  * - Colors: `paper`, `surface`, `ink`, `inkMuted`, `line`, `signal`.
- * - `onSignal`: the text colour on signal grounds (`tone="accent"` frames). Defaults to #141414 or #FFFFFF, whichever has the higher contrast with `signal`. Below 3:1 warns; keep body-size text off accent frames when it is under 4.5:1.
+ * - `onSignal`: the text colour on signal grounds (`tone="accent"` frames). Defaults to #141414 or #FFFFFF, whichever has the higher APCA contrast with `signal` (white on the default orange). Below 3:1 warns; keep body-size text off accent frames when it is under 4.5:1.
  * - `paperGradient`: `{ "angle": 0-360, "colors": [2 or 3 colors] }`, the ground of every frame.
  * - `coverGradient`: the same shape, the ground of frames that set `ground="cover"`.
  * - `bandGradient`: the same shape, the fill of `<bang-card kind="band">`.

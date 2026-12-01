@@ -1,4 +1,4 @@
-import { contrastRatio, mix, parseHex, relativeLuminance, shiftUntil, toHex, type Rgb } from "./color.js";
+import { apcaContrast, contrastRatio, mix, parseHex, relativeLuminance, shiftUntil, toHex, type Rgb } from "./color.js";
 import { themeColorTokens } from "./theme.generated.js";
 
 export const THEME_COLOR_KEYS = ["paper", "surface", "ink", "inkMuted", "line", "signal"] as const;
@@ -36,7 +36,7 @@ export interface ThemeDefinition {
   inkMuted?: string;
   line?: string;
   signal?: string;
-  /** Text on signal grounds (accent frames). Defaults to #141414 or #FFFFFF, whichever has the higher WCAG 2 contrast. */
+  /** Text on signal grounds (accent frames). Defaults to #141414 or #FFFFFF, whichever has the higher APCA contrast. */
   onSignal?: string;
   /** A linear gradient for the frame ground. `paper` defaults to its first colour; text contrast is checked against every colour. */
   paperGradient?: PaperGradient;
@@ -391,7 +391,7 @@ export function resolveTheme(definition: ThemeDefinition): ResolvedTheme {
       : toHex(shiftUntil(rgbOf(line), rgbOf(ink), [rgbOf(paper), rgbOf(surface)], 3));
   const onSignal =
     given(definition.onSignal) ??
-    (contrastRatio(rgbOf(ON_SIGNAL_DARK), rgbOf(signal)) >= contrastRatio(rgbOf(ON_SIGNAL_LIGHT), rgbOf(signal))
+    (Math.abs(apcaContrast(rgbOf(ON_SIGNAL_DARK), rgbOf(signal))) >= Math.abs(apcaContrast(rgbOf(ON_SIGNAL_LIGHT), rgbOf(signal)))
       ? ON_SIGNAL_DARK
       : ON_SIGNAL_LIGHT);
   const signalText =

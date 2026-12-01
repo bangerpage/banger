@@ -7,7 +7,7 @@ export const themeCss = `:host {
   --bang-color-line: #E2E0D9;
   --bang-color-line-strong: #8A877F;
   --bang-color-signal: #FF4A1C;
-  --bang-color-on-signal: #141414;
+  --bang-color-on-signal: #FFFFFF;
   --bang-color-signal-text: #C2330E;
   --bang-color-focus: #C2330E;
   --bang-font-display: "Bricolage Grotesque", "Noto Sans JP", system-ui, sans-serif;
@@ -67,7 +67,7 @@ export const themeCss = `:host {
   --bang-color-line: #2E2D2B;
   --bang-color-line-strong: #6E6B65;
   --bang-color-signal: #FF4A1C;
-  --bang-color-on-signal: #141414;
+  --bang-color-on-signal: #FFFFFF;
   --bang-color-signal-text: #FF6A43;
   --bang-color-focus: #FF6A43;
 }
@@ -82,7 +82,7 @@ export const themeColorTokens = {
     "line": "#E2E0D9",
     "line-strong": "#8A877F",
     "signal": "#FF4A1C",
-    "on-signal": "#141414",
+    "on-signal": "#FFFFFF",
     "signal-text": "#C2330E",
     "focus": "#C2330E"
   },
@@ -94,7 +94,7 @@ export const themeColorTokens = {
     "line": "#2E2D2B",
     "line-strong": "#6E6B65",
     "signal": "#FF4A1C",
-    "on-signal": "#141414",
+    "on-signal": "#FFFFFF",
     "signal-text": "#FF6A43",
     "focus": "#FF6A43"
   }
