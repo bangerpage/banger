@@ -134,6 +134,49 @@ Slots:
 
 - default: One child per column.
 
+## bang-diagram
+
+A diagram written as text in mermaid syntax, drawn in the theme's colors and font. Write the diagram in a `script`
+child of type `text/mermaid`; `<` and `&` need no escaping, but the diagram cannot contain `</script`.
+
+Flowchart, sequenceDiagram, classDiagram and stateDiagram-v2 are checked against the theme's colors and text size.
+Other diagram types are drawn too, but nothing promises their colors suit the theme (the attribute rows of an
+er diagram, the slice colors of a pie), and their text size is mermaid's own, so `banger check` may warn about it.
+The diagram shrinks to fit the box and is never enlarged. Never write color codes or `style` in the diagram.
+
+`focus` works on flowcharts only: list node ids, one stage per `|`, separated by commas or spaces, such as
+`A B|C`. `step` is the step at which the first stage shows; each following step moves to the next stage. A node
+of the current stage is lit, an edge is lit only when both its ends are, and what is outside the stage fades.
+`pending` decides how the nodes of a later stage look until it comes: `hide` keeps them invisible, `fade` shows
+them faintly. A node named by no stage is context: it stays plain before the first stage and fades once the stages
+begin. On any other diagram `focus` is ignored with a warning and the whole diagram is shown.
+
+The `img:` shape loads an image from a URL and is not supported. `click` does nothing; a diagram never opens
+links or windows. Only the `journey` type draws its labels in `foreignObject`; the others are plain SVG, so the
+text stays text in a PDF. For a multilingual deck, put a sibling `bang-diagram` with `lang` for each language.
+
+```html
+<bang-diagram step="1" focus="A|B C|D">
+  <script type="text/mermaid">
+    flowchart LR
+      A[Write] --> B[Check]
+      A --> C[Preview]
+      B --> D[Publish]
+      C --> D
+  </script>
+</bang-diagram>
+```
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `step` | number | - | The step at which the first stage of `focus` shows; later stages follow one step each. |
+| `focus` | string | - | The nodes to look at in a flowchart, one stage per `\|`: node ids such as `A B\|C`. |
+| `pending` | `hide`, `fade` | `hide` | What the nodes of a later stage look like until it comes, together with `focus`: `hide` keeps them invisible, `fade` shows them faintly. |
+
+Slots:
+
+- default: A `script` element of type `text/mermaid` holding the diagram.
+
 ## bang-frame
 
 A 1920x1080 area of the canvas. Content that does not fit is clipped.

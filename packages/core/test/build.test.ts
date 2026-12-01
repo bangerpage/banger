@@ -109,6 +109,20 @@ describe("build", () => {
     expect(text).toMatch(/^shiki@\d+\.\d+\.\d+ \(MIT\)$/m);
   });
 
+  it("AC-DIAG-9 keeps mermaid out of the entry and inside chunks, without elkjs", () => {
+    const inputsOf = (output: string) => Object.keys(meta.outputs[output]?.inputs ?? {});
+    const mermaid = /node_modules\/(\.pnpm\/[^/]+\/node_modules\/)?(mermaid|@mermaid-js\/[^/]+)\//;
+    const elk = /node_modules\/(\.pnpm\/[^/]+\/node_modules\/)?elkjs\//;
+    expect(inputsOf("dist/index.js").some((input) => mermaid.test(input))).toBe(false);
+    const chunkOutputs = Object.keys(meta.outputs).filter((o) => o.startsWith("dist/chunks/") && o.endsWith(".js"));
+    expect(chunkOutputs.some((o) => inputsOf(o).some((input) => mermaid.test(input)))).toBe(true);
+    expect(chunkOutputs.some((o) => inputsOf(o).some((input) => elk.test(input)))).toBe(false);
+    const licenses = readFileSync(join(pkgRoot, "THIRD-PARTY-LICENSES.txt"), "utf8");
+    expect(licenses).toMatch(/^mermaid@12\.3\.0 \(MIT\)$/m);
+    expect(licenses).not.toMatch(/^elkjs@/m);
+    expect(readFileSync(join(dist, "standalone.js"), "utf8")).toContain("elk layout is not included in this build");
+  });
+
   it("AC-CSTEP-8 finds a license file whatever its case", () => {
     const dir = mkdtempSync(join(tmpdir(), "banger-licenses-"));
     try {

@@ -98,6 +98,30 @@
 </bang-root>
 ```
 
+## 文字で書いた図を段ごとに見せる
+
+流れや関係を図で見せて、注目する節点を移すときは `bang-diagram` を使う。本文は子の `<script type="text/mermaid">` に mermaid の文字で書く。テーマの色と文字の大きさを確かめてあるのは flowchart・sequenceDiagram・classDiagram・stateDiagram-v2 の 4 種。`focus` は flowchart だけで、`|` で段を区切って節点の id を並べ、`step` は 1 つ目の段が出る step。両端が点灯した辺だけが点灯し、外れた節点と辺は薄くなる。色コードも `style` 属性も書かない。節点が多いと縮んで文字が読めなくなるので、`banger check` が警告したら節点を減らす。
+
+```html
+<bang-root theme="light">
+  <bang-frame id="flow" at="0,0">
+    <bang-title size="m">書いてから公開するまで</bang-title>
+    <bang-diagram step="1" focus="A|B C|D">
+      <script type="text/mermaid">
+        flowchart LR
+          A[書く] --> B[確かめる]
+          A --> C[見る]
+          B --> D[公開する]
+          C --> D
+      </script>
+    </bang-diagram>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="flow"><bang-notes>書く、確かめると見る、公開の順に注目する</bang-notes></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
 ## 領域ズームと俯瞰で締める
 
 細部へ寄ってから全体に戻す。`region` はフレームの `x,y,w,h` を 0 から 1 の割合で書く。
@@ -329,6 +353,17 @@
 <bang-stack>
   <bang-code lang="ja" syntax="typescript"><script type="text/plain">const n = 1; // 回数</script></bang-code>
   <bang-code lang="en" syntax="typescript"><script type="text/plain">const n = 1; // count</script></bang-code>
+</bang-stack>
+```
+
+ラベルの言葉が違う図も、`lang` を付けた `bang-diagram` を `lang` の無い `bang-stack` に包んで並べる。
+
+```html
+<bang-stack>
+  <bang-diagram lang="ja"><script type="text/mermaid">flowchart LR
+    A[書く] --> B[公開する]</script></bang-diagram>
+  <bang-diagram lang="en"><script type="text/mermaid">flowchart LR
+    A[Write] --> B[Publish]</script></bang-diagram>
 </bang-stack>
 ```
 

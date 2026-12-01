@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Banger diagram</title>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.4.0/dist/index.js"></script>
+<bang-root theme="light">
+  <bang-frame id="flow" at="0,0">
+    <bang-title size="m">From draft to published</bang-title>
+    <bang-diagram step="1" focus="Write|Check Preview|Publish">
+      <script type="text/mermaid">
+        flowchart LR
+          Write[Write] --> Check[Check]
+          Write --> Preview[Preview]
+          Check --> Publish[Publish]
+          Preview --> Publish
+      </script>
+    </bang-diagram>
+  </bang-frame>
+  <bang-frame id="plain" at="1,0">
+    <bang-title size="m">Two steps</bang-title>
+    <bang-diagram>
+      <script type="text/mermaid">
+        flowchart LR
+          A[Start] --> B[Finish]
+      </script>
+    </bang-diagram>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="flow"><bang-notes>Walk through the flow.</bang-notes></bang-stop>
+    <bang-stop frame="plain"><bang-notes>A plain diagram.</bang-notes></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>

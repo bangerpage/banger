@@ -40,3 +40,35 @@ describe("bang-code docs", () => {
     expect(read("CHANGELOG.md")).toContain("`bang-code`");
   });
 });
+
+describe("bang-diagram docs", () => {
+  it("AC-DIAG-10 components.md lists every attribute of bang-diagram", () => {
+    const diagram = section(read("skill/reference/components.md"), "bang-diagram");
+    expect(diagram).not.toBe("");
+    for (const attr of ["step", "focus", "pending"]) {
+      expect(diagram, attr).toContain(`| \`${attr}\` |`);
+    }
+  });
+
+  it("AC-DIAG-10 SKILL.md and patterns.md teach bang-diagram without color codes or style", () => {
+    const principles = section(read("skill/SKILL.md"), "原則");
+    expect(principles).toContain("bang-diagram");
+    expect(principles).toContain('<script type="text/mermaid">');
+    const patterns = section(read("skill/reference/patterns.md"), "文字で書いた図を段ごとに見せる");
+    expect(patterns).not.toBe("");
+    const fences = fencesOf(patterns);
+    expect(fences.length).toBeGreaterThan(0);
+    for (const fence of fences) {
+      expect(fence).toContain('<script type="text/mermaid">');
+      expect(fence).not.toMatch(NO_COLOR_OR_STYLE);
+    }
+  });
+
+  it("AC-DIAG-10 both READMEs, the core README and the changelog mention bang-diagram", () => {
+    for (const path of ["README.md", "README.ja.md"]) {
+      expect(read(path).split("\n").some((l) => l.startsWith("| `bang-diagram` |")), path).toBe(true);
+    }
+    expect(read("packages/core/README.md")).toContain("Mermaid");
+    expect(read("CHANGELOG.md")).toContain("`bang-diagram`");
+  });
+});

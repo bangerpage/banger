@@ -74,7 +74,7 @@ export function writeThirdPartyLicenses(
       continue;
     }
     const notice = readFirst(dir, ["NOTICE"]);
-    const lines = [`${pkg.name}@${pkg.version} (${pkg.license ?? "UNKNOWN"})`];
+    const lines = [`${pkg.name}@${pkg.version} (${pkg.license ?? "license: see below"})`];
     const url = repositoryUrl(pkg.repository);
     if (url) lines.push(url);
     lines.push("", license);

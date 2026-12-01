@@ -25,6 +25,8 @@ export async function buildEntry() {
     legalComments: "external",
     tsconfig: "tsconfig.json",
     define: { __BANGER_VERSION__: JSON.stringify(pkgVersion) },
+    // elkjs is EPL-2.0 OR GPL-3.0-or-later and 1.5 MB; only `layout: elk` needs it.
+    alias: { "elkjs/lib/elk.bundled.js": join(pkgRoot, "scripts/stubs/elk-disabled.mjs") },
   };
   const result = await build({
     ...common,

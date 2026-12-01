@@ -41,7 +41,7 @@ bang-frame[data-bang-dim], bang-frame [data-bang-dim]:not([data-bang-hidden], [d
 /* Layouts keep their natural height so the frame can centre them; only those holding a chart or image grow. Set here because document rules outrank :host. */
 /* A band spans its stack even when the stack centres or end-aligns its children. */
 bang-stack > bang-card[kind="band"] { align-self: stretch; }
-bang-stack:has(bang-chart, bang-image, bang-free:not([overlay])), bang-columns:has(bang-chart, bang-image, bang-free:not([overlay])), bang-card:has(bang-chart, bang-image, bang-free:not([overlay])) { flex: 1 1 0; }
+bang-stack:has(bang-chart, bang-diagram, bang-image, bang-free:not([overlay])), bang-columns:has(bang-chart, bang-diagram, bang-image, bang-free:not([overlay])), bang-card:has(bang-chart, bang-diagram, bang-image, bang-free:not([overlay])) { flex: 1 1 0; }
 /* A column that holds a free box takes the full row height even when the columns centre or end-align their cells; otherwise the box fills a content-high cell and collapses to 0. */
 bang-columns > :has(bang-free:not([overlay])) { align-self: stretch; }
 /* An arrow or mark between cards sits on the row's centre line, even when the columns stretch their cells. */

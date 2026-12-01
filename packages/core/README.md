@@ -18,4 +18,4 @@ Load it from a CDN with the exact version, then write the deck with `bang-*` ele
 
 The elements and their attributes are listed in `custom-elements.json` and in the repository's `skill/reference/components.md`. Opening a deck loads fonts from Google Fonts. Versions, themes and the CLI (`@bangerpage/cli`) are described in the repository README.
 
-License: MIT. The package bundles Lit, Apache ECharts and Shiki; see `THIRD-PARTY-LICENSES.txt` and `NOTICE`.
+License: MIT. The package bundles Lit, Apache ECharts, Shiki and Mermaid; see `THIRD-PARTY-LICENSES.txt` and `NOTICE`.

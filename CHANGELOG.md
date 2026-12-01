@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+### Runtime (`@bangerpage/core`)
+
+- `bang-diagram` draws a diagram written as mermaid text in a `<script type="text/mermaid">` child (Mermaid 12.3.0, loaded as a lazy chunk), in the theme's colors and `--bang-font-sans`, shrunk to fit its box and never enlarged. Flowchart, sequenceDiagram, classDiagram and stateDiagram-v2 are checked against the theme; other types are drawn but their colors and text size are not promised. On a flowchart, `focus="A B|C"` lights the named nodes one stage per step (`step`, `pending` as in `bang-code`), and an edge and its label are lit only when both ends are. The SVG has no `foreignObject` (except `journey`), no link, no event attribute, and `click` and the `img:` shape are not supported, so a diagram never opens a window or fetches an image. A syntax error makes `ready` fail with `mermaid: <first line>`, and `ready().warnings` reports a flowchart-only `focus` on another type, an unknown node id, and text that shrinks under 24px on a 1920x1080 frame.
+- `elkjs` (EPL-2.0 OR GPL-3.0-or-later) is not bundled, so `layout: elk` fails with `mermaid: elk layout is not included in this build`. `dist/standalone.js` is about 5.5 MB with Shiki and Mermaid inlined, and the npm tarball is about 11.8 MB.
+
+### Skill
+
+- `SKILL.md`, `reference/patterns.md` and `reference/components.md` describe `bang-diagram`.
+
 ## 0.4.0
 
 ### Runtime (`@bangerpage/core`)
