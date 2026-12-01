@@ -73,6 +73,7 @@ For a fuller deck, open `examples/showcase/index.html` (the one in the pictures 
 | `l` | Next language, in a deck with `languages` |
 | `?` | Keyboard shortcuts |
 | Swipe left / right | Next / previous, on a touch screen |
+| Tap the left / right quarter of the screen | Previous / next, on a touch screen; links, buttons and charts keep their own tap, and a deck embedded in another page leaves the tap to that page |
 | Quick long mouse flick up or left / down or right | Next / previous, for page-turner remotes that drag the mouse |
 
 After the first flick from such a remote, the deck stops selecting text and hides the mouse cursor until you move the mouse by hand.
