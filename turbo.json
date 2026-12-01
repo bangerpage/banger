@@ -5,6 +5,11 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", "THIRD-PARTY-LICENSES.txt", "custom-elements.json", ".build/**"]
     },
+    "@bangerpage/cli#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skill/**"],
+      "outputs": ["dist/**", "THIRD-PARTY-LICENSES.txt", "custom-elements.json", ".build/**"]
+    },
     "test": {
       "dependsOn": ["build"]
     },
