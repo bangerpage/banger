@@ -78,6 +78,7 @@ export interface OpenOptions {
   viewport?: { width: number; height: number };
   reducedMotion?: "reduce" | "no-preference";
   init?: string;
+  touch?: boolean;
   routes?: (page: Page) => Promise<unknown>;
 }
 
@@ -91,6 +92,7 @@ export async function openDeck(
   const context = await browser.newContext({
     viewport: opts.viewport ?? { width: 1920, height: 1080 },
     reducedMotion: opts.reducedMotion,
+    hasTouch: opts.touch,
   });
   const page = await context.newPage();
   const warnings: string[] = [];

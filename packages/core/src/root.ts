@@ -129,6 +129,12 @@ const SWIPE_MAX_MS = 800;
 /** Page-turner remotes for phones press the mouse, drag it most of the screen up, down or sideways in about 200ms and let go. A person's drag is rarely both this long and this quick. */
 const FLICK_MIN_PX = 300;
 const FLICK_MAX_MS = 400;
+/** Same values and exemptions as the banger.page bridge's tap, which only runs inside an iframe; this one only runs at the top level, so exactly one of them acts. */
+const TAP_MAX_PX = 10;
+const TAP_MAX_MS = 500;
+const TAP_ZONE = 0.25;
+const TAP_EXEMPT =
+  "a[href], area[href], button, input, select, textarea, label, summary, video, audio, iframe, bang-chart, [contenteditable], [tabindex], [role='button'], [role='link']";
 const CURSOR_WAKE_PX = 60;
 const CURSOR_WAKE_MOVES = 3;
 const CURSOR_WAKE_MS = 500;
@@ -137,6 +143,11 @@ const CURSOR_WAKE_MS = 500;
 function isActivatable(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return target.closest("a[href], button, summary, [role='button'], [role='link']") !== null;
+}
+
+/** The host is skipped: a shadow DOM collapses the event target to it, and it must not exempt every tap. */
+function isTapExempt(path: EventTarget[], host: Element): boolean {
+  return path.some((n) => n instanceof Element && n !== host && n.matches(TAP_EXEMPT));
 }
 
 function isEditable(target: EventTarget | null): boolean {
@@ -172,7 +183,12 @@ export class BangRoot extends BangElement {
         background: var(--bang-color-line);
         color: var(--bang-color-ink);
         font-family: var(--bang-font-sans);
-        /* Horizontal swipes move between stops, so the browser keeps only vertical panning and pinch zoom. */
+        /* A top-level stage has nothing that scrolls vertically, so the browser must not take a one-finger gesture (it would cancel the swipe); only pinch zoom stays. */
+        touch-action: pinch-zoom;
+      }
+      /* Presenter notes scroll vertically, and in an iframe touch-action of the child document applies to the whole gesture, so the embedding page keeps its vertical scroll over the deck. */
+      :host([data-mode="presenter"]),
+      :host([data-embedded]) {
         touch-action: pan-y pinch-zoom;
       }
       :host([data-mode="export"]) {
@@ -455,7 +471,11 @@ export class BangRoot extends BangElement {
   private swipeStart: { id: number; mouse: boolean; x: number; y: number; at: number } | null = null;
   private swiped = false;
   private readonly onPointerDown = (event: PointerEvent) => {
-    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (!event.isPrimary) {
+      this.swipeStart = null;
+      return;
+    }
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     if (isEditable(event.composedPath()[0] ?? event.target)) return;
     this.swipeStart = { id: event.pointerId, mouse: event.pointerType === "mouse", x: event.clientX, y: event.clientY, at: event.timeStamp };
   };
@@ -471,7 +491,10 @@ export class BangRoot extends BangElement {
     const along = vertical ? dy : dx;
     const across = vertical ? dx : dy;
     const [maxMs, minPx] = start.mouse ? [FLICK_MAX_MS, FLICK_MIN_PX] : [SWIPE_MAX_MS, SWIPE_MIN_PX];
-    if (ms > maxMs || Math.abs(along) < minPx || Math.abs(along) < Math.abs(across) * 1.5) return;
+    if (ms > maxMs || Math.abs(along) < minPx || Math.abs(along) < Math.abs(across) * 1.5) {
+      if (!start.mouse) this.tapNavigate(event, Math.hypot(dx, dy), ms);
+      return;
+    }
     if (start.mouse) {
       window.getSelection()?.removeAllRanges();
       document.documentElement.setAttribute("data-bang-remote", "");
@@ -481,6 +504,16 @@ export class BangRoot extends BangElement {
     setTimeout(() => (this.swiped = false));
     void (along < 0 ? this.next() : this.prev());
   };
+  /** A short tap in the left or right quarter goes back or forward, for touch screens with no keyboard. */
+  private tapNavigate(event: PointerEvent, movedPx: number, ms: number): void {
+    if (this.mode !== "live" || this.inOverview || window.top !== window) return;
+    if (ms > TAP_MAX_MS || movedPx > TAP_MAX_PX) return;
+    const w = window.innerWidth;
+    const back = event.clientX < w * TAP_ZONE;
+    if (!back && event.clientX <= w * (1 - TAP_ZONE)) return;
+    if (isTapExempt(event.composedPath(), this)) return;
+    void (back ? this.prev() : this.next());
+  }
   private handMoves: number[] = [];
   /**
    * Shows the cursor again once a person moves the mouse. A remote sends moves of 0 and one jump of hundreds of pixels
@@ -535,6 +568,7 @@ export class BangRoot extends BangElement {
     if (this.initialized && this.mode !== "export") this.resizeObserver?.observe(this);
     this.mode = modeOf();
     this.setAttribute("data-mode", this.mode);
+    if (window.top !== window) this.setAttribute("data-embedded", "");
     this.initLanguage();
     ensureBaseStyle(this.mode);
     this.applyTheme();
