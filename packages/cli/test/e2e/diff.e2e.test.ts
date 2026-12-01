@@ -33,10 +33,13 @@ const statuses = (items: DiffItem[]) => items.map((item) => `${item.after?.index
 const changedStops = (report: DiffReport) => report.items.filter((i) => i.status === "changed").map((i) => i.after!.index);
 const oneChar = (html: string) => html.replace("キャンバスを動く", "キャンバスを動こ");
 const period = (html: string) => html.replace("Banger の基本デッキ", "Banger の基本デッキ。");
+// Local fonts only: a web font that arrives late in one of two separate snaps reads as a change on every text stop,
+// and a folder baseline cannot be rendered again to rule that out.
+const LOCAL_FONTS = ":root,bang-root{--bang-font-sans:sans-serif !important;--bang-font-display:sans-serif !important;--bang-font-mono:monospace !important}";
 const textColor = (color: string) => (html: string) =>
-  html.replace("</head>", `<style>bang-text,bang-title,bang-list{color:${color} !important}</style></head>`);
+  html.replace("</head>", `<style>${LOCAL_FONTS}bang-text,bang-title,bang-list{color:${color} !important}</style></head>`);
 const paper = (color: string) => (html: string) =>
-  html.replace("</head>", `<style>:root,bang-root{--bang-color-paper:${color} !important}</style></head>`);
+  html.replace("</head>", `<style>${LOCAL_FONTS}:root,bang-root{--bang-color-paper:${color} !important}</style></head>`);
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, stdio: "pipe" }).toString();
 
