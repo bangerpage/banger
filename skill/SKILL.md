@@ -79,6 +79,7 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 - `banger theme init [file] [--from <preset>] [--force]`: 同梱のひな形 (`signal` `signal-dark` `sunshine` `midnight`) から `theme.json` を作る。
 - `banger theme apply <theme.json> <deck.html>`: `theme.json` を発表に埋め込み、`theme="custom"` にする。何度実行しても結果は同じ。
 - `banger publish [dir] [--slug <slug>]`: 発表を banger.page に公開する。2 回目からは同じ発表の更新になる。公開は外に出す操作なので、人が頼んだときだけ実行する。ログインしていなければ、人に `banger login` を頼む (ブラウザでログインして許可する)。公開の前に `banger export --pdf --out deck.pdf` で PDF を作っておくと、発表ページから PDF を落とせる。 banger.page は発表を sandbox の iframe で見せるので、`bang-free` に script や外部の資源を書いた発表は、公開の前に `reference/publishing.md` の制約を守っているか確かめる。
+- 複数のアカウントを持つ人は、`banger publish --profile <名前>` (毎回書かないなら環境変数 `BANGER_PROFILE`) で送り先を選ぶ。profile への登録 (`banger login --profile <名前> --token <token>`) は人が行い、エージェントは公式アカウントなどの token を受け取らない。公開の最初の行に出る送り先のアカウント (`publishing to ... as @<ユーザー名>`) は人に見せる。`banger whoami` は今のアカウントを確かめ、`banger profiles` は保存した profile を一覧する。`banger publish --update` は、この directory に記録が無いときに、そのアカウントの同じ slug の発表を更新する。`slug_taken` の文言が案内しても、既存の発表を上書きするので、人に確認してから打つ。
 - `banger feedback new` / `banger feedback send <file> [--via gh|web|inbox] [--yes] [--dry-run]`: 完成した発表の経験を Banger 本体に送るための下書きを作り、送る。手順は「完成したあとの feedback」にある。人が頼むか選ぶまで `banger feedback send` を実行しない。
 
 ## エスケープハッチ

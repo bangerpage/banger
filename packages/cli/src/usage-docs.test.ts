@@ -59,3 +59,19 @@ describe("docs mention banger time (AC-DOC-1)", () => {
     expect(USAGE).toContain("  time [file] [--slot <minutes>]");
   });
 });
+
+const PROFILES_VERSION = "0.5.0";
+
+describe("docs mention whoami, profiles and --profile (AC-15)", () => {
+  const docs: Array<[string, string]> = [
+    ["USAGE", USAGE],
+    ["README.md", read("../../../README.md")],
+    ["README.ja.md", read("../../../README.ja.md")],
+    ["skill/SKILL.md", read("../../../skill/SKILL.md")],
+    [`CHANGELOG.md ${PROFILES_VERSION}`, section(read("../../../CHANGELOG.md"), PROFILES_VERSION)],
+  ];
+  const words = ["whoami", "profiles", "--profile", "BANGER_PROFILE", "--update"];
+  it.each(docs)("%s", (_name, text) => {
+    for (const word of words) expect(text, word).toContain(word);
+  });
+});
