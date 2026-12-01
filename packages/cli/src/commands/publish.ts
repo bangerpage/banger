@@ -1,13 +1,24 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgsStrict } from "../args.js";
 import { CliError } from "../errors.js";
-import { ApiError, PlatformClient, platformHost, tokenFor, type DeckResult, type UploadFile } from "../platform/client.js";
+import {
+  ApiError,
+  DEFAULT_PROFILE,
+  isObject,
+  PlatformClient,
+  platformHost,
+  resolveToken,
+  selectedProfile,
+  type DeckResult,
+  type ResolvedToken,
+  type UploadFile,
+} from "../platform/client.js";
 import { checkDeck } from "./check.js";
 
 const USAGE =
-  "usage: banger publish [dir] [--slug <slug>] [--title <title>] [--visibility public|unlisted] [--strict] [--skip-check] [--dry-run]";
+  "usage: banger publish [dir] [--slug <slug>] [--title <title>] [--visibility public|unlisted] [--strict] [--skip-check] [--dry-run] [--profile <name>] [--update]";
 
 /** The kinds of file banger.page accepts besides index.html; it decides their type from the extension. */
 const ACCEPTED: Record<string, true> = Object.fromEntries(
@@ -86,8 +97,16 @@ export function slugFrom(name: string): string {
     .slice(0, 60);
 }
 
+interface DeckEntry {
+  slug?: unknown;
+  url?: unknown;
+  accounts?: unknown;
+  [key: string]: unknown;
+}
+
 interface DeckState {
-  decks: Record<string, { slug: string; url: string }>;
+  decks: Record<string, DeckEntry>;
+  [key: string]: unknown;
 }
 
 export function statePath(dir: string): string {
@@ -98,8 +117,9 @@ export function readState(dir: string): DeckState {
   const file = statePath(dir);
   if (!existsSync(file)) return { decks: {} };
   try {
-    const data = JSON.parse(readFileSync(file, "utf8")) as Partial<DeckState>;
-    return { decks: data.decks && typeof data.decks === "object" ? data.decks : {} };
+    const data: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!isObject(data)) return { decks: {} };
+    return { ...data, decks: isObject(data.decks) ? (data.decks as Record<string, DeckEntry>) : {} };
   } catch {
     throw new CliError(2, `${file} could not be read; fix or delete it`);
   }
@@ -108,7 +128,104 @@ export function readState(dir: string): DeckState {
 function writeState(dir: string, state: DeckState): void {
   const file = statePath(dir);
   mkdirSync(join(resolve(dir), ".banger"), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
+  // Renamed over the file so a publish running at the same time never reads half of it.
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`);
+  renameSync(temp, file);
+}
+
+/** The account that owns a deck record: the first path element of its url (`https://<host>/<owner>/<slug>`). */
+export function deckOwner(url: unknown): string | undefined {
+  if (typeof url !== "string") return undefined;
+  try {
+    return new URL(url).pathname.split("/").find((part) => part !== "") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const entryOf = (state: DeckState, host: string): DeckEntry | undefined => {
+  const entry = Object.hasOwn(state.decks, host) ? state.decks[host] : undefined;
+  return isObject(entry) ? entry : undefined;
+};
+
+/** The record of the deck `account` published from this directory, or `undefined`. A record of another account is never returned. */
+export function knownDeck(state: DeckState, host: string, account: string): { slug: string; url?: string } | undefined {
+  const entry = entryOf(state, host);
+  if (!entry) return undefined;
+  if (isObject(entry.accounts) && Object.hasOwn(entry.accounts, account)) {
+    const record = entry.accounts[account];
+    if (isObject(record) && typeof record.slug === "string") return { slug: record.slug, ...(typeof record.url === "string" ? { url: record.url } : {}) };
+  }
+  if (typeof entry.slug === "string" && typeof entry.url === "string" && deckOwner(entry.url) === account) return { slug: entry.slug, url: entry.url };
+  return undefined;
+}
+
+/**
+ * Records a published deck for `account`. The file is read again just before writing, so a record another publish wrote
+ * during the upload is kept; only this account's record (and the older `decks[host]` fields when it owns them) changes.
+ */
+export function rememberDeck(dir: string, host: string, account: string, record: { slug: string; url?: unknown }): void {
+  const state = readState(dir);
+  const entry = entryOf(state, host);
+  const accounts = isObject(entry?.accounts) ? entry.accounts : {};
+  const previous = Object.hasOwn(accounts, account) ? accounts[account] : undefined;
+  const url = typeof record.url === "string" ? record.url : isObject(previous) && typeof previous.url === "string" ? previous.url : undefined;
+  const mine = { slug: record.slug, ...(url ? { url } : {}) };
+  const next: DeckEntry = {
+    ...entry,
+    accounts: Object.fromEntries([...Object.entries(accounts).filter(([name]) => name !== account), [account, mine]]),
+  };
+  if (typeof record.url === "string" && (!entry || deckOwner(entry.url) === account)) {
+    next.slug = record.slug;
+    next.url = record.url;
+  }
+  state.decks[host] = next;
+  writeState(dir, state);
+}
+
+/** Drops the record of `account` that points at `slug`, for a deck that no longer exists. Returns whether one was removed. */
+function forgetDeck(dir: string, host: string, account: string, slug: string): boolean {
+  const state = readState(dir);
+  const entry = entryOf(state, host);
+  if (!entry) return false;
+  const next: DeckEntry = { ...entry };
+  let removed = false;
+  if (isObject(entry.accounts) && Object.hasOwn(entry.accounts, account)) {
+    const record = entry.accounts[account];
+    if (isObject(record) && record.slug === slug) {
+      const rest = Object.fromEntries(Object.entries(entry.accounts).filter(([name]) => name !== account));
+      if (Object.keys(rest).length === 0) delete next.accounts;
+      else next.accounts = rest;
+      removed = true;
+    }
+  }
+  if (entry.slug === slug && deckOwner(entry.url) === account) {
+    delete next.slug;
+    delete next.url;
+    removed = true;
+  }
+  if (!removed) return false;
+  if (Object.keys(next).length === 0) delete state.decks[host];
+  else state.decks[host] = next;
+  writeState(dir, state);
+  return true;
+}
+
+/** What the first output line says, and how a failure names the account that was used. */
+function publishTarget(host: string, target: ResolvedToken | null): { line: string; account: (name: string) => string } {
+  const named = (name: string) => (target?.source.kind === "profile" ? `@${name} (profile ${target.source.name})` : `@${name} (BANGER_TOKEN)`);
+  if (!target) return { line: `not logged in to ${host}`, account: named };
+  if (target.source.kind === "env") {
+    return { line: `publishing to ${host} with BANGER_TOKEN (account not checked; run banger whoami)`, account: named };
+  }
+  const profile = target.source.name;
+  return {
+    line: target.username
+      ? `publishing to ${host} as @${target.username} (profile ${profile})`
+      : `publishing to ${host} (profile ${profile}; account name was not saved, run banger whoami)`,
+    account: named,
+  };
 }
 
 export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch): Promise<number> {
@@ -123,6 +240,8 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     strict: { type: "boolean" },
     "skip-check": { type: "boolean" },
     "dry-run": { type: "boolean" },
+    profile: { type: "string" },
+    update: { type: "boolean" },
   });
   if (positionals.length > 1) throw new CliError(2, USAGE);
   const dir = positionals[0] ?? ".";
@@ -132,6 +251,12 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
   if (values.slug !== undefined && slugFrom(values.slug) !== values.slug) {
     throw new CliError(2, `--slug may use lower case letters, digits and single hyphens: ${values.slug}`);
   }
+
+  const host = platformHost();
+  const target = resolveToken(host, selectedProfile(values.profile));
+  if (!target && !values["dry-run"]) throw new CliError(2, `not logged in to ${host}; run banger login --token <token>`);
+  const { line, account: describe } = publishTarget(host, target);
+  process.stdout.write(`${line}\n`);
 
   const { files, skipped } = collectDeck(dir);
   const total = files.reduce((sum, f) => sum + f.size, 0);
@@ -149,18 +274,28 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
       throw new CliError(1, "banger check found problems; fix them, or pass --skip-check to publish anyway");
     }
   }
-  if (values["dry-run"]) return 0;
+  if (values["dry-run"] || !target) return 0;
 
-  const host = platformHost();
-  const token = tokenFor(host);
-  if (!token) throw new CliError(2, `not logged in to ${host}; run banger login --token <token>`);
-  const client = new PlatformClient(host, token, fetchImpl);
-  const state = readState(dir);
-  const known = state.decks[host];
-  const updating = known !== undefined && (values.slug === undefined || values.slug === known.slug);
+  const client = new PlatformClient(host, target.token, fetchImpl);
+  const createSlug = values.slug ?? (slugFrom(basename(resolve(dir))) || undefined);
+  let account: string | undefined;
+  let updating = false;
+  let updateSlug = "";
 
   let result: DeckResult;
   try {
+    // Which account this is decides update or create, so it is known before anything is sent.
+    account = target.username || (await client.me()).username;
+    const known = knownDeck(readState(dir), host, account);
+    if (values.update) {
+      updating = true;
+      updateSlug = values.slug ?? known?.slug ?? slugFrom(basename(resolve(dir)));
+      if (!updateSlug) throw new CliError(2, "--update needs --slug: the directory name gives no slug");
+    } else if (known !== undefined && (values.slug === undefined || values.slug === known.slug)) {
+      updating = true;
+      updateSlug = known.slug;
+    }
+
     const plan = await client.beginUpload(files.map(({ path, sha256, size }) => ({ path, sha256, size })));
     const bySha = new Map(files.map((f) => [f.sha256, f]));
     for (const blob of plan.uploads) {
@@ -175,7 +310,7 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     const idempotency_key = randomUUID();
     const strict = values.strict === true;
     if (updating) {
-      result = await client.update(known.slug, {
+      result = await client.update(updateSlug, {
         upload_id: plan.upload_id,
         strict,
         idempotency_key,
@@ -183,29 +318,43 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
         ...(values.visibility ? { visibility: values.visibility } : {}),
       });
     } else {
-      const slug = values.slug ?? (slugFrom(basename(resolve(dir))) || undefined);
       result = await client.publish({
         upload_id: plan.upload_id,
         idempotency_key,
         strict,
-        ...(slug ? { slug } : {}),
+        ...(createSlug ? { slug: createSlug } : {}),
         ...(values.title ? { title: values.title } : {}),
         ...(values.visibility ? { visibility: values.visibility } : {}),
       });
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
-    if (error.status === 401) throw new CliError(2, `${host} did not accept the token; run banger login --token <token> again`);
-    if (error.code === "slug_taken") throw new CliError(1, `${error.message}\npick another slug with --slug`);
+    if (error.status === 401) {
+      if (target.source.kind === "env") throw new CliError(2, `${host} did not accept BANGER_TOKEN`);
+      const name = target.source.name;
+      if (name === DEFAULT_PROFILE) throw new CliError(2, `${host} did not accept the token; run banger login --token <token> again`);
+      throw new CliError(2, `${host} did not accept the token of profile ${name}; run banger login --profile ${name} --token <token> again`);
+    }
+    if (error.code === "slug_taken") {
+      if (!createSlug || !account) throw new CliError(1, `${error.message}\npick another slug with --slug`);
+      throw new CliError(
+        1,
+        `${error.message}\n@${account} already has a deck "${createSlug}"; to update it from this directory run: banger publish --update [--slug ${createSlug}]; to make a new deck instead, pick another slug with --slug <new-slug>`,
+      );
+    }
     if (error.code === "pro_required") throw new CliError(1, `${error.message}\n(--visibility unlisted needs a paid plan)`);
-    if (error.code === "not_found" && updating) {
-      throw new CliError(1, `${error.message}\nthe deck ${known.slug} is gone; delete ${statePath(dir)} to publish it as a new deck`);
+    if (updating && error.code === "not_found" && account) {
+      const removed = forgetDeck(dir, host, account, updateSlug);
+      throw new CliError(
+        1,
+        `${error.message}\nthe deck "${updateSlug}" no longer exists under ${describe(account)}; run banger publish --slug ${updateSlug} to create it again under the same name${removed ? ` (the saved link for ${describe(account)} was removed)` : ""}`,
+      );
     }
     throw new CliError(1, `${host}: ${error.message}`);
   }
 
-  state.decks[host] = { slug: result.slug, url: result.url };
-  writeState(dir, state);
+  if (!account) throw new Error("the account is resolved before a deck is sent");
+  rememberDeck(dir, host, account, { slug: result.slug, url: result.url });
   const version = result.version === undefined ? "" : ` (version ${result.version})`;
   process.stdout.write(`${updating ? "updated" : "published"}${version}: ${result.url}\n`);
   return 0;

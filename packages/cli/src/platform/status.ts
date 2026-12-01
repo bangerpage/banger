@@ -1,6 +1,6 @@
 import { basename, dirname, resolve } from "node:path";
-import { readState } from "../commands/publish.js";
-import { ApiError, PlatformClient, platformHost, tokenFor, type DeckInfo, type Me } from "./client.js";
+import { knownDeck, readState } from "../commands/publish.js";
+import { ApiError, PlatformClient, platformHost, resolveToken, selectedProfile, type DeckInfo, type Me, type ResolvedToken } from "./client.js";
 
 export type AccountStatus =
   | { state: "logged_in"; username: string; displayName?: string; avatarUrl?: string }
@@ -92,34 +92,65 @@ export function createStatusProvider(opts: StatusProviderOptions): () => Promise
   const timeoutMs = opts.timeoutMs ?? STATUS_TIMEOUT_MS;
   let cache: { at: number; value: Promise<PresenterStatus> } | undefined;
 
-  const readRecord = (host: string): { slug: string; url?: string } | null => {
+  const shape = (slug: unknown, urlValue: unknown): { slug: string; url?: string } | null => {
+    if (typeof slug !== "string" || !SLUG.test(slug)) return null;
+    const url = webUrl(urlValue);
+    return { slug, ...(url ? { url } : {}) };
+  };
+
+  const stateOf = () => {
     if (basename(opts.file) !== "index.html") return null;
     try {
-      const entry = readState(dirname(resolve(opts.file))).decks[host];
-      if (!entry || typeof entry.slug !== "string" || !SLUG.test(entry.slug)) return null;
-      const url = webUrl(entry.url);
-      return { slug: entry.slug, ...(url ? { url } : {}) };
+      return readState(dirname(resolve(opts.file)));
     } catch {
       return null;
     }
   };
 
+  /** The saved deck record that `account` owns; another account's record is never looked up. */
+  const recordOf = (host: string, account: string): { slug: string; url?: string } | null => {
+    const state = stateOf();
+    const known = state ? knownDeck(state, host, account) : undefined;
+    return known ? shape(known.slug, known.url) : null;
+  };
+
+  /** The `decks[host]` record whoever owns it, only to show its link when the account is not known. */
+  const shownRecord = (host: string): { slug: string; url?: string } | null => {
+    const state = stateOf();
+    const entry = state && Object.hasOwn(state.decks, host) ? state.decks[host] : undefined;
+    return entry && typeof entry === "object" ? shape(entry.slug, entry.url) : null;
+  };
+
   const collect = async (): Promise<PresenterStatus> => {
     try {
       const host = platformHost(env);
-      const record = readRecord(host);
-      let token: string | null;
+      let resolved: ResolvedToken | null;
       try {
-        token = tokenFor(host, env);
+        resolved = resolveToken(host, selectedProfile(undefined, env), env);
       } catch {
-        token = null;
+        resolved = null;
       }
-      const recordDeck = (): DeckStatus => (record ? unverifiedDeck(record.url) : { state: "none" });
-      if (token === null) return { account: { state: "logged_out" }, deck: recordDeck() };
+      const recordDeck = (): DeckStatus => {
+        const record = shownRecord(host);
+        return record ? unverifiedDeck(record.url) : { state: "none" };
+      };
+      if (resolved === null) return { account: { state: "logged_out" }, deck: recordDeck() };
 
       const timed: typeof fetch = (input, init) => fetchImpl(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-      const client = new PlatformClient(host, token, timed);
-      const [me, info] = await Promise.allSettled([client.me(), record ? client.deck(record.slug) : Promise.resolve(null)]);
+      const client = new PlatformClient(host, resolved.token, timed);
+      const lookup = (record: { slug: string } | null) => (record ? client.deck(record.slug) : Promise.resolve(null));
+      let me: PromiseSettledResult<Me>;
+      let info: PromiseSettledResult<DeckInfo | null>;
+      let record: { slug: string; url?: string } | null;
+      if (resolved.username) {
+        record = recordOf(host, resolved.username);
+        [me, info] = await Promise.allSettled([client.me(), lookup(record)]);
+      } else {
+        [me] = await Promise.allSettled([client.me()]);
+        const username = me.status === "fulfilled" ? nonEmpty(me.value?.username) : undefined;
+        record = username ? recordOf(host, username) : null;
+        [info] = await Promise.allSettled([lookup(record)]);
+      }
       const account = accountOf(me, host);
       return { account, deck: account.state === "logged_in" ? deckOf(info, record) : recordDeck() };
     } catch {

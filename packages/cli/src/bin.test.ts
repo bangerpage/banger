@@ -53,6 +53,9 @@ describe("bin", () => {
     ["feedback without a subcommand", ["feedback"]],
     ["feedback with an unknown subcommand", ["feedback", "frob"]],
     ["feedback send without a file", ["feedback", "send"]],
+    ["whoami with an unknown option", ["whoami", "--nope"]],
+    ["profiles with a positional", ["profiles", "extra"]],
+    ["login with a bad profile name", ["login", "--profile", "Bad"]],
   ])("%s exits 2 with a banger: message", async (_name, argv) => {
     expect(await main(argv)).toBe(2);
     expect(stderr.startsWith("banger: ")).toBe(true);
@@ -61,6 +64,11 @@ describe("bin", () => {
   it("feedback --help exits 0 with a usage", async () => {
     expect(await main(["feedback", "--help"])).toBe(0);
     expect(stdout).toContain("feedback send");
+  });
+
+  it.each(["whoami", "profiles"])("%s --help exits 0 with a usage", async (command) => {
+    expect(await main([command, "--help"])).toBe(0);
+    expect(stdout).toContain(`usage: banger ${command}`);
   });
 
   it("--help and --version exit 0", async () => {

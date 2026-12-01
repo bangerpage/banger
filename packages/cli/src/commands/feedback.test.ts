@@ -37,6 +37,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "banger-feedback-test-"));
   process.env = { ...saved, XDG_CONFIG_HOME: join(root, "config"), BANGER_HOST: "https://example.test" };
   delete process.env.BANGER_TOKEN;
+  delete process.env.BANGER_PROFILE;
   stdout = "";
   stderr = "";
   vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
@@ -311,6 +312,15 @@ describe("send scan (AC-10)", () => {
     expect(error.message).toContain("line 5: a stored Banger token");
     expect(error.message).not.toContain("bgr_storedtoken99");
     expect(sent(f)).toBe(false);
+  });
+
+  it("stops on the token of a named profile, and a profile named banger does not stop the word banger (AC-11)", async () => {
+    saveToken("https://example.test", "bgr_orgtoken9999", "banger", process.env, { profile: "org" });
+    const f = fakes();
+    const error = await failure(runFeedback(["send", draftFile("# t\n\n### What worked as expected\n\nuses bgr_orgtoken9999 ok\n"), "--via", "inbox", "--yes"], f.deps));
+    expect(error.exitCode).toBe(1);
+    expect(error.message).not.toContain("bgr_orgtoken9999");
+    expect(await runFeedback(["send", draftFile("# t\n\n### What worked as expected\n\nthe banger tool\n"), "--via", "web", "--dry-run"], fakes().deps)).toBe(0);
   });
 
   it("trims CR and newline around BANGER_TOKEN", async () => {

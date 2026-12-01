@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BrowserNotFoundError, installHint } from "./browser.js";
-import { runLogin, runLogout } from "./commands/account.js";
+import { runLogin, runLogout, runProfiles, runWhoami } from "./commands/account.js";
 import { runCheck } from "./commands/check.js";
 import { runExport } from "./commands/export.js";
 import { runFeedback } from "./commands/feedback.js";
@@ -46,13 +46,18 @@ commands:
                                    (--project: ./.claude/skills/banger)
   skill pack [--out <file>]        write the skill as a zip to upload in the Claude app
                                    (default: ./banger-skill.zip)
-  login [--token <token>]          log in to banger.page in the browser (or store a token made
-                                   on the site's settings page)
-  logout                           forget the stored token
+  login [--profile <name>] [--token <token>]
+                                   log in to banger.page in the browser (or store a token made
+                                   on the site's settings page); --profile saves it under a name
+  logout [--profile <name>]        forget the stored token of that profile
+  whoami [--profile <name>]        ask banger.page which account publish would use
+  profiles                         list the saved logins (site, name, account), without the network
   publish [dir] [--slug <slug>] [--title <title>] [--visibility public|unlisted] [--strict]
-          [--skip-check] [--dry-run]
+          [--skip-check] [--dry-run] [--profile <name>] [--update]
                                    check the deck in dir (default: here) and publish it to banger.page;
-                                   later runs update the same deck
+                                   the first line names the account; later runs update the same deck
+                                   of that account. --update updates the deck with the same slug in
+                                   the account's own decks, when this directory has no record of it
   feedback new                     write a draft of your experience with banger in a temp directory
   feedback send <file> [--via gh|web|inbox] [--yes] [--dry-run]
                                    show the final text, then send it as a GitHub issue (gh or by hand)
@@ -68,13 +73,14 @@ commands:
   In a terminal, banger checks npm for a newer release once a day and prints a notice.
   Set BANGER_NO_UPDATE_CHECK=1 to turn it off; it is also off when CI is set.
   BANGER_TOKEN gives publish a token without logging in (for CI); BANGER_HOST changes the site.
+  BANGER_PROFILE picks a profile like --profile does; it cannot be used together with BANGER_TOKEN.
 
 options:
   --help       show this help
   --version    show the version
 `;
 
-const COMMANDS = new Set(["init", "preview", "snap", "check", "export", "theme", "skill", "login", "logout", "publish", "feedback", "time"]);
+const COMMANDS = new Set(["init", "preview", "snap", "check", "export", "theme", "skill", "login", "logout", "whoami", "profiles", "publish", "feedback", "time"]);
 
 function version(): string {
   const manifest = fileURLToPath(new URL("../package.json", import.meta.url));
@@ -117,6 +123,10 @@ async function dispatch(argv: string[]): Promise<number> {
       return runLogin(rest);
     case "logout":
       return runLogout(rest);
+    case "whoami":
+      return runWhoami(rest);
+    case "profiles":
+      return runProfiles(rest);
     case "publish":
       return runPublish(rest);
     case "feedback":

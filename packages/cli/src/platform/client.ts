@@ -29,19 +29,95 @@ export function credentialsPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(base, "banger", "credentials.json");
 }
 
-interface Credentials {
-  hosts: Record<string, { token: string; username?: string }>;
+export type TokenVia = "oauth" | "token";
+export interface StoredAccount {
+  token: string;
+  username?: string;
+  via?: TokenVia;
 }
+export type TokenSource = { kind: "env" } | { kind: "profile"; name: string };
+export interface ResolvedToken {
+  token: string;
+  source: TokenSource;
+  username?: string;
+  via?: TokenVia;
+}
+export interface ProfileRow {
+  host: string;
+  name: string;
+  username?: string;
+}
+
+export const DEFAULT_PROFILE = "default";
+export const PROFILE_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+interface HostEntry {
+  token?: unknown;
+  username?: unknown;
+  via?: unknown;
+  profiles?: unknown;
+  [key: string]: unknown;
+}
+
+interface Credentials {
+  hosts: Record<string, HostEntry>;
+  [key: string]: unknown;
+}
+
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function readCredentials(env: NodeJS.ProcessEnv): Credentials {
   const file = credentialsPath(env);
   if (!existsSync(file)) return { hosts: {} };
   try {
-    const data = JSON.parse(readFileSync(file, "utf8")) as Partial<Credentials>;
-    return { hosts: data.hosts && typeof data.hosts === "object" ? data.hosts : {} };
+    const data: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!isObject(data)) return { hosts: {} };
+    return { ...data, hosts: isObject(data.hosts) ? (data.hosts as Record<string, HostEntry>) : {} };
   } catch {
     throw new CredentialsUnreadableError(file);
   }
+}
+
+function entryOf(credentials: Credentials, host: string): HostEntry {
+  const entry = Object.hasOwn(credentials.hosts, host) ? credentials.hosts[host] : undefined;
+  return isObject(entry) ? entry : {};
+}
+
+function profilesOf(entry: HostEntry): Record<string, unknown> {
+  return isObject(entry.profiles) ? entry.profiles : {};
+}
+
+/** A stored login is valid when its token is a non-blank string; anything else counts as absent. */
+function validAccount(raw: unknown): StoredAccount | null {
+  if (!isObject(raw) || typeof raw.token !== "string" || raw.token.trim() === "") return null;
+  return {
+    token: raw.token,
+    ...(typeof raw.username === "string" ? { username: raw.username } : {}),
+    ...(raw.via === "oauth" || raw.via === "token" ? { via: raw.via } : {}),
+  };
+}
+
+const isDefaultSlot = (profile: string | undefined): boolean => profile === undefined || profile === DEFAULT_PROFILE;
+
+function slotOf(entry: HostEntry, profile: string | undefined): StoredAccount | null {
+  if (isDefaultSlot(profile)) return validAccount(entry);
+  const profiles = profilesOf(entry);
+  return Object.hasOwn(profiles, profile as string) ? validAccount(profiles[profile as string]) : null;
+}
+
+function assertProfileName(name: string): void {
+  if (name !== DEFAULT_PROFILE && !PROFILE_NAME.test(name)) throw new CliError(2, `invalid profile name: ${name}`);
+}
+
+/** The profile chosen by `--profile` (wins) or `BANGER_PROFILE`; `undefined` when neither is set. */
+export function selectedProfile(flag: string | undefined, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const name = flag ?? env.BANGER_PROFILE?.trim();
+  if (name === undefined || (flag === undefined && name === "")) return undefined;
+  if (!PROFILE_NAME.test(name)) {
+    const label = flag !== undefined ? "--profile" : "BANGER_PROFILE";
+    throw new CliError(2, `${label} must be 1-32 characters: lower case letters, digits, - and _, starting with a letter or digit: ${name}`);
+  }
+  return name;
 }
 
 export class CredentialsUnreadableError extends CliError {
@@ -66,27 +142,76 @@ function writeCredentials(credentials: Credentials, env: NodeJS.ProcessEnv): voi
   renameSync(temp, file);
 }
 
-export function saveToken(host: string, token: string, username: string | undefined, env: NodeJS.ProcessEnv = process.env): void {
+export function saveToken(
+  host: string,
+  token: string,
+  username: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  options: { profile?: string; via?: TokenVia } = {},
+): void {
+  const { profile, via } = options;
+  if (profile !== undefined) assertProfileName(profile);
   const credentials = readCredentials(env);
-  credentials.hosts[host] = { token, ...(username ? { username } : {}) };
+  const entry = { ...entryOf(credentials, host) };
+  const account = { token, ...(username ? { username } : {}), ...(via ? { via } : {}) };
+  if (isDefaultSlot(profile)) {
+    delete entry.username;
+    delete entry.via;
+    Object.assign(entry, account);
+  } else {
+    entry.profiles = { ...profilesOf(entry), [profile as string]: account };
+  }
+  credentials.hosts[host] = entry;
   writeCredentials(credentials, env);
 }
 
-/** Forgets the token for `host`. Returns whether one was stored. */
-export function forgetToken(host: string, env: NodeJS.ProcessEnv = process.env): boolean {
+/** Forgets the login of `profile` (the default one when omitted) for `host`. Returns whether one was stored. */
+export function forgetToken(host: string, env: NodeJS.ProcessEnv = process.env, profile?: string): boolean {
   const credentials = readCredentials(env);
-  if (!credentials.hosts[host]) return false;
-  delete credentials.hosts[host];
+  const entry = { ...entryOf(credentials, host) };
+  if (!slotOf(entry, profile)) return false;
+  if (isDefaultSlot(profile)) {
+    delete entry.token;
+    delete entry.username;
+    delete entry.via;
+  } else {
+    const profiles = { ...profilesOf(entry) };
+    delete profiles[profile as string];
+    if (Object.keys(profiles).length === 0) delete entry.profiles;
+    else entry.profiles = profiles;
+  }
+  const remaining = validAccount(entry) !== null || Object.values(profilesOf(entry)).some((p) => validAccount(p) !== null);
+  if (remaining) credentials.hosts[host] = entry;
+  else delete credentials.hosts[host];
   if (Object.keys(credentials.hosts).length === 0) rmSync(credentialsPath(env), { force: true });
   else writeCredentials(credentials, env);
   return true;
 }
 
-/** `BANGER_TOKEN` (for CI) wins over the token stored by `banger login`. */
-export function tokenFor(host: string, env: NodeJS.ProcessEnv = process.env): string | null {
+/**
+ * The token to use, and where it came from. `profile` is the validated result of `selectedProfile`; `undefined` means
+ * none was chosen. Without a profile `BANGER_TOKEN` (for CI) wins over the default login; a chosen profile together with
+ * `BANGER_TOKEN` is ambiguous and stops. `BANGER_PROFILE` is read by `selectedProfile` only.
+ */
+export function resolveToken(host: string, profile: string | undefined, env: NodeJS.ProcessEnv = process.env): ResolvedToken | null {
+  if (profile !== undefined) assertProfileName(profile);
   const fromEnv = env.BANGER_TOKEN?.trim();
-  if (fromEnv) return fromEnv;
-  return readCredentials(env).hosts[host]?.token ?? null;
+  if (profile === undefined) {
+    if (fromEnv) return { token: fromEnv, source: { kind: "env" } };
+    const account = slotOf(entryOf(readCredentials(env), host), undefined);
+    return account ? { ...account, source: { kind: "profile", name: DEFAULT_PROFILE } } : null;
+  }
+  if (fromEnv) {
+    throw new CliError(2, `profile ${profile} is chosen and BANGER_TOKEN is set too, so it is unclear which to use; unset one of them`);
+  }
+  const account = slotOf(entryOf(readCredentials(env), host), profile);
+  if (!account) throw new CliError(2, `profile ${profile} is not logged in to ${host}; run banger login --profile ${profile} --token <token>`);
+  return { ...account, source: { kind: "profile", name: profile } };
+}
+
+/** The token for `host` from the environment's choice of profile (`BANGER_PROFILE`, `BANGER_TOKEN`). */
+export function tokenFor(host: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  return resolveToken(host, selectedProfile(undefined, env), env)?.token ?? null;
 }
 
 export const CLIENT_ID = "banger-cli";
@@ -124,21 +249,63 @@ export async function revokeToken(host: string, token: string, fetchImpl: typeof
   if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, `${response.status} ${response.statusText}`.trim());
 }
 
-/** The token stored for `host` by `banger login`, ignoring `BANGER_TOKEN`. */
-export function storedToken(host: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  return readCredentials(env).hosts[host]?.token ?? null;
+/** The login stored for `host` and `profile` (the default one when omitted), ignoring `BANGER_TOKEN`. */
+export function storedAccount(host: string, profile: string | undefined, env: NodeJS.ProcessEnv = process.env): StoredAccount | null {
+  return slotOf(entryOf(readCredentials(env), host), profile);
 }
 
-/** Every stored token, for every host (banger feedback looks for all of them in a draft). */
+/** The token stored for `host` by `banger login`, ignoring `BANGER_TOKEN`. */
+export function storedToken(host: string, env: NodeJS.ProcessEnv = process.env, profile?: string): string | null {
+  return storedAccount(host, profile, env)?.token ?? null;
+}
+
+/** Every stored token, for every host and profile (banger feedback looks for all of them in a draft). */
 export function allStoredTokens(env: NodeJS.ProcessEnv = process.env): string[] {
-  return Object.values(readCredentials(env).hosts)
-    .map((entry) => (typeof entry?.token === "string" ? entry.token.trim() : ""))
-    .filter((token) => token !== "");
+  const tokens: string[] = [];
+  for (const entry of Object.values(readCredentials(env).hosts)) {
+    if (!isObject(entry)) continue;
+    for (const raw of [entry, ...Object.values(profilesOf(entry))]) {
+      const token = isObject(raw) && typeof raw.token === "string" ? raw.token.trim() : "";
+      if (token !== "") tokens.push(token);
+    }
+  }
+  return tokens;
 }
 
 /** The banger.page username stored for `host` by `banger login`, ignoring `BANGER_TOKEN`. */
-export function storedUsername(host: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  return readCredentials(env).hosts[host]?.username ?? null;
+export function storedUsername(host: string, env: NodeJS.ProcessEnv = process.env, profile?: string): string | null {
+  return storedAccount(host, profile, env)?.username ?? null;
+}
+
+/** Every saved login: the default one as `default`, then the named ones by name. Never returns a token. */
+export function listProfiles(env: NodeJS.ProcessEnv = process.env): ProfileRow[] {
+  const rows: ProfileRow[] = [];
+  for (const [host, entry] of Object.entries(readCredentials(env).hosts)) {
+    if (!isObject(entry)) continue;
+    const row = (name: string, account: StoredAccount): ProfileRow => ({ host, name, ...(account.username ? { username: account.username } : {}) });
+    const base = validAccount(entry);
+    if (base) rows.push(row(DEFAULT_PROFILE, base));
+    const profiles = profilesOf(entry);
+    for (const name of Object.keys(profiles).sort()) {
+      if (name === DEFAULT_PROFILE || !PROFILE_NAME.test(name)) continue;
+      const account = validAccount(profiles[name]);
+      if (account) rows.push(row(name, account));
+    }
+  }
+  return rows;
+}
+
+/** Whether another login on `host` holds the same token string as `profile`; revoking it would break that one too. */
+export function tokenHeldElsewhere(host: string, profile: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  const entry = entryOf(readCredentials(env), host);
+  const own = slotOf(entry, profile)?.token.trim();
+  if (!own) return false;
+  const profiles = profilesOf(entry);
+  const others: unknown[] = Object.entries(profiles)
+    .filter(([name]) => isDefaultSlot(profile) || name !== profile)
+    .map(([, raw]) => raw);
+  if (!isDefaultSlot(profile)) others.push(entry);
+  return others.some((raw) => validAccount(raw)?.token.trim() === own);
 }
 
 /** A dead network would otherwise leave publish, login and the presenter status waiting forever. */

@@ -177,4 +177,44 @@ describe("createStatusProvider", () => {
     await get();
     expect(site.calls).toHaveLength(4);
   });
+
+  it("uses the profile BANGER_PROFILE chooses, and falls to logged_out for a missing profile or a conflict", async () => {
+    login();
+    saveToken(HOST, "bgr_other", "bob", env, { profile: "bob" });
+    const site = fakeSite({ me: () => json(200, { username: "bob" }) });
+    env.BANGER_PROFILE = "bob";
+    const bob = await provider(site)();
+    expect(bob.account).toMatchObject({ state: "logged_in", username: "bob" });
+    env.BANGER_PROFILE = "nope";
+    expect((await provider(site)()).account.state).toBe("logged_out");
+    env.BANGER_PROFILE = "bob";
+    env.BANGER_TOKEN = "bgr_env";
+    expect((await provider(site)()).account.state).toBe("logged_out");
+  });
+
+  it("looks up only a record the resolved account owns", async () => {
+    login();
+    record({ slug: "bobs-talk", url: `${HOST}/bob/bobs-talk` });
+    const site = fakeSite();
+    expect((await provider(site)()).deck).toEqual({ state: "none" });
+    expect(site.calls.filter((p) => p.startsWith("/api/v1/decks/"))).toEqual([]);
+
+    record({ accounts: { bob: { slug: "bobs-talk" } } });
+    const other = fakeSite();
+    expect((await provider(other)()).deck).toEqual({ state: "none" });
+    expect(other.calls.filter((p) => p.startsWith("/api/v1/decks/"))).toEqual([]);
+
+    record({ accounts: { alice: { slug: "my-talk" } } });
+    const own = fakeSite();
+    expect((await provider(own)()).deck).toMatchObject({ state: "published" });
+    expect(own.calls).toContain("/api/v1/decks/my-talk");
+  });
+
+  it("with BANGER_TOKEN asks who it is first, then reads that account's record", async () => {
+    env.BANGER_TOKEN = "bgr_env";
+    record({ slug: "my-talk", url: `${HOST}/alice/my-talk` });
+    const site = fakeSite();
+    expect((await provider(site)()).deck).toMatchObject({ state: "published" });
+    expect(site.calls).toEqual(["/api/v1/me", "/api/v1/decks/my-talk"]);
+  });
 });

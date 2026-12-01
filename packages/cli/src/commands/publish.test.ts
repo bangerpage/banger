@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
-import { credentialsPath } from "../platform/client.js";
+import { credentialsPath, saveToken } from "../platform/client.js";
 import { runLogin, runLogout } from "./account.js";
 import { collectDeck, limitProblems, LIMITS, runPublish, slugFrom } from "./publish.js";
 
@@ -23,6 +23,7 @@ beforeEach(() => {
   writeFileSync(join(deck, ".env"), "SECRET=1");
   process.env = { ...saved, XDG_CONFIG_HOME: join(root, "config"), BANGER_HOST: "https://example.test" };
   delete process.env.BANGER_TOKEN;
+  delete process.env.BANGER_PROFILE;
   vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
 });
@@ -37,11 +38,29 @@ interface Call {
   method: string;
   url: string;
   body: unknown;
+  authorization: string | null;
 }
 
-/** A fake banger.page that stores nothing and answers the calls publish makes. */
-function fakeSite(opts: { slugTaken?: boolean; meStatus?: number } = {}) {
+interface SiteOptions {
+  /** The username a token belongs to; a token not listed here is sotarok's. */
+  accounts?: Record<string, string>;
+  /** Decks that already exist, as `<username>/<slug>`. */
+  decks?: string[];
+  meStatus?: number;
+  /** Fails `PUT /api/v1/decks/<slug>`; 0 is a network failure. */
+  updateStatus?: number;
+  /** The error code of a failed `PUT`, instead of the one the status implies. */
+  updateCode?: string;
+  /** Fails `POST /api/v1/decks` with this status as `not_found`. */
+  createStatus?: number;
+  /** Called while the files are being uploaded. */
+  onUpload?: () => void;
+}
+
+/** A fake banger.page that keeps decks per account, like the real one: a slug is looked up inside the token's account. */
+function fakeSite(opts: SiteOptions = {}) {
   const calls: Call[] = [];
+  const decks = new Set(opts.decks ?? []);
   let version = 0;
   const json = (status: number, data: unknown) =>
     new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -49,8 +68,10 @@ function fakeSite(opts: { slugTaken?: boolean; meStatus?: number } = {}) {
     const url = String(input);
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
-    calls.push({ method, url, body });
+    const authorization = new Headers(init?.headers).get("authorization");
+    calls.push({ method, url, body, authorization });
     const path = new URL(url).pathname;
+    const user = opts.accounts?.[authorization?.replace("Bearer ", "") ?? ""] ?? "sotarok";
     if (path === "/oauth/token") {
       const form = new URLSearchParams(String(init?.body));
       if (form.get("code") !== "c1" || !form.get("code_verifier") || form.get("client_id") !== "banger-cli") {
@@ -59,26 +80,35 @@ function fakeSite(opts: { slugTaken?: boolean; meStatus?: number } = {}) {
       return json(200, { access_token: "bgr_oauth", token_type: "bearer", scope: "publish read" });
     }
     if (path === "/oauth/revoke") return new Response(null, { status: 200 });
-    if (path === "/api/v1/me") return opts.meStatus ? json(opts.meStatus, { error: { code: "unauthorized", message: "bad token" } }) : json(200, { username: "sotarok" });
+    if (path === "/api/v1/me") return opts.meStatus ? json(opts.meStatus, { error: { code: "unauthorized", message: "bad token" } }) : json(200, { username: user });
     if (path === "/api/v1/uploads") {
       const files = (body as { files: { path: string; sha256: string }[] }).files;
+      opts.onUpload?.();
       return json(200, { upload_id: "u1", uploads: files.map((f) => ({ path: f.path, sha256: f.sha256, method: "PUT", url: `https://example.test/api/uploads/u1/${f.sha256}?t=x` })), already_stored: 0 });
     }
     if (path.startsWith("/api/uploads/")) return new Response(null, { status: 204 });
     if (path === "/api/v1/decks" && method === "POST") {
-      if (opts.slugTaken) return json(409, { error: { code: "slug_taken", message: "my-talk is taken" } });
-      version = 1;
       const slug = (body as { slug: string }).slug;
-      return json(201, { url: `https://example.test/sotarok/${slug}`, slug, version });
+      if (opts.createStatus) return json(opts.createStatus, { error: { code: "not_found", message: "create failed" } });
+      if (decks.has(`${user}/${slug}`)) return json(409, { error: { code: "slug_taken", message: `${slug} is taken` } });
+      decks.add(`${user}/${slug}`);
+      version = 1;
+      return json(201, { url: `https://example.test/${user}/${slug}`, slug, version });
     }
     if (path.startsWith("/api/v1/decks/") && method === "PUT") {
-      version += 1;
       const slug = decodeURIComponent(path.split("/").pop()!);
-      return json(200, { url: `https://example.test/sotarok/${slug}`, slug, version });
+      if (opts.updateStatus === 0) throw new TypeError("fetch failed");
+      if (opts.updateStatus) {
+        const code = opts.updateCode ?? (opts.updateStatus === 403 ? "forbidden" : opts.updateStatus === 404 ? "not_found" : "unavailable");
+        return json(opts.updateStatus, { error: { code, message: "update failed" } });
+      }
+      if (!decks.has(`${user}/${slug}`)) return json(404, { error: { code: "not_found", message: "no such deck" } });
+      version += 1;
+      return json(200, { url: `https://example.test/${user}/${slug}`, slug, version });
     }
     return json(404, { error: { code: "not_found", message: "no route" } });
   }) as typeof fetch;
-  return { calls, fetchImpl };
+  return { calls, fetchImpl, decks };
 }
 
 describe("collectDeck", () => {
@@ -121,11 +151,11 @@ describe("login and logout", () => {
     const site = fakeSite();
     expect(await runLogin(["--token", "bgr_x"], { fetchImpl: site.fetchImpl })).toBe(0);
     const file = credentialsPath();
-    expect(JSON.parse(readFileSync(file, "utf8")).hosts["https://example.test"]).toEqual({ token: "bgr_x", username: "sotarok" });
+    expect(JSON.parse(readFileSync(file, "utf8")).hosts["https://example.test"]).toEqual({ token: "bgr_x", username: "sotarok", via: "token" });
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(await runLogout([], { fetchImpl: site.fetchImpl })).toBe(0);
     expect(() => statSync(file)).toThrow();
-    expect(site.calls.at(-1)).toMatchObject({ method: "POST", url: "https://example.test/oauth/revoke" });
+    expect(site.calls.some((c) => c.url.endsWith("/oauth/revoke"))).toBe(false);
   });
 
   it("logout removes a credentials file that cannot be read", async () => {
@@ -149,7 +179,7 @@ describe("login and logout", () => {
     expect(authorize!.pathname).toBe("/authorize");
     expect(authorize!.searchParams.get("code_challenge_method")).toBe("S256");
     expect(authorize!.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
-    expect(JSON.parse(readFileSync(credentialsPath(), "utf8")).hosts["https://example.test"].token).toBe("bgr_oauth");
+    expect(JSON.parse(readFileSync(credentialsPath(), "utf8")).hosts["https://example.test"]).toMatchObject({ token: "bgr_oauth", via: "oauth" });
   });
 
   it("stops when the person does not allow the login in the browser", async () => {
@@ -183,7 +213,8 @@ describe("runPublish", () => {
     const created = site.calls.find((c) => c.method === "POST" && c.url.endsWith("/api/v1/decks"))!;
     expect(created.body).toMatchObject({ upload_id: "u1", slug: "my-talk", strict: false });
     const state = JSON.parse(readFileSync(join(deck, ".banger", "deck.json"), "utf8"));
-    expect(state.decks["https://example.test"]).toEqual({ slug: "my-talk", url: "https://example.test/sotarok/my-talk" });
+    const record = { slug: "my-talk", url: "https://example.test/sotarok/my-talk" };
+    expect(state.decks["https://example.test"]).toEqual({ ...record, accounts: { sotarok: record } });
 
     expect(await runPublish([deck, "--skip-check"], site.fetchImpl)).toBe(0);
     expect(site.calls.at(-1)).toMatchObject({ method: "PUT", url: "https://example.test/api/v1/decks/my-talk" });
@@ -192,11 +223,344 @@ describe("runPublish", () => {
 
   it("explains a taken slug", async () => {
     process.env.BANGER_TOKEN = "bgr_env";
-    await expect(runPublish([deck, "--skip-check"], fakeSite({ slugTaken: true }).fetchImpl)).rejects.toThrow(/--slug/);
+    await expect(runPublish([deck, "--skip-check"], fakeSite({ decks: ["sotarok/my-talk"] }).fetchImpl)).rejects.toThrow(/--slug/);
   });
 
   it("rejects a slug it would change and an unknown visibility", async () => {
     await expect(runPublish([deck, "--slug", "My Talk"], fakeSite().fetchImpl)).rejects.toMatchObject({ exitCode: 2 });
     await expect(runPublish([deck, "--visibility", "secret"], fakeSite().fetchImpl)).rejects.toMatchObject({ exitCode: 2 });
+  });
+});
+
+const HOST = "https://example.test";
+const stdoutText = () => vi.mocked(process.stdout.write).mock.calls.map((c) => String(c[0])).join("");
+const login = (token: string, username: string | undefined, profile?: string) =>
+  saveToken(HOST, token, username, process.env, { profile, via: "token" });
+const readDeckState = () => JSON.parse(readFileSync(join(deck, ".banger", "deck.json"), "utf8"));
+const writeDeckState = (decks: unknown) => {
+  mkdirSync(join(deck, ".banger"), { recursive: true });
+  writeFileSync(join(deck, ".banger", "deck.json"), JSON.stringify({ decks }));
+};
+const failure = async (promise: Promise<unknown>): Promise<Error> => {
+  try {
+    await promise;
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error("expected a failure");
+};
+const run = (site: ReturnType<typeof fakeSite>, ...args: string[]) => runPublish([deck, "--skip-check", ...args], site.fetchImpl);
+const sent = (site: ReturnType<typeof fakeSite>) => site.calls.filter((c) => c.method === "POST" || c.method === "PUT").filter((c) => c.url.includes("/api/v1/decks"));
+const ACCOUNTS = { bgr_a: "sotarok", bgr_b: "banger" };
+const CURRENT = (owner: string) => ({ slug: "talk", url: `${HOST}/${owner}/talk` });
+
+describe("publish with profiles", () => {
+  it("makes a separate deck per account, then updates each one (AC-1)", async () => {
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    const site = fakeSite({ accounts: ACCOUNTS });
+    expect(await run(site, "--slug", "talk")).toBe(0);
+    expect(await run(site, "--slug", "talk", "--profile", "banger")).toBe(0);
+    expect(sent(site).map((c) => [c.method, c.authorization])).toEqual([
+      ["POST", "Bearer bgr_a"],
+      ["POST", "Bearer bgr_b"],
+    ]);
+    expect(Object.keys(readDeckState().decks[HOST].accounts).sort()).toEqual(["banger", "sotarok"]);
+    expect(await run(site)).toBe(0);
+    expect(await run(site, "--profile", "banger")).toBe(0);
+    expect(sent(site).slice(2).map((c) => [c.method, c.url, c.authorization])).toEqual([
+      ["PUT", `${HOST}/api/v1/decks/talk`, "Bearer bgr_a"],
+      ["PUT", `${HOST}/api/v1/decks/talk`, "Bearer bgr_b"],
+    ]);
+    expect(stdoutText()).toContain("publishing to https://example.test as @banger (profile banger)");
+  });
+
+  it("names the account in the first line, also for a dry run (AC-8)", async () => {
+    const site = fakeSite();
+    expect(await run(site, "--dry-run")).toBe(0);
+    expect(stdoutText().split("\n")[0]).toBe(`not logged in to ${HOST}`);
+    expect(site.calls).toEqual([]);
+
+    const first = async () => {
+      vi.mocked(process.stdout.write).mockClear();
+      expect(await run(site, "--dry-run")).toBe(0);
+      return stdoutText().split("\n")[0];
+    };
+    login("bgr_a", undefined);
+    expect(await first()).toBe(`publishing to ${HOST} (profile default; account name was not saved, run banger whoami)`);
+    login("bgr_a", "sotarok");
+    expect(await first()).toBe(`publishing to ${HOST} as @sotarok (profile default)`);
+    process.env.BANGER_TOKEN = "bgr_env";
+    expect(await first()).toBe(`publishing to ${HOST} with BANGER_TOKEN (account not checked; run banger whoami)`);
+    expect(site.calls).toEqual([]);
+  });
+
+  it("a dry run stops on a bad host, a missing profile and a conflict (AC-8)", async () => {
+    const site = fakeSite();
+    process.env.BANGER_HOST = "http://staging.example.test";
+    await expect(run(site, "--dry-run")).rejects.toMatchObject({ exitCode: 2 });
+    process.env.BANGER_HOST = HOST;
+    await expect(run(site, "--dry-run", "--profile", "nope")).rejects.toMatchObject({ exitCode: 2 });
+    login("bgr_b", "banger", "banger");
+    process.env.BANGER_TOKEN = "bgr_env";
+    await expect(run(site, "--dry-run", "--profile", "banger")).rejects.toThrow(/BANGER_TOKEN/);
+    expect(site.calls).toEqual([]);
+  });
+
+  it("does not update another account's deck (AC-16)", async () => {
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    const site = fakeSite({ accounts: ACCOUNTS, decks: ["banger/talk"] });
+    await run(site, "--slug", "talk");
+    site.calls.length = 0;
+    const error = await failure(run(site, "--profile", "banger", "--slug", "talk"));
+    expect(error.message).toContain('@banger already has a deck "talk"; to update it from this directory run: banger publish --update [--slug talk]');
+    expect(error.message).toContain("--slug <new-slug>");
+    expect(sent(site).map((c) => c.method)).toEqual(["POST"]);
+    expect(readDeckState().decks[HOST].accounts.sotarok).toEqual(CURRENT("sotarok"));
+    expect(site.decks.has("sotarok/talk")).toBe(true);
+  });
+
+  it("creates a deck under a second account that has none (AC-16)", async () => {
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    const site = fakeSite({ accounts: ACCOUNTS });
+    await run(site, "--slug", "talk");
+    await run(site, "--profile", "banger", "--slug", "talk");
+    expect(readDeckState().decks[HOST].accounts.banger).toEqual(CURRENT("banger"));
+  });
+
+  it("uses a record of the old shape only for the account that owns its url (AC-18)", async () => {
+    writeDeckState({ [HOST]: CURRENT("banger") });
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    const site = fakeSite({ accounts: ACCOUNTS, decks: ["banger/talk"] });
+    expect(await run(site, "--slug", "talk")).toBe(0);
+    expect(sent(site).map((c) => c.method)).toEqual(["POST"]);
+
+    const envSite = fakeSite({ accounts: { bgr_env: "banger" }, decks: ["banger/talk"] });
+    writeDeckState({ [HOST]: CURRENT("banger") });
+    rmSync(credentialsPath());
+    process.env.BANGER_TOKEN = "bgr_env";
+    expect(await run(envSite)).toBe(0);
+    expect(sent(envSite).map((c) => c.method)).toEqual(["PUT"]);
+    const entry = readDeckState().decks[HOST];
+    expect(entry).toMatchObject({ ...CURRENT("banger"), accounts: { banger: CURRENT("banger") } });
+  });
+
+  it("treats a record whose url has no owner as nobody's (AC-18)", async () => {
+    login("bgr_a", "sotarok");
+    for (const url of ["not a url", `${HOST}`]) {
+      writeDeckState({ [HOST]: { slug: "talk", url } });
+      const site = fakeSite();
+      await run(site, "--slug", "talk");
+      expect(sent(site).map((c) => c.method)).toEqual(["POST"]);
+    }
+  });
+
+  it("uses a record under accounts without a url, and keeps the url when the result has none (AC-18)", async () => {
+    login("bgr_a", "sotarok");
+    writeDeckState({ [HOST]: { accounts: { sotarok: { slug: "talk" } } } });
+    const site = fakeSite({ decks: ["sotarok/talk"] });
+    expect(await run(site)).toBe(0);
+    expect(sent(site).map((c) => c.method)).toEqual(["PUT"]);
+
+    writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok") } } });
+    const nullUrl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const response = await site.fetchImpl(input, init);
+      return init?.method === "PUT" ? Response.json({ url: null, slug: "talk", version: 2 }) : response;
+    }) as typeof fetch;
+    await runPublish([deck, "--skip-check"], nullUrl);
+    expect(readDeckState().decks[HOST].accounts.sotarok).toEqual(CURRENT("sotarok"));
+  });
+
+  it("asks who the token belongs to before sending anything when the account is not saved (AC-17)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const site = fakeSite({ accounts: { bgr_env: "banger" } });
+    await run(site);
+    const order = site.calls.map((c) => new URL(c.url).pathname);
+    expect(order.indexOf("/api/v1/me")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("/api/v1/me")).toBeLessThan(order.indexOf("/api/v1/uploads"));
+    expect(readDeckState().decks[HOST].accounts.banger).toMatchObject({ slug: "my-talk" });
+  });
+
+  it("does not ask who it is when the profile saved a username, and stops when asking fails (AC-17)", async () => {
+    login("bgr_a", "sotarok");
+    const saved = fakeSite();
+    await run(saved);
+    expect(saved.calls.some((c) => c.url.endsWith("/api/v1/me"))).toBe(false);
+
+    rmSync(credentialsPath());
+    login("bgr_a", undefined);
+    const bad = fakeSite({ meStatus: 401 });
+    await expect(run(bad)).rejects.toThrow(/did not accept the token/);
+    const down = fakeSite({ meStatus: 503 });
+    await expect(run(down)).rejects.toThrow(`${HOST}: bad token`);
+    for (const site of [bad, down]) expect(site.calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/v1/me"]);
+    await expect(run(down)).rejects.toMatchObject({ exitCode: 1 });
+  });
+
+  it("asks who it is for a profile saved without a username, and lets that account's record decide (AC-17)", async () => {
+    login("bgr_b", undefined, "banger");
+    writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok") } } });
+    const create = fakeSite({ accounts: ACCOUNTS, decks: ["sotarok/talk"] });
+    expect(await run(create, "--profile", "banger", "--slug", "talk")).toBe(0);
+    const order = create.calls.map((c) => new URL(c.url).pathname);
+    expect(order.indexOf("/api/v1/me")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("/api/v1/me")).toBeLessThan(order.indexOf("/api/v1/uploads"));
+    expect(sent(create).map((c) => c.method)).toEqual(["POST"]);
+
+    const update = fakeSite({ accounts: ACCOUNTS, decks: ["banger/talk"] });
+    expect(await run(update, "--profile", "banger")).toBe(0);
+    const updateOrder = update.calls.map((c) => new URL(c.url).pathname);
+    expect(updateOrder.indexOf("/api/v1/me")).toBeLessThan(updateOrder.indexOf("/api/v1/uploads"));
+    expect(sent(update).map((c) => c.method)).toEqual(["PUT"]);
+  });
+
+  it("names the account that was refused (AC-13)", async () => {
+    login("bgr_b", undefined, "banger");
+    await expect(run(fakeSite({ meStatus: 401 }), "--profile", "banger")).rejects.toThrow(
+      `${HOST} did not accept the token of profile banger; run banger login --profile banger --token <token> again`,
+    );
+    process.env.BANGER_TOKEN = "bgr_env";
+    await expect(run(fakeSite({ meStatus: 401 }))).rejects.toThrow(`${HOST} did not accept BANGER_TOKEN`);
+    delete process.env.BANGER_TOKEN;
+    login("bgr_a", undefined);
+    await expect(run(fakeSite({ meStatus: 401 }))).rejects.toThrow(`${HOST} did not accept the token; run banger login --token <token> again`);
+  });
+
+  it("says the deck is gone when an update finds none, and drops only this account's record (AC-13)", async () => {
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    writeDeckState({ [HOST]: { ...CURRENT("sotarok"), accounts: { sotarok: CURRENT("sotarok"), banger: CURRENT("banger") } } });
+    const site = fakeSite({ accounts: ACCOUNTS });
+    const error = await failure(run(site, "--profile", "banger"));
+    expect(error.message).toContain('the deck "talk" no longer exists under @banger (profile banger); run banger publish --slug talk');
+    expect(error.message).toContain("(the saved link for @banger (profile banger) was removed)");
+    expect(error.message).not.toContain("deck.json");
+    expect(error.message).not.toMatch(/another directory/);
+    const state = readDeckState().decks[HOST];
+    expect(state.accounts.banger).toBeUndefined();
+    expect(state.accounts.sotarok).toEqual(CURRENT("sotarok"));
+    expect(await run(site, "--profile", "banger", "--slug", "talk")).toBe(0);
+    expect(site.decks.has("banger/talk")).toBe(true);
+  });
+
+  it("leaves other failures of an update with the plain site message (AC-13)", async () => {
+    login("bgr_a", "sotarok");
+    for (const updateStatus of [0, 403, 429, 503]) {
+      writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok") } } });
+      const error = await failure(run(fakeSite({ decks: ["sotarok/talk"], updateStatus })));
+      expect(error.message, String(updateStatus)).toMatch(new RegExp(`^${HOST}: `));
+      expect(error.message).not.toContain("no longer exists");
+    }
+    expect(await run(fakeSite({ updateStatus: 404 }), "--slug", "other")).toBe(0);
+  });
+
+  it("keeps the site message for a create that fails with 404 (AC-13)", async () => {
+    login("bgr_a", "sotarok");
+    writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok") } } });
+    const before = readFileSync(join(deck, ".banger", "deck.json"), "utf8");
+    const error = await failure(run(fakeSite({ createStatus: 404 }), "--slug", "other"));
+    expect(error.message).toMatch(new RegExp(`^${HOST}: `));
+    expect(error.message).not.toContain("no longer exists");
+    expect(readFileSync(join(deck, ".banger", "deck.json"), "utf8")).toBe(before);
+  });
+
+  it("checks pro_required before the deck-is-gone wording and keeps not_allowed plain (AC-13)", async () => {
+    login("bgr_a", "sotarok");
+    writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok") } } });
+    const pro = await failure(run(fakeSite({ decks: ["sotarok/talk"], updateStatus: 403, updateCode: "pro_required" })));
+    expect(pro.message).toContain("(--visibility unlisted needs a paid plan)");
+    expect(pro.message).not.toContain("no longer exists");
+    const notAllowed = await failure(run(fakeSite({ decks: ["sotarok/talk"], updateStatus: 403, updateCode: "not_allowed" })));
+    expect(notAllowed.message).toMatch(new RegExp(`^${HOST}: `));
+    expect(notAllowed.message).not.toContain("no longer exists");
+  });
+
+  it("--update drops only the resolved account's record when the deck is gone (AC-20)", async () => {
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok"), banger: CURRENT("banger") } } });
+    const site = fakeSite({ accounts: ACCOUNTS });
+    const error = await failure(run(site, "--profile", "banger", "--update"));
+    expect(error.message).toContain("no longer exists under @banger (profile banger)");
+    expect(error.message).toContain("(the saved link for @banger (profile banger) was removed)");
+    const state = readDeckState().decks[HOST];
+    expect(state.accounts.banger).toBeUndefined();
+    expect(state.accounts.sotarok).toEqual(CURRENT("sotarok"));
+    expect(await run(site, "--profile", "banger", "--slug", "talk")).toBe(0);
+    expect(site.decks.has("banger/talk")).toBe(true);
+  });
+
+  it("a named profile that does not own an old-shape record creates (AC-18)", async () => {
+    writeDeckState({ [HOST]: CURRENT("banger") });
+    login("bgr_a", "sotarok", "work");
+    const site = fakeSite({ decks: ["banger/talk"] });
+    expect(await run(site, "--profile", "work", "--slug", "talk")).toBe(0);
+    expect(sent(site).map((c) => c.method)).toEqual(["POST"]);
+  });
+
+  it("--update updates the deck inside the account without a record (AC-20)", async () => {
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok") } } });
+    const site = fakeSite({ accounts: ACCOUNTS, decks: ["banger/talk", "banger/my-talk"] });
+    expect(await run(site, "--profile", "banger", "--update", "--slug", "talk")).toBe(0);
+    expect(site.calls.at(-1)).toMatchObject({ method: "PUT", url: `${HOST}/api/v1/decks/talk`, authorization: "Bearer bgr_b" });
+    expect(stdoutText()).toContain("updated (version");
+    const state = readDeckState().decks[HOST];
+    expect(state.accounts.banger).toEqual(CURRENT("banger"));
+    expect(state.accounts.sotarok).toEqual(CURRENT("sotarok"));
+
+    rmSync(join(deck, ".banger"), { recursive: true });
+    expect(await run(site, "--profile", "banger", "--update")).toBe(0);
+    expect(site.calls.at(-1)).toMatchObject({ method: "PUT", url: `${HOST}/api/v1/decks/my-talk` });
+  });
+
+  it("--update does not create, and tells how to (AC-20)", async () => {
+    login("bgr_b", "banger", "banger");
+    const site = fakeSite({ accounts: ACCOUNTS });
+    const error = await failure(run(site, "--profile", "banger", "--update", "--slug", "talk"));
+    expect(error.message).toContain("no longer exists under @banger (profile banger); run banger publish --slug talk");
+    expect(error.message).not.toContain("was removed");
+    expect(sent(site).map((c) => c.method)).toEqual(["PUT"]);
+    expect(existsSync(join(deck, ".banger", "deck.json"))).toBe(false);
+    expect(await run(site, "--profile", "banger", "--slug", "talk")).toBe(0);
+    expect(site.decks.has("banger/talk")).toBe(true);
+  });
+
+  it("--update needs a slug when the directory name gives none (AC-20)", async () => {
+    login("bgr_a", "sotarok");
+    const odd = join(root, "日本語");
+    mkdirSync(odd);
+    writeFileSync(join(odd, "index.html"), "<bang-root></bang-root>");
+    const site = fakeSite();
+    await expect(runPublish([odd, "--skip-check", "--update"], site.fetchImpl)).rejects.toMatchObject({ exitCode: 2 });
+    expect(sent(site)).toEqual([]);
+  });
+
+  it("keeps a record another publish wrote during the upload (AC-19)", async () => {
+    login("bgr_a", "sotarok");
+    login("bgr_b", "banger", "banger");
+    const site = fakeSite({
+      accounts: ACCOUNTS,
+      onUpload: () => {
+        const state = existsSync(join(deck, ".banger", "deck.json")) ? readDeckState() : { decks: {} };
+        state.decks[HOST] = { ...state.decks[HOST], accounts: { ...state.decks[HOST]?.accounts, banger: CURRENT("banger") } };
+        writeDeckState(state.decks);
+      },
+    });
+    site.decks.add("banger/talk");
+    await run(site, "--slug", "talk");
+    const accounts = readDeckState().decks[HOST].accounts;
+    expect(Object.keys(accounts).sort()).toEqual(["banger", "sotarok"]);
+    const again = fakeSite({ accounts: ACCOUNTS, decks: ["sotarok/talk", "banger/talk"] });
+    await run(again);
+    await run(again, "--profile", "banger");
+    expect(sent(again).map((c) => [c.method, c.authorization])).toEqual([
+      ["PUT", "Bearer bgr_a"],
+      ["PUT", "Bearer bgr_b"],
+    ]);
   });
 });
