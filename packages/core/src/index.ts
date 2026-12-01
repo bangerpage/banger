@@ -14,6 +14,7 @@ export { BangList } from "./content/list.js";
 export { BangStat } from "./content/stat.js";
 export { BangImage } from "./content/image.js";
 export { BangChart } from "./content/chart.js";
+export { BangCode } from "./content/code.js";
 export { BangShape } from "./content/shape.js";
 export { BangFree } from "./content/free.js";
 export { BangPen } from "./content/pen.js";

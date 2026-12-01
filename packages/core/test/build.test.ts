@@ -14,7 +14,7 @@ const meta = JSON.parse(readFileSync(join(pkgRoot, ".build/meta.json"), "utf8"))
   outputs: Record<string, { inputs: Record<string, unknown> }>;
 };
 
-const BARE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)"([^"]+)"/g;
+const BARE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)"([\w@./:~-]+)"/g;
 
 describe("build", () => {
   it("AC-PKG-1 emits the entry, lazy chunks, declarations and the manifest", () => {
@@ -93,6 +93,43 @@ describe("build", () => {
     expect(text).toContain("Apache License");
     expect(text).toContain("Apache ECharts");
     expect(text).toMatch(/Redistribution and use in source and binary forms/);
+  });
+
+  it("AC-CSTEP-8 keeps shiki out of the entry and inside chunks", () => {
+    const inputsOf = (output: string) => Object.keys(meta.outputs[output]?.inputs ?? {});
+    const shiki = /node_modules\/(\.pnpm\/[^/]+\/node_modules\/)?(shiki|@shikijs\/[^/]+)\//;
+    expect(inputsOf("dist/index.js").some((input) => shiki.test(input))).toBe(false);
+    const chunkOutputs = Object.keys(meta.outputs).filter((o) => o.startsWith("dist/chunks/") && o.endsWith(".js"));
+    expect(chunkOutputs.some((o) => inputsOf(o).some((input) => shiki.test(input)))).toBe(true);
+  });
+
+  it("AC-CSTEP-8 lists shiki packages in the third-party licenses", () => {
+    const text = readFileSync(join(pkgRoot, "THIRD-PARTY-LICENSES.txt"), "utf8");
+    expect(text).toMatch(/^@shikijs\/core@\d+\.\d+\.\d+ \(MIT\)$/m);
+    expect(text).toMatch(/^shiki@\d+\.\d+\.\d+ \(MIT\)$/m);
+  });
+
+  it("AC-CSTEP-8 finds a license file whatever its case", () => {
+    const dir = mkdtempSync(join(tmpdir(), "banger-licenses-"));
+    try {
+      const pkg = join(dir, "node_modules/lowercase");
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "lowercase", version: "1.0.0", license: "MIT" }));
+      writeFileSync(join(pkg, "license"), "MIT License text");
+      const fake = { outputs: { "dist/index.js": { inputs: { "node_modules/lowercase/index.js": { bytesInOutput: 1 } } } } };
+      const out = join(dir, "out.txt");
+      expect(() => writeThirdPartyLicenses(fake, { outFile: out, baseDir: dir })).not.toThrow();
+      expect(readFileSync(out, "utf8")).toContain("MIT License text");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("AC-CSTEP-8 BARE_IMPORT ignores fragments of minified code and catches real bare imports", () => {
+    const fragments = 'a=function(){return n}},{x:1};s.$export=1;var q=c+"d"+e;t=[1,"a"],{from"x y"';
+    expect([...fragments.matchAll(BARE_IMPORT)]).toEqual([]);
+    expect([...'import x from"lit";'.matchAll(BARE_IMPORT)].map((m) => m[1])).toEqual(["lit"]);
+    expect([...'const m=await import("lit");'.matchAll(BARE_IMPORT)].map((m) => m[1])).toEqual(["lit"]);
   });
 
   it("AC-PKG-6 fails for a package without a license file, naming it", () => {
