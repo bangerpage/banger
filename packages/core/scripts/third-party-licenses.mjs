@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const LICENSE_FILE_NAMES = ["LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "COPYING"];
@@ -42,10 +42,17 @@ function repositoryUrl(repository) {
   return typeof repository === "string" ? repository : (repository.url ?? "");
 }
 
+/** The first of `names` present in `dir`, compared ignoring case: some packages ship `license`, which only a case-sensitive file system tells apart from `LICENSE`. */
 function readFirst(dir, names) {
+  let files;
+  try {
+    files = readdirSync(dir);
+  } catch {
+    return null;
+  }
   for (const name of names) {
-    const file = join(dir, name);
-    if (existsSync(file)) return readFileSync(file, "utf8").trimEnd();
+    const actual = files.find((f) => f.toLowerCase() === name.toLowerCase());
+    if (actual !== undefined) return readFileSync(join(dir, actual), "utf8").trimEnd();
   }
   return null;
 }
