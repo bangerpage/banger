@@ -229,6 +229,8 @@ skill を入れた AI は、停止点の並びで構成を合意してから `in
 
 ターミナルで実行すると、CLI は 1 日に 1 回まで npm で新しい `@bangerpage/cli` を確かめ、次の実行で知らせます。この確認でコマンドが遅くなることはありません。`BANGER_NO_UPDATE_CHECK=1` で止められます (`CI` が設定されているときと、標準エラーがターミナルでないときも止まります)。
 
+`banger skill install` で入れた skill (`~/.claude/skills/banger`、または作業ディレクトリの `.claude/skills/banger`) が CLI より古いときは、ターミナルでコマンドを実行すると、skill を更新するかを聞きます (Enter で更新します。断ると、CLI を更新するまで聞きません)。AI エージェントのシェルのように答える人がいないところでは、更新するコマンドを 1 行で知らせます。banger が書いたのではない skill のフォルダには触りません。`BANGER_NO_UPDATE_CHECK=1` と `CI` でもこの確認は止まります。
+
 CLI は `playwright-core` で Chrome を動かします。ブラウザが見つからないときは、入れるためのコマンドを出して、終了コード 2 で終わります。
 
 #### ライブラリとして使う

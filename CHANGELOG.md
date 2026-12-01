@@ -20,6 +20,7 @@
 - `banger time [--slot <minutes>]` estimates how long the talk runs, per language, from the stops, steps and speaker notes, lists the stops without notes and the 5 longest, and compares the estimate with a slot. It is a rule of thumb and always exits 0.
 - `banger check` warns when a heading (`bang-title`, or the value of `bang-stat`) reads under 24px on a 1920x1080 screen at a stop, measured from the rendered page, so it follows the camera zoom and any transform. Other small text, too many child frames and empty cells are reported only in `--json` as `diagnostics` with `severity: "info"`; they do not change the output lines or the exit code.
 - `check --json` adds `diagnostics` only when there is at least one. Each has candidate `fixes`; `raise-size` carries `edits` that can be applied mechanically, the others are manual.
+- When a skill written by `banger skill install` (`~/.claude/skills/banger`, or `.claude/skills/banger` in the working directory) is older than the CLI, a command run in a terminal asks to update it (Enter updates; a no is remembered until the CLI changes version). Without a terminal, such as in an AI agent's shell, it prints one line with the update command instead. `BANGER_NO_UPDATE_CHECK=1` and `CI` turn it off.
 
 ### Skill
 

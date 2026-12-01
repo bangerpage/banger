@@ -229,6 +229,8 @@ To reuse one look across decks, keep a `theme.json` and run `banger theme init` 
 
 In a terminal, the CLI checks npm for a newer `@bangerpage/cli` at most once a day and prints a notice on the next run; the check never delays a command. Set `BANGER_NO_UPDATE_CHECK=1` to turn it off (it is also off when `CI` is set or stderr is not a terminal).
 
+When a skill that `banger skill install` wrote (in `~/.claude/skills/banger`, or `.claude/skills/banger` in the working directory) is older than the CLI, a command run in a terminal asks whether to update it (Enter updates; after a no, it asks again only once the CLI is updated). Where no one can answer, such as in an AI agent's shell, it prints one line with the command that updates it. A skill folder banger did not write is left alone. `BANGER_NO_UPDATE_CHECK=1` and `CI` turn this off too.
+
 The CLI drives Chrome through `playwright-core`. If no browser is found it prints the command to install one and exits with code 2.
 
 #### As a library
