@@ -1,11 +1,11 @@
 ---
 name: banger
-description: HTML 1 枚で「めくらない」プレゼンテーション (キャンバス上のフレームと、カメラが止まる停止点の列) を作る。発表資料・スライド・プレゼンを HTML で作る、直す、書き出す依頼で使う。
+description: HTML 1 枚で「めくらない」プレゼンテーション (キャンバス上のフレームと、カメラが止まる停止点の列) を作る。発表資料・スライド・プレゼンを HTML で作る、直す、書き出す依頼と、ほかで作った HTML のスライドを Banger に書き換える依頼で使う。
 ---
 
 # Banger でプレゼンを作る
 
-発表を 1 つの HTML にする。フレーム (`bang-frame`) をキャンバスに並べ、カメラが止まる停止点 (`bang-stop`) の列で見せる順を決める。部品とその属性は `reference/components.md`、定番の組み立ては `reference/patterns.md`、色とフォントを決めるカスタムテーマは `reference/themes.md`、banger.page に公開する発表で守ることは `reference/publishing.md`、最小の動く HTML は `templates/starter.html` にある。
+発表を 1 つの HTML にする。フレーム (`bang-frame`) をキャンバスに並べ、カメラが止まる停止点 (`bang-stop`) の列で見せる順を決める。部品とその属性は `reference/components.md`、定番の組み立ては `reference/patterns.md`、色とフォントを決めるカスタムテーマは `reference/themes.md`、banger.page に公開する発表で守ることは `reference/publishing.md`、最小の動く HTML は `templates/starter.html` にある。 ほかで作った HTML のスライドを書き換えるときは、`reference/bangerize.md` の手順に従う。
 
 ## 作業の流れ
 
@@ -87,7 +87,7 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 `bang-free` (自由な HTML・CSS・SVG を書く箱) は、部品に無い図 (地図・重ねる注記) に使う。要素を指す丸・下線・矢印は `bang-pen` を先に使い、`bang-pen` で足りない形のときだけ `overlay` に座標を書く。部品で書けるものは部品を先に使う。繰り返し使った形は部品の候補として人に伝える (伝え方は「完成したあとの feedback」)。
 
 - 中身は `bang-free` の直下にルート要素を 1 つ置き、規則は直下の `<style>` に書く。規則はその `bang-free` の中だけに効く。 ルート要素は箱の高さいっぱいに伸びる。コードの箱のように内容の高さにしたいものは、`<div>` で包んでその中に置く。
-- 色はテーマの変数だけで書く。文字や線は `var(--bang-color-*)` と `color-mix(in srgb, var(--bang-color-ink) 60%, transparent)`、帯と同じ塗りは `var(--bang-band-ground)`、表紙の塗りは `var(--bang-cover-ground)`。色コードは書かない。
+- 色はテーマの変数だけで書く。文字や線は `var(--bang-color-*)` と `color-mix(in srgb, var(--bang-color-ink) 60%, transparent)`、帯と同じ塗りは `var(--bang-band-ground)`、表紙の塗りは `var(--bang-cover-ground)`、`<mark>` と同じ蛍光ペンの色は `var(--bang-highlight, color-mix(in srgb, var(--bang-color-signal) 40%, transparent))` (テーマに `highlight` が無いときは後ろの色になる)。色の変数は `reference/themes.md` の「tone のフレームの中の色の変数」の表にあるものだけで、無い名前は塗られない。色コードは書かない。
 - `tone="accent"` と `tone="inverse"` のフレームの中では、変数の値が入れ替わる (accent では `paper` が強調色、`ink` と `signal` が白、`on-signal` が黒)。地と同じ色は `paper`、地の上の文字は `ink` で書く。対応は `reference/themes.md` の「tone のフレームの中の色の変数」。
 - `style` 属性は配置の px のためだけに、`bang-free` の中で書いてよい。`<script>` は書かない。
 - ぼかした影 (`box-shadow` のぼかし、`filter: blur()`・`drop-shadow()`) は書かない。PDF に書き出すと、Mac のプレビューなどで灰色の四角い板になる。影が要るときはテーマの `cardShadow` を使う。

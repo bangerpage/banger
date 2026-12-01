@@ -65,7 +65,7 @@
 
 ## tone のフレームの中の色の変数
 
-`tone="accent"` と `tone="inverse"` のフレームの中では、`var(--bang-color-*)` の値がフレームの地に合わせて入れ替わる。`bang-free` の中で変数を使うときは、変数の名前ではなく、この表の役目で選ぶ。地と同じ色は `paper`、地の上の文字は `ink` で書けば、どの tone でも読める。
+`tone="accent"` と `tone="inverse"` のフレームの中では、`var(--bang-color-*)` の値がフレームの地に合わせて入れ替わる。`bang-free` の中で変数を使うときは、変数の名前ではなく、この表の役目で選ぶ。地と同じ色は `paper`、地の上の文字は `ink` で書けば、どの tone でも読める。`var(--bang-color-*)` で使える名前は、この表のものと `focus` だけで、ほかの名前は値が無い。
 
 | 変数 | 通常のフレーム | `tone="accent"` | `tone="inverse"` |
 |---|---|---|---|
