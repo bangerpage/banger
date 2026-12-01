@@ -13,6 +13,7 @@ import { runSnap } from "./commands/snap.js";
 import { runTheme } from "./commands/theme.js";
 import { runTime } from "./commands/time.js";
 import { CliError } from "./errors.js";
+import { checkSkill } from "./skill-check.js";
 import { checkForUpdate } from "./update-check.js";
 
 export const USAGE = `usage: banger <command> [options]
@@ -91,7 +92,10 @@ async function dispatch(argv: string[]): Promise<number> {
     process.stdout.write(`${version()}\n`);
     return 0;
   }
-  if (COMMANDS.has(command)) void checkForUpdate({ current: version() });
+  if (COMMANDS.has(command)) {
+    void checkForUpdate({ current: version() });
+    if (command !== "skill") await checkSkill({ current: version() }).catch(() => undefined);
+  }
   switch (command) {
     case "init":
       return runInit(rest);
