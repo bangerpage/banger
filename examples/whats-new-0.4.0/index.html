@@ -16,7 +16,7 @@
     </bang-stack>
   </bang-frame>
 
-  <bang-frame id="lit" at="1,0" crumb="1 / 6" crumb-en="1 / 6">
+  <bang-frame id="lit" at="1,0" crumb="1 / 9" crumb-en="1 / 9">
     <bang-title>
       <span lang="ja">今話している所だけを濃く</span>
       <span lang="en">Light up only what you are talking about</span>
@@ -31,7 +31,7 @@
     </bang-list>
   </bang-frame>
 
-  <bang-frame id="pen" at="2,0" crumb="2 / 6" crumb-en="2 / 6">
+  <bang-frame id="pen" at="2,0" crumb="2 / 9" crumb-en="2 / 9">
     <bang-title>
       <span lang="ja">bang-pen で手書きの印を重ねる</span>
       <span lang="en">Hand-drawn marks with bang-pen</span>
@@ -53,7 +53,7 @@
     <bang-pen target="pen-stat" kind="arrow" data-step="3"></bang-pen>
   </bang-frame>
 
-  <bang-frame id="code" at="3,0" crumb="3 / 6" crumb-en="3 / 6">
+  <bang-frame id="code" at="3,0" crumb="3 / 9" crumb-en="3 / 9">
     <bang-title>
       <span lang="ja">bang-code でコードを段ごとに見せる</span>
       <span lang="en">Step through code with bang-code</span>
@@ -73,7 +73,41 @@
     </bang-code>
   </bang-frame>
 
-  <bang-frame id="check" at="0,1" crumb="4 / 6" crumb-en="4 / 6">
+  <bang-frame id="markup" at="0,1" crumb="4 / 9" crumb-en="4 / 9">
+    <bang-title>
+      <span lang="ja">前のコードは、この HTML で書いた</span>
+      <span lang="en">The markup behind the previous frame</span>
+    </bang-title>
+    <bang-columns ratio="3:2" gap="xl" align="center">
+      <bang-code syntax="html" size="s" numbers step="1" focus="1|2-4|5|6-10" pending="fade">
+        <script type="text/plain">
+          <bang-code syntax="typescript"
+            numbers step="1"
+            focus="1-3|5-7|8"
+            pending="fade"
+            add="8" del="7">
+            <script type="text/plain">
+              function publish(deck) {
+                ...
+              }
+            <\/script>
+          </bang-code>
+        </script>
+      </bang-code>
+      <bang-list size="m">
+        <li lang="ja" data-lit="1-1"><b>syntax</b> で言語を選ぶ。色はテーマから決まる</li>
+        <li lang="en" data-lit="1-1"><b>syntax</b> picks the language; the theme picks the colours</li>
+        <li lang="ja" data-lit="2-2"><b>focus</b> は <b>|</b> で区切った 1 つが 1 段。<b>step</b> で最初の段が出る</li>
+        <li lang="en" data-lit="2-2"><b>focus</b> has one stage per <b>|</b>; the first shows at <b>step</b></li>
+        <li lang="ja" data-lit="3-3"><b>add</b> と <b>del</b> で、足した行と消した行に印を付ける</li>
+        <li lang="en" data-lit="3-3"><b>add</b> and <b>del</b> mark added and removed lines</li>
+        <li lang="ja" data-lit="4-4">コードは <b>script</b> の中にそのまま書く。&lt; も &amp; も書き換えない</li>
+        <li lang="en" data-lit="4-4">Write the code as it is inside a <b>script</b>; no escaping for &lt; or &amp;</li>
+      </bang-list>
+    </bang-columns>
+  </bang-frame>
+
+  <bang-frame id="check" at="1,1" crumb="5 / 9" crumb-en="5 / 9">
     <bang-title>
       <span lang="ja">見たときの大きさを check が測る</span>
       <span lang="en">banger check measures how large text reads</span>
@@ -92,40 +126,76 @@
     </bang-columns>
   </bang-frame>
 
-  <bang-frame id="cli" at="1,1" crumb="5 / 6" crumb-en="5 / 6">
+  <bang-frame id="sheet" at="2,1" crumb="6 / 9" crumb-en="6 / 9">
     <bang-title>
-      <span lang="ja">deck をまとめて見直すコマンド</span>
-      <span lang="en">Commands to review a whole deck</span>
+      <span lang="ja">snap --sheet: 全部の停止点を 1 枚に</span>
+      <span lang="en">snap --sheet: every stop on one image</span>
     </bang-title>
-    <bang-stack>
-      <bang-code lang="ja" syntax="bash" size="m" step="1" focus="1-2|4-5|7-8" pending="fade">
+    <bang-columns ratio="2:3" gap="xl" align="center">
+      <bang-stack gap="l">
+        <bang-code syntax="bash" size="s">
+          <script type="text/plain">
+            banger snap talk.html --sheet
+          </script>
+        </bang-code>
+        <bang-text size="m" lang="ja">停止点を縮小して 1 ページ 20 コマで並べる。流れと見た目の揃いを、数枚の画像で見渡せる。右はこの deck の一覧。</bang-text>
+        <bang-text size="m" lang="en">Shrinks the stops onto pages of 20 cells, so the flow and the look of the whole deck fit in a few images. On the right: this deck.</bang-text>
+      </bang-stack>
+      <bang-image src="images/sheet.png" alt="Sheet of every stop of this deck"></bang-image>
+    </bang-columns>
+  </bang-frame>
+
+  <bang-frame id="diff" at="3,1" crumb="7 / 9" crumb-en="7 / 9">
+    <bang-title>
+      <span lang="ja">snap --diff: 見た目が変わった停止点だけ</span>
+      <span lang="en">snap --diff: only the stops that look different</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="bash" size="s">
         <script type="text/plain">
-          # 全部の停止点を縮小して、数枚の画像に並べる
-          banger snap talk.html --sheet --out-dir review
-
-          # 直す前と比べて、見た目が変わった停止点だけを出す
-          banger snap talk.html --diff git:HEAD
-
-          # 発表の長さを、ノートから見積もる
-          banger time talk.html --slot 20
+          $ banger snap talk.html --diff before.html
+          changed: stop 5 "check" step last  5.40% (x 96-1782, y 96-772)
+          changed: stop 11 "overview" step last  0.44% (x 516-900, y 438-592)
+          2 changed, 0 added, 0 removed, 10 unchanged
         </script>
       </bang-code>
-      <bang-code lang="en" syntax="bash" size="m" step="1" focus="1-2|4-5|7-8" pending="fade">
-        <script type="text/plain">
-          # Shrink every stop onto a few sheet images
-          banger snap talk.html --sheet --out-dir review
-
-          # Only the stops that changed since the last commit
-          banger snap talk.html --diff git:HEAD
-
-          # Estimate the length of the talk from the notes
-          banger time talk.html --slot 20
-        </script>
-      </bang-code>
+      <bang-image src="images/diff.png" alt="Before, after and the changed area of one stop"></bang-image>
     </bang-stack>
   </bang-frame>
 
-  <bang-frame id="more" at="2,1" crumb="6 / 6" crumb-en="6 / 6">
+  <bang-frame id="time" at="0,2" crumb="8 / 9" crumb-en="8 / 9">
+    <bang-title>
+      <span lang="ja">banger time: 発表の長さをノートから見積もる</span>
+      <span lang="en">banger time: estimate the length from the notes</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="bash" size="s">
+        <script type="text/plain">
+          banger time talk.html --slot 5
+        </script>
+      </bang-code>
+      <bang-columns ratio="1:1:1" gap="xl">
+        <bang-stack>
+          <bang-stat lang="ja" value="2.5 分" label="この deck の見積もり" label-size="m" size="xl" tone="accent"></bang-stat>
+          <bang-stat lang="en" value="2.5 min" label="this deck, estimated" label-size="m" size="xl" tone="accent"></bang-stat>
+        </bang-stack>
+        <bang-stack>
+          <bang-stat lang="ja" value="50%" label="5 分の枠のうち" label-size="m" size="xl"></bang-stat>
+          <bang-stat lang="en" value="49%" label="of a 5-minute slot" label-size="m" size="xl"></bang-stat>
+        </bang-stack>
+        <bang-stack>
+          <bang-stat lang="ja" value="18 秒" label="いちばん長い停止点 (markup)" label-size="m" size="xl"></bang-stat>
+          <bang-stat lang="en" value="18 s" label="the longest stop (code)" label-size="m" size="xl"></bang-stat>
+        </bang-stack>
+      </bang-columns>
+      <bang-stack>
+        <bang-text size="m" lang="ja">ノートの文字数から言語ごとに見積もる。枠を超えたら、長い順の上位 5 件から削る。</bang-text>
+        <bang-text size="m" lang="en">Each language is estimated from its notes. Over the slot? Cut from the five longest stops.</bang-text>
+      </bang-stack>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="more" at="1,2" crumb="9 / 9" crumb-en="9 / 9">
     <bang-title>
       <span lang="ja">ほかにも</span>
       <span lang="en">Also in 0.4.0</span>
@@ -142,7 +212,7 @@
     </bang-list>
   </bang-frame>
 
-  <bang-frame id="update" at="3,1" tone="accent">
+  <bang-frame id="update" at="2,2" tone="accent">
     <bang-stack gap="l">
       <bang-title size="xl">
         <span lang="ja">更新のしかた</span>
@@ -174,13 +244,25 @@
       <bang-notes lang="ja">検査、送る、返す値の順に寄ります。最後の段は、足した行と消した行です。</bang-notes>
       <bang-notes lang="en">Check, upload, then the return value. The last step shows an added and a removed line.</bang-notes>
     </bang-stop>
+    <bang-stop frame="markup">
+      <bang-notes lang="ja">前のフレームの書き方です。属性を 1 つずつ見ていきます。</bang-notes>
+      <bang-notes lang="en">How the previous frame is written, one attribute at a time.</bang-notes>
+    </bang-stop>
     <bang-stop frame="check">
       <bang-notes lang="ja">入れ子のフレームで、親に寄ったときに見出しが小さくなりすぎるのを見つけます。</bang-notes>
       <bang-notes lang="en">It catches a heading that becomes too small when the camera shows a parent frame.</bang-notes>
     </bang-stop>
-    <bang-stop frame="cli">
-      <bang-notes lang="ja">一覧、違い、時間の 3 つです。どれも AI のエージェントが deck を直すときにも使えます。</bang-notes>
-      <bang-notes lang="en">A sheet, a diff and a time estimate. An AI agent can use each of them while fixing a deck.</bang-notes>
+    <bang-stop frame="sheet">
+      <bang-notes lang="ja">右の画像は、この deck 自身の一覧です。</bang-notes>
+      <bang-notes lang="en">The image on the right is the sheet of this very deck.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="diff">
+      <bang-notes lang="ja">5 枚目の見出しの大きさだけを変えた版と比べました。変わったのはその停止点と、全体を映す最後の停止点だけです。</bang-notes>
+      <bang-notes lang="en">Only the heading of stop 5 changed size, so only that stop and the closing overview show up.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="time">
+      <bang-notes lang="ja">この deck を 5 分の枠で見積もった結果です。</bang-notes>
+      <bang-notes lang="en">This deck, estimated against a 5-minute slot.</bang-notes>
     </bang-stop>
     <bang-stop frame="more"></bang-stop>
     <bang-stop frame="update">
