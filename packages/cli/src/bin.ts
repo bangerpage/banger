@@ -5,12 +5,12 @@ import { runLogin, runLogout, runProfiles, runWhoami } from "./commands/account.
 import { runCheck } from "./commands/check.js";
 import { runExport } from "./commands/export.js";
 import { runFeedback } from "./commands/feedback.js";
-import { runImport } from "./commands/import.js";
 import { runInit } from "./commands/init.js";
 import { runPreview } from "./commands/preview.js";
 import { runPublish } from "./commands/publish.js";
 import { runSkill } from "./commands/skill.js";
 import { runSnap } from "./commands/snap.js";
+import { runUnpack } from "./commands/unpack.js";
 import { runTheme } from "./commands/theme.js";
 import { runTime } from "./commands/time.js";
 import { CliError } from "./errors.js";
@@ -21,10 +21,11 @@ export const USAGE = `usage: banger <command> [options]
 
 commands:
   init [dir] [--force]             start a deck: write index.html from the starter
-  import <source.html> <dir> [--min-bytes N] [--force]
-                                   start converting an HTML slide deck made elsewhere: pull its
-                                   embedded images, fonts and media (data: URIs) into dir/images,
-                                   fonts and media, and write a readable copy, dir/source.stripped.html
+  unpack <source.html> <dir> [--min-bytes N] [--force]
+                                   pull the images, fonts and media embedded in an HTML file
+                                   (data: URIs) out into dir/images, fonts and media, and write a
+                                   readable copy, dir/source.stripped.html; it does not make a deck:
+                                   an agent with the skill rebuilds the copy into one
   preview [file] [--port N] [--allow-host <name>]
                                    preview with live reload
   snap [file] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2]
@@ -85,7 +86,7 @@ options:
   --version    show the version
 `;
 
-const COMMANDS = new Set(["init", "preview", "snap", "check", "export", "theme", "skill", "login", "logout", "whoami", "profiles", "publish", "feedback", "time", "import"]);
+const COMMANDS = new Set(["init", "preview", "snap", "check", "export", "theme", "skill", "login", "logout", "whoami", "profiles", "publish", "feedback", "time", "unpack"]);
 
 function version(): string {
   const manifest = fileURLToPath(new URL("../package.json", import.meta.url));
@@ -110,8 +111,8 @@ async function dispatch(argv: string[]): Promise<number> {
   switch (command) {
     case "init":
       return runInit(rest);
-    case "import":
-      return runImport(rest);
+    case "unpack":
+      return runUnpack(rest);
     case "preview":
       return runPreview(rest);
     case "snap":

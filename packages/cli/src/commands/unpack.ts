@@ -2,13 +2,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgsStrict } from "../args.js";
 import { CliError } from "../errors.js";
-import { extractDataUris } from "../import-html.js";
+import { extractDataUris } from "../data-uris.js";
 
-const USAGE = "usage: banger import <source.html> <dir> [--min-bytes N] [--force]";
+const USAGE = "usage: banger unpack <source.html> <dir> [--min-bytes N] [--force]";
 export const STRIPPED = "source.stripped.html";
 
 /** Writes the stripped copy and the extracted files into `dir`; returns the lines to print. */
-export function importHtml(opts: { source: string; dir: string; minBytes?: number; force?: boolean; cwd?: string }): string[] {
+export function unpackHtml(opts: { source: string; dir: string; minBytes?: number; force?: boolean; cwd?: string }): string[] {
   if (!existsSync(opts.source)) throw new CliError(2, `no such file: ${opts.source}`);
   const html = readFileSync(opts.source, "utf8");
   const result = extractDataUris(html, { minBytes: opts.minBytes });
@@ -37,7 +37,7 @@ export function importHtml(opts: { source: string; dir: string; minBytes?: numbe
   return lines;
 }
 
-export async function runImport(argv: string[]): Promise<number> {
+export async function runUnpack(argv: string[]): Promise<number> {
   if (argv.includes("--help")) {
     process.stdout.write(`${USAGE}\n`);
     return 0;
@@ -51,7 +51,7 @@ export async function runImport(argv: string[]): Promise<number> {
   const minBytes = raw === undefined ? undefined : /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
   if (minBytes !== undefined && Number.isNaN(minBytes)) throw new CliError(2, `invalid --min-bytes: ${raw} (expected a whole number of bytes)`);
   const [source, dir] = positionals.map((path) => resolve(path)) as [string, string];
-  const lines = importHtml({ source, dir, minBytes, force: values.force });
+  const lines = unpackHtml({ source, dir, minBytes, force: values.force });
   process.stdout.write(`${lines.join("\n")}\n`);
   return 0;
 }

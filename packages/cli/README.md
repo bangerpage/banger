@@ -5,7 +5,7 @@ The `banger` command for [Banger](https://github.com/bangerpage/banger) presenta
 ```
 npm install -g @bangerpage/cli
 banger init my-talk # write my-talk/index.html from the starter
-banger import slides.html my-talk # convert an HTML deck made elsewhere: pull out its embedded images first
+banger unpack slides.html my-talk # pull the embedded images out of an HTML deck made elsewhere, for an agent to rebuild
 cd my-talk
 banger preview      # preview with live reload
 banger check        # list the problems in every stop; exits 1 when there is any

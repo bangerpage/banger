@@ -16,7 +16,7 @@
 元のファイルは書き換えない。埋め込まれた画像やフォント (`data:` URI) は、そのままでは読む量が多すぎるので、先に取り出す。
 
 ```sh
-banger import <元の HTML> <新しい deck のフォルダ>
+banger unpack <元の HTML> <新しい deck のフォルダ>
 ```
 
 deck のフォルダ (無ければ作られる) に `source.stripped.html` (`data:` URI を `images/img-01.jpg` などの相対パスに置き換えた写し) と、`images/`・`fonts/`・`media/` のファイルができる。2 KB 未満の `data:` URI はそのまま残る (`--min-bytes` で変えられる)。ほかの種類のファイルは `assets/` に入る。既にあるファイルは上書きせずに止まるので、作り直すときは `--force` を付ける。以後はこの写しを読む。写しはまだ Banger の deck ではない (出力の最後の行もそう伝える)。写しは書き換えの材料なので、終わったら消してよい。
