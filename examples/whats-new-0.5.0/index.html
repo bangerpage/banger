@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banger 0.5.0</title>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.5.0/dist/index.js"></script>
+<bang-root theme="light" languages="ja en">
+  <bang-frame id="cover" at="0,0" tone="accent">
+    <bang-stack gap="l">
+      <bang-title size="2xl">Banger 0.5.0</bang-title>
+      <bang-text size="l" lang="ja">どのアカウントに出すかが見える、図を HTML で描く、手持ちのスライドを書き換える</bang-text>
+      <bang-text size="l" lang="en">See which account you publish to, draw diagrams in HTML, convert the slides you already have</bang-text>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="whoami" at="1,0" crumb="1 / 8" crumb-en="1 / 8">
+    <bang-title>
+      <span lang="ja">banger whoami: 今どのアカウントか</span>
+      <span lang="en">banger whoami: which account am I?</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="bash" size="m">
+        <script type="text/plain">
+          $ banger whoami --profile banger
+          site: https://banger.page
+          token: profile banger
+          account: @banger (Banger)
+        </script>
+      </bang-code>
+      <bang-text size="m" lang="ja">次の publish が使うアカウントを、banger.page に問い合わせて表示する。token がどこから来たか (保存したログインか <b>BANGER_TOKEN</b> か) も出る。</bang-text>
+      <bang-text size="m" lang="en">Asks banger.page which account the next publish would use, and says where the token comes from: a saved login or <b>BANGER_TOKEN</b>.</bang-text>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="profiles" at="2,0" crumb="2 / 8" crumb-en="2 / 8">
+    <bang-title>
+      <span lang="ja">profile で複数のアカウントにログイン</span>
+      <span lang="en">Log in to several accounts with profiles</span>
+    </bang-title>
+    <bang-columns ratio="3:2" gap="l" align="center">
+      <bang-code syntax="bash" size="s">
+        <script type="text/plain">
+          $ banger login --profile work
+          $ banger profiles
+          https://banger.page  default  @sotarok
+          https://banger.page  work     @acme
+        </script>
+      </bang-code>
+      <bang-list size="m" step="1">
+        <li lang="ja">名前を付けてログインを保存する。<b>--token</b> で token を渡してもよい</li>
+        <li lang="en">Save a login under a name; <b>--token</b> takes a token instead</li>
+        <li lang="ja"><b>banger profiles</b> は保存したログインの一覧。通信しない</li>
+        <li lang="en"><b>banger profiles</b> lists the saved logins without going online</li>
+      </bang-list>
+    </bang-columns>
+  </bang-frame>
+
+  <bang-frame id="publish" at="3,0" crumb="3 / 8" crumb-en="3 / 8">
+    <bang-title>
+      <span lang="ja">publish は送り先を最初の行に出す</span>
+      <span lang="en">publish names the account on its first line</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="bash" size="s">
+        <script type="text/plain">
+          $ banger publish talk --profile work --dry-run
+          publishing to https://banger.page as @acme (profile work)
+            index.html  654 B
+          1 files, 654 B
+        </script>
+      </bang-code>
+      <bang-list size="m" step="1">
+        <li lang="ja"><b>--profile</b> か <b>BANGER_PROFILE</b> で選ぶ。書かなければ default</li>
+        <li lang="en">Pick one with <b>--profile</b> or <b>BANGER_PROFILE</b>; without it, the default login</li>
+        <li lang="ja">同じフォルダを個人と組織のアカウントに出すと、別々の deck になる</li>
+        <li lang="en">Publish one folder to a personal and a team account and you get two separate decks</li>
+      </bang-list>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="decide" at="0,1" crumb="4 / 8" crumb-en="4 / 8">
+    <bang-title>
+      <span lang="ja">更新か新規かは、アカウントごとの記録で決まる</span>
+      <span lang="en">Update or create depends on the record for that account</span>
+    </bang-title>
+    <bang-free>
+      <style>
+        .tree { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; height: 100%; align-content: center; }
+        .wide { grid-column: 1 / -1; }
+        .box { padding: 20px 40px; border: 3px solid var(--bang-color-line-strong); border-radius: 12px; background: var(--bang-color-surface); color: var(--bang-color-ink); font-size: 36px; text-align: center; }
+        .ask { padding: 28px 120px; clip-path: polygon(10% 0, 90% 0, 100% 50%, 90% 100%, 10% 100%, 0 50%); background: var(--bang-color-signal); color: var(--bang-color-on-signal); font-size: 40px; font-weight: 700; }
+        .down { width: 4px; height: 48px; background: var(--bang-color-ink-muted); }
+        .fork { width: 50%; height: 48px; border: 4px solid var(--bang-color-ink-muted); border-bottom: 0; }
+        .side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+        .label { color: var(--bang-color-ink-muted); font-size: 32px; font-weight: 700; }
+        .sub { color: var(--bang-color-ink-muted); font-size: 28px; }
+        .end { border-color: var(--bang-color-signal-text); }
+      </style>
+      <div class="tree">
+        <div class="wide box">
+          <span lang="ja">banger publish</span>
+          <span lang="en">banger publish</span>
+        </div>
+        <div class="wide down"></div>
+        <div class="wide ask">
+          <span lang="ja">このアカウントの記録がある?</span>
+          <span lang="en">A record for this account?</span>
+        </div>
+        <div class="wide fork"></div>
+        <div class="side" data-step="1">
+          <div class="label"><span lang="ja">はい</span><span lang="en">Yes</span></div>
+          <div class="box end"><span lang="ja">その deck を更新する</span><span lang="en">Update that deck</span></div>
+        </div>
+        <div class="side" data-step="2">
+          <div class="label"><span lang="ja">いいえ</span><span lang="en">No</span></div>
+          <div class="box"><span lang="ja">新しい deck を作る</span><span lang="en">Create a new deck</span></div>
+          <div class="sub"><span lang="ja">既にある deck を使うなら --update</span><span lang="en">--update adopts a deck you already have</span></div>
+        </div>
+      </div>
+    </bang-free>
+  </bang-frame>
+
+  <bang-frame id="diagram" at="1,1" crumb="5 / 8" crumb-en="5 / 8">
+    <bang-title>
+      <span lang="ja">図は HTML と CSS で描く</span>
+      <span lang="en">Draw diagrams with HTML and CSS</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-text size="m" lang="ja">前の分岐の図も、この帯も bang-free の中の HTML と CSS。色はテーマから、帯の長さは grid の fr に分をそのまま書く。</bang-text>
+      <bang-text size="m" lang="en">The flow on the previous frame and this band are HTML and CSS in bang-free. Colours come from the theme; the band takes minutes as grid fr units.</bang-text>
+      <bang-free>
+        <style>
+          .tl { display: grid; height: 100%; align-content: center; row-gap: 16px; }
+          .bar, .marks { display: grid; grid-template-columns: 3fr 10fr 7fr; }
+          .seg { padding: 24px 16px; text-align: center; font-size: 32px; color: var(--bang-color-ink); border-radius: 8px; }
+          .seg b { display: block; font-size: 48px; }
+          .p1 { background: color-mix(in srgb, var(--bang-color-signal) 25%, var(--bang-color-surface)); }
+          .p2 { background: var(--bang-color-signal); color: var(--bang-color-on-signal); }
+          .p3 { background: color-mix(in srgb, var(--bang-color-signal) 50%, var(--bang-color-surface)); }
+          .mark { border-left: 4px solid var(--bang-color-line-strong); padding: 4px 12px; color: var(--bang-color-ink-muted); font-size: 28px; }
+          .mark:last-child { position: relative; }
+          .mark .end { position: absolute; right: 0; top: 0; border-right: 4px solid var(--bang-color-line-strong); padding: 4px 12px; }
+        </style>
+        <div class="tl">
+          <div class="bar">
+            <div class="seg p1" data-step="1"><b><span lang="ja">3 分</span><span lang="en">3 min</span></b><span lang="ja">導入</span><span lang="en">Intro</span></div>
+            <div class="seg p2" data-step="2"><b><span lang="ja">10 分</span><span lang="en">10 min</span></b><span lang="ja">デモ</span><span lang="en">Demo</span></div>
+            <div class="seg p3" data-step="3"><b><span lang="ja">7 分</span><span lang="en">7 min</span></b><span lang="ja">質疑</span><span lang="en">Q&amp;A</span></div>
+          </div>
+          <div class="marks">
+            <div class="mark">0:00</div>
+            <div class="mark">0:03</div>
+            <div class="mark">0:13<span class="end">0:20</span></div>
+          </div>
+        </div>
+      </bang-free>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="bangerize" at="2,1" crumb="6 / 8" crumb-en="6 / 8">
+    <bang-title>
+      <span lang="ja">手持ちの HTML スライドを Banger に</span>
+      <span lang="en">Convert the HTML slides you already have</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="bash" size="s">
+        <script type="text/plain">
+          $ banger unpack slides.html talk
+          slides.html: 1053.2 KB -> 0.2 KB (talk/source.stripped.html)
+            images/img-01.png  image/png  323.2 KB  used 2x
+            images/img-02.png  image/png  143.4 KB  used 1x
+        </script>
+      </bang-code>
+      <bang-list size="m" step="1">
+        <li lang="ja">banger unpack は下ごしらえ: 埋め込みの画像を外に出し、読める写しを作る</li>
+        <li lang="en">banger unpack only prepares: images out, a readable copy</li>
+        <li lang="ja">次に AI に「talk を Banger にして」と頼むと、skill の手順で deck に組み直す</li>
+        <li lang="en">Then ask your agent to turn talk into a Banger deck; the skill rebuilds it</li>
+      </bang-list>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="bangerize-skill" at="3,1" crumb="7 / 8" crumb-en="7 / 8">
+    <bang-title>
+      <span lang="ja">skill が組み直す手順</span>
+      <span lang="en">What the skill does</span>
+    </bang-title>
+    <bang-list size="m" ordered step="1" pending="fade">
+      <li lang="ja">場面・段・色・書体の対応を表にして、先に人と合意する</li>
+      <li lang="en">Maps scenes, steps, colours and fonts, and agrees them with you</li>
+      <li lang="ja">元の色をカスタムテーマに当てる</li>
+      <li lang="en">Turns the source colours into a custom theme</li>
+      <li lang="ja">1 場面を 1 フレームに。部品で書けない見た目は bang-free に移す</li>
+      <li lang="en">One frame per scene; what components can't draw goes into bang-free</li>
+      <li lang="ja">元の順に段を振り、表せない演出は一覧にして渡す</li>
+      <li lang="en">Adds steps in the original order, lists the effects it drops</li>
+      <li lang="ja">check と snap で確かめてから報告する</li>
+      <li lang="en">Checks with check and snap before it reports</li>
+    </bang-list>
+  </bang-frame>
+
+  <bang-frame id="more" at="0,2" crumb="8 / 8" crumb-en="8 / 8">
+    <bang-title>
+      <span lang="ja">ほかにも</span>
+      <span lang="en">Also in 0.5.0</span>
+    </bang-title>
+    <bang-list size="m" step="1" pending="fade">
+      <li lang="ja">保存したログインを、別のアカウントで上書きしないように止める</li>
+      <li lang="en">A saved login is never overwritten by a different account</li>
+      <li lang="ja"><b>--token</b> で登録した token は、logout しても失効させない</li>
+      <li lang="en">logout keeps a token you registered with <b>--token</b> alive</li>
+      <li lang="ja">tone のフレームの中で色の変数がどう入れ替わるかを、skill に表で載せた</li>
+      <li lang="en">The skill has a table of how colour variables change inside tone frames</li>
+      <li lang="ja"><b>m</b> キーでカメラの動きを切り替える。始めの 8 秒は <b>?</b> の案内が出る</li>
+      <li lang="en"><b>m</b> switches the camera motion; a <b>?</b> hint shows for the first 8 seconds</li>
+    </bang-list>
+  </bang-frame>
+
+  <bang-frame id="update" at="1,2" tone="accent">
+    <bang-stack gap="l">
+      <bang-title size="xl">
+        <span lang="ja">更新のしかた</span>
+        <span lang="en">How to update</span>
+      </bang-title>
+      <bang-code syntax="bash" size="m">
+        <script type="text/plain">
+          npm install -g @bangerpage/cli@latest
+          banger skill install
+        </script>
+      </bang-code>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-path>
+    <bang-stop frame="cover">
+      <bang-notes lang="ja">0.5.0 では、公開するアカウントを選べるようになり、図と書き換えの手順が skill に入りました。</bang-notes>
+      <bang-notes lang="en">0.5.0 lets you choose the account you publish to, and the skill learns diagrams and converting existing slides.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="whoami">
+      <bang-notes lang="ja">公式アカウントの profile で実際に打った結果です。</bang-notes>
+      <bang-notes lang="en">This is the real output for the profile of the official account.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="profiles">
+      <bang-notes lang="ja">個人のアカウントは default、仕事のアカウントは work という名前で保存しています。</bang-notes>
+      <bang-notes lang="en">The personal account is the default login, and the team account is saved as work.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="publish">
+      <bang-notes lang="ja">送る前に、どのアカウントに出すかを必ず 1 行目で確かめられます。</bang-notes>
+      <bang-notes lang="en">Before anything is sent, the first line tells you where it goes.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="decide">
+      <bang-notes lang="ja">記録はアカウントごとなので、別のアカウントの deck を上書きすることはありません。</bang-notes>
+      <bang-notes lang="en">Records are kept per account, so one account never overwrites another account's deck.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="diagram">
+      <bang-notes lang="ja">図のライブラリは使いません。HTML と CSS なら、配置も色も文字の大きさも思いどおりです。</bang-notes>
+      <bang-notes lang="en">No diagram library. With HTML and CSS you decide the layout, colours and text size.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="bangerize">
+      <bang-notes lang="ja">変換は 2 段です。banger unpack は画像を外に出すだけで、deck にはしません。そのあと AI に「Banger にして」と頼むと、skill の手順で組み直します。</bang-notes>
+      <bang-notes lang="en">Converting takes two steps. banger unpack only pulls the images out; it does not make a deck. Then ask your agent to turn it into Banger, and the skill rebuilds it.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="bangerize-skill">
+      <bang-notes lang="ja">skill の手順はこの 5 つです。いきなり書き始めず、場面と色の対応を先に見せて合意を取ります。最後に、表せなかった演出の一覧を渡します。</bang-notes>
+      <bang-notes lang="en">These are the skill's steps. It does not start writing right away: it shows how scenes and colours map and agrees them with you first. At the end it hands you a list of the effects it could not keep.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="more"></bang-stop>
+    <bang-stop frame="update">
+      <bang-notes lang="ja">CLI と skill を両方更新してください。</bang-notes>
+      <bang-notes lang="en">Update both the CLI and the skill.</bang-notes>
+    </bang-stop>
+    <bang-stop overview></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>
