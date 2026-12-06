@@ -79,7 +79,7 @@ ${unsafeCSS(
       text-align: center;
       overflow: hidden;
       text-wrap: balance;
-      /* A label is a short name: it breaks only at spaces, and fitLabel shrinks it so each part fits. What is still too wide breaks inside instead of widening the frame, which would scroll its content. */
+      /* A label is a short name: it breaks only at spaces, and fitLabelGroup shrinks it so each part fits. What is still too wide breaks inside instead of widening the frame, which would scroll its content. */
       word-break: keep-all;
       overflow-wrap: anywhere;
       font-family: var(--bang-font-display);
@@ -183,7 +183,7 @@ ${unsafeCSS(
   }
 
   private resizes?: ResizeObserver;
-  private readonly refit = () => this.fitLabel();
+  private readonly refit = () => queueLabelFit(this.parentElement);
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -204,36 +204,12 @@ ${unsafeCSS(
       this.resizes = new ResizeObserver(this.refit);
       this.resizes.observe(this);
     }
-    this.fitLabel();
+    this.refit();
   }
 
-  /** The size this frame's own label fits at, in px; 0 without a label. */
-  private labelFit = 0;
-
-  /**
-   * Shrinks the label (to 60% at most) until each part between spaces fits on a line, then gives every labelled frame
-   * with the same parent the smallest of their sizes, so labels side by side read as one set.
-   */
-  private fitLabel(): void {
-    const el = this.renderRoot.querySelector<HTMLElement>(".label");
-    if (!el) {
-      this.labelFit = 0;
-      return;
-    }
-    el.style.removeProperty("font-size");
-    el.style.overflowWrap = "normal";
-    let size = parseFloat(getComputedStyle(el).fontSize);
-    for (let i = 0; i < 4 && el.scrollWidth > el.clientWidth + 1; i++) {
-      size *= 0.88;
-      el.style.fontSize = `${size}px`;
-    }
-    el.style.removeProperty("overflow-wrap");
-    this.labelFit = size;
-    const siblings = [...(this.parentElement?.children ?? [])].filter(
-      (c): c is BangFrame => c instanceof BangFrame && c.labelFit > 0,
-    );
-    const smallest = Math.min(...siblings.map((f) => f.labelFit));
-    for (const f of siblings) f.renderRoot.querySelector<HTMLElement>(".label")?.style.setProperty("font-size", `${smallest}px`);
+  /** Fits the labels of this frame and its siblings now, on the current layout. The root calls it in `ready()`. */
+  fitLabel(): void {
+    if (this.parentElement) fitLabelGroup(this.parentElement);
   }
 
   render() {
@@ -246,6 +222,47 @@ ${unsafeCSS(
       ? html`<div class="label" aria-hidden="true">${label}</div>`
       : ""}<div class="fog" aria-hidden="true"></div></div>`;
   }
+}
+
+const queuedGroups = new Set<Element>();
+
+/** Fits each parent's labels once per task, however many of its frames resized or re-rendered. */
+function queueLabelFit(parent: Element | null): void {
+  if (!parent) return;
+  if (queuedGroups.size === 0) {
+    queueMicrotask(() => {
+      const groups = [...queuedGroups];
+      queuedGroups.clear();
+      for (const g of groups) if (g.isConnected) fitLabelGroup(g);
+    });
+  }
+  queuedGroups.add(parent);
+}
+
+/**
+ * Shrinks each label of the parent's child frames (to 60% at most) until each part between spaces fits on a line, then
+ * gives them all the smallest of those sizes, so labels side by side read as one set. Every label is measured afresh,
+ * so the result depends only on the layout at the time of the call, not on which frame resized first.
+ */
+function fitLabelGroup(parent: Element): void {
+  const labels = [...parent.children]
+    .filter((c): c is BangFrame => c instanceof BangFrame)
+    .map((f) => f.renderRoot.querySelector<HTMLElement>(".label"))
+    .filter((el): el is HTMLElement => el !== null);
+  if (labels.length === 0) return;
+  const sizes = labels.map((el) => {
+    el.style.removeProperty("font-size");
+    el.style.overflowWrap = "normal";
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    for (let i = 0; i < 4 && el.scrollWidth > el.clientWidth + 1; i++) {
+      size *= 0.88;
+      el.style.fontSize = `${size}px`;
+    }
+    el.style.removeProperty("overflow-wrap");
+    return size;
+  });
+  const smallest = Math.min(...sizes);
+  for (const el of labels) el.style.setProperty("font-size", `${smallest}px`);
 }
 
 defineOnce("bang-frame", BangFrame);

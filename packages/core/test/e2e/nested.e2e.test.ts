@@ -308,6 +308,11 @@ describe("nested frames", () => {
     // 216px is the label's full size; "エンジニアリング戦略" does not fit on one line of a frame at that size.
     expect(await labelSize("b")).toBeLessThan(216);
     expect(await labelSize("a")).toBe(await labelSize("b"));
+    // Shortening the long label lets the whole set grow back, whichever frame was fitted last.
+    await fitted.page.evaluate(() => document.getElementById("b")!.setAttribute("label", "短い"));
+    await call(fitted.page, "root.ready()");
+    expect(await labelSize("b")).toBe(216);
+    expect(await labelSize("a")).toBe(216);
     const longLabel = deck().replace('<bang-frame id="b" at="1,1">', '<bang-frame id="b" at="1,1" label="Supercalifragilisticexpialidociousness">');
     expect(await warnings(longLabel)).toEqual([]);
     const twice = await warnings(deck({ stops: `<bang-stop frame="whole"></bang-stop><bang-stop frame="whole" steps="1"></bang-stop>` }));

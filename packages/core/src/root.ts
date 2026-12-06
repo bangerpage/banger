@@ -1462,6 +1462,9 @@ export class BangRoot extends BangElement {
       ...opts,
       extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings(), ...litWarnings(this), ...penWarnings(this)],
     });
+    // A label fit queued by a resize or a font load may not have run yet, so fit every set of labels on the final layout.
+    const groups = new Map(this.frames.map((f) => [f.el.parentElement, f.el] as const));
+    for (const el of groups.values()) (el as { fitLabel?: () => void }).fitLabel?.();
     await this.measurePens();
     this.refreshPose();
     const diagnostics = this.seenDiagnostics();
