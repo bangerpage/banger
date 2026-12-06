@@ -71,7 +71,8 @@ For a fuller deck, open `examples/showcase/index.html` (the one in the pictures 
 | `p` | Presenter window with speaker notes, kept in sync with the audience window |
 | `f` | Full screen |
 | `l` | Next language, in a deck with `languages` |
-| `?` | Keyboard shortcuts |
+| `m` | Camera motion for this viewing: smooth, swift, none in turn |
+| `?` | Keyboard shortcuts (a hint at the bottom right says so for the first 8 seconds) |
 | Swipe left / right | Next / previous, on a touch screen |
 | Tap the left / right quarter of the screen | Previous / next, on a touch screen; links, buttons and charts keep their own tap, and a deck embedded in another page leaves the tap to that page |
 | Quick long mouse flick up or left / down or right | Next / previous, for page-turner remotes that drag the mouse |

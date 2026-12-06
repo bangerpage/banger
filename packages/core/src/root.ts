@@ -113,10 +113,14 @@ function helpKeys(multilingual: boolean): [string, string][] {
     ["p", "Presenter window with notes"],
     ...languageKey,
     ["f", "Full screen"],
+    ["m", "Camera motion: smooth, swift, none"],
     ["?", "This help"],
   ];
 }
 const STATUS_MS = 4000;
+/** How long the "press ? for shortcuts" hint stays at the start of a live talk, then the time it takes to fade out. */
+const HINT_MS = 8000;
+const HINT_FADE_MS = 800;
 const FULL_STAGE: Size = { w: FRAME_WIDTH, h: FRAME_HEIGHT };
 
 function modeOf(): RootMode {
@@ -309,6 +313,39 @@ export class BangRoot extends BangElement {
       .help-panel dd {
         margin: 0;
       }
+      .hint {
+        position: absolute;
+        right: 24px;
+        bottom: 24px;
+        padding: 8px 16px;
+        border: 0;
+        border-radius: var(--bang-radius-m);
+        background: color-mix(in srgb, var(--bang-color-ink) 80%, transparent);
+        color: var(--bang-color-paper);
+        font-family: var(--bang-font-sans);
+        font-size: 16px;
+        cursor: pointer;
+        animation: bang-hint ${unsafeCSS(HINT_MS + HINT_FADE_MS)}ms linear forwards;
+      }
+      .hint kbd {
+        font-family: var(--bang-font-mono);
+        font-weight: 700;
+      }
+      @keyframes bang-hint {
+        0%,
+        ${unsafeCSS((HINT_MS / (HINT_MS + HINT_FADE_MS)) * 100)}% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          visibility: hidden;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hint {
+          animation-timing-function: steps(1, end);
+        }
+      }
       .status:empty {
         display: none;
       }
@@ -410,7 +447,7 @@ export class BangRoot extends BangElement {
   @property({ reflect: true }) format: "slides" | "map" = "slides";
 
   /**
-   * How the camera moves between stops. `smooth` (the default) eases in and out over 0.4 to 0.8 seconds and pulls back on a long move. `swift` is a quick move of 0.18 to 0.28 seconds that starts fast and settles, and never pulls back. `none` jumps straight to the next stop and also stops the fade of revealed steps and of the focus spotlight. It applies to the whole deck and cannot be set per stop. Write it only when the author asks for a faster or a motionless deck. A viewer whose system asks for reduced motion always gets `none`, and export, snap, check, PDF and the presenter window never animate, whatever the value.
+   * How the camera moves between stops. `smooth` (the default) eases in and out over 0.4 to 0.8 seconds and pulls back on a long move. `swift` is a quick move of 0.18 to 0.28 seconds that starts fast and settles, and never pulls back. `none` jumps straight to the next stop and also stops the fade of revealed steps and of the focus spotlight. It applies to the whole deck and cannot be set per stop. Write it only when the author asks for a faster or a motionless deck. The viewer can switch it for the current viewing with the `m` key (smooth, swift, none in turn); this does not change the attribute. A viewer whose system asks for reduced motion always gets `none`, and export, snap, check, PDF and the presenter window never animate, whatever the value.
    */
   @property({ reflect: true }) motion: "smooth" | "swift" | "none" = "smooth";
 
@@ -432,6 +469,9 @@ export class BangRoot extends BangElement {
   @state() private stage: Size = FULL_STAGE;
   @state() private statusText = "";
   @state() private helpOpen = false;
+  @state() private hintShown = false;
+  /** The motion the viewer picked with the m key for this viewing; null follows the `motion` attribute. */
+  @state() private viewerMotion: (typeof MOTIONS)[number] | null = null;
   @state() private elapsedMs = 0;
   @state() private presenterStatus: PresenterStatus | undefined;
 
@@ -706,6 +746,8 @@ export class BangRoot extends BangElement {
     }
     this.current = this.hashState();
     this.initialized = true;
+    // Keyboard shortcuts mean nothing on a touch-only screen.
+    this.hintShown = this.mode === "live" && window.matchMedia("(pointer: fine)").matches;
     // A focus stop aims at an element's box, which moves when web fonts arrive after the first paint.
     void document.fonts?.ready.then(() => this.refreshPose());
     void this.commit(this.current, { animate: false, source: "hash", overview: false });
@@ -739,9 +781,26 @@ export class BangRoot extends BangElement {
           </div>
         </div>
       </div>
-      ${this.renderHelp()}
+      ${this.renderHint()}${this.renderHelp()}
       <div class="status" role="status">${this.statusText}</div>`;
   }
+
+  private renderHint() {
+    if (!this.hintShown || this.helpOpen) return nothing;
+    return html`<button
+      class="hint"
+      type="button"
+      @click=${this.openHelp}
+      @animationend=${() => (this.hintShown = false)}
+    >
+      Press <kbd>?</kbd> for keyboard shortcuts
+    </button>`;
+  }
+
+  private readonly openHelp = () => {
+    this.hintShown = false;
+    this.helpOpen = true;
+  };
 
   private renderHelp() {
     if (!this.helpOpen) return nothing;
@@ -877,7 +936,7 @@ export class BangRoot extends BangElement {
 
   private applyMotionPreference(): void {
     this.reducedMotion = this.motionQuery?.matches ?? false;
-    const authorNone = this.mode === "live" && this.authoredMotion() === "none";
+    const authorNone = this.mode === "live" && this.chosenMotion() === "none";
     this.zeroDuration("--bang-duration-fast", this.mode === "export" || this.reducedMotion || authorNone);
     // Export and presenter capture must not catch the focus-spotlight fade (it uses the slow token) mid-way.
     this.zeroDuration("--bang-duration-slow", authorNone || this.mode !== "live");
@@ -907,8 +966,23 @@ export class BangRoot extends BangElement {
     return (MOTIONS as readonly string[]).includes(this.motion) ? this.motion : "smooth";
   }
 
+  private chosenMotion(): CameraMotion | "none" {
+    return this.viewerMotion ?? this.authoredMotion();
+  }
+
   private effectiveMotion(): CameraMotion | "none" {
-    return this.mode !== "live" || this.reducedMotion ? "none" : this.authoredMotion();
+    return this.mode !== "live" || this.reducedMotion ? "none" : this.chosenMotion();
+  }
+
+  private cycleMotion(): void {
+    const next = MOTIONS[(MOTIONS.indexOf(this.chosenMotion()) + 1) % MOTIONS.length]!;
+    this.viewerMotion = next;
+    this.applyMotionPreference();
+    this.showStatus(
+      this.reducedMotion
+        ? `Motion: ${next} (the camera stays still: your system asks for reduced motion)`
+        : `Motion: ${next}`,
+    );
   }
 
   private onResize(): void {
@@ -1461,7 +1535,11 @@ export class BangRoot extends BangElement {
     let action: (() => unknown) | null = null;
     switch (event.key) {
       case "?":
-        action = () => (this.helpOpen = true);
+        action = this.openHelp;
+        break;
+      case "m":
+        if (this.mode !== "live") break;
+        action = () => this.cycleMotion();
         break;
       case "ArrowRight":
       case " ":

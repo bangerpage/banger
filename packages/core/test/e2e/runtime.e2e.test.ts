@@ -245,6 +245,66 @@ describe("runtime", () => {
     expect(await state(page)).toEqual({ stop: 0, step: 0 });
   });
 
+  it("shows a shortcut hint at the start that fades out after 8 seconds, and a click on it opens the help", async () => {
+    const { page } = await open("deck.html");
+    const hint = () =>
+      page.evaluate(() => {
+        const el = document.querySelector("bang-root")!.shadowRoot!.querySelector<HTMLElement>(".hint");
+        if (!el) return null;
+        const [anim] = el.getAnimations();
+        return { text: el.textContent!.replace(/\s+/g, " ").trim(), duration: anim?.effect?.getTiming().duration };
+      });
+    expect(await hint()).toEqual({ text: "Press ? for keyboard shortcuts", duration: 8800 });
+    await page.evaluate(() => {
+      for (const a of document.querySelector("bang-root")!.shadowRoot!.querySelector(".hint")!.getAnimations()) a.finish();
+    });
+    await page.waitForFunction(() => !document.querySelector("bang-root")!.shadowRoot!.querySelector(".hint"));
+
+    const again = await open("deck.html");
+    await again.page.evaluate(() => document.querySelector("bang-root")!.shadowRoot!.querySelector<HTMLElement>(".hint")!.click());
+    const shadow = () =>
+      again.page.evaluate(() => {
+        const root = document.querySelector("bang-root")!.shadowRoot!;
+        return { help: !!root.querySelector(".help-panel"), hint: !!root.querySelector(".hint") };
+      });
+    expect(await shadow()).toEqual({ help: true, hint: false });
+    await again.page.keyboard.press("Escape");
+    expect(await shadow()).toEqual({ help: false, hint: false });
+    expect(await state(again.page)).toEqual({ stop: 0, step: 0 });
+  });
+
+  it("shows no shortcut hint in export mode", async () => {
+    const { page } = await open("deck.html", { query: "mode=export" });
+    expect(await page.evaluate(() => !!document.querySelector("bang-root")!.shadowRoot!.querySelector(".hint"))).toBe(false);
+  });
+
+  it("m switches the camera motion for this viewing: smooth, swift, none, then smooth again", async () => {
+    const { page } = await open("deck.html");
+    const status = () => page.evaluate(() => document.querySelector("bang-root")!.shadowRoot!.querySelector(".status")!.textContent);
+    await page.keyboard.press("m");
+    expect(await status()).toBe("Motion: swift");
+    const swift = await timeGoto(page, 1);
+    expect(swift).toBeGreaterThanOrEqual(150);
+    expect(swift).toBeLessThan(390);
+    await page.keyboard.press("m");
+    expect(await status()).toBe("Motion: none");
+    expect(await rootVar(page, "--bang-duration-slow")).toBe("0s");
+    expect(await timeGoto(page, 0)).toBeLessThan(100);
+    await page.keyboard.press("m");
+    expect(await status()).toBe("Motion: smooth");
+    expect(await rootVar(page, "--bang-duration-slow")).toBe("");
+    expect(await timeGoto(page, 1)).toBeGreaterThanOrEqual(390);
+  });
+
+  it("m says the camera stays still when the system asks for reduced motion", async () => {
+    const { page } = await open("deck.html", { reducedMotion: "reduce" });
+    await page.keyboard.press("m");
+    expect(await page.evaluate(() => document.querySelector("bang-root")!.shadowRoot!.querySelector(".status")!.textContent)).toBe(
+      "Motion: swift (the camera stays still: your system asks for reduced motion)",
+    );
+    expect(await timeGoto(page, 1)).toBeLessThan(100);
+  });
+
   it("AC-RT-4 presenter view shows notes and stays in sync both ways", async () => {
     const { page, context } = await open("deck.html");
     const popupPromise = context.waitForEvent("page");

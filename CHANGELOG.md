@@ -2,6 +2,11 @@
 
 ## 0.5.0
 
+### Runtime (`@bangerpage/core`)
+
+- The `m` key switches the camera motion for the current viewing, in the order smooth, swift, none, and shows the new value at the bottom. It does not change the `motion` attribute, and a viewer whose system asks for reduced motion still gets no motion (the message says so). The `?` help lists it.
+- A live talk opened with a mouse or trackpad shows "Press ? for keyboard shortcuts" at the bottom right for 8 seconds, then fades it out (it disappears without the fade under reduced motion). Clicking it opens the help. It does not show on a touch-only screen, in the presenter window, or in export, snap, check and PDF.
+
 ### CLI (`@bangerpage/cli`)
 
 - `banger unpack <source.html> <dir> [--min-bytes N] [--force]` is the first step of converting an HTML slide deck made elsewhere. It does not make a deck: it pulls the embedded images, fonts and media (`data:` URIs of at least 2 KB) out of the source into `images/`, `fonts/` and `media/` (other types into `assets/`), one file per distinct content, and writes `source.stripped.html`, a readable copy that points at them. It leaves the source alone and does not overwrite existing files without `--force`. Its last lines say that the copy is not a deck yet and that the next step is to ask the agent to rebuild it with the skill.
