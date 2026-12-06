@@ -56,6 +56,8 @@ describe("importHtml", () => {
     expect(readFileSync(join(dir, "talk/images/img-01.png")).length).toBe(3000);
     expect(lines[0]).toMatch(/^slides\.html: [\d.]+ KB -> 0\.0 KB \(talk\/source\.stripped\.html\)$/);
     expect(lines[1]).toBe("  images/img-01.png  image/png  2.9 KB  used 1x");
+    expect(lines.at(-2)).toBe("This is not a Banger deck yet: source.stripped.html is the source to rebuild from.");
+    expect(lines.at(-1)).toBe("Next, ask your agent to turn talk/source.stripped.html into a Banger deck (the skill's reference/bangerize.md has the steps).");
   });
 
   it("says when nothing was large enough", () => {

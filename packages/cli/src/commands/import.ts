@@ -29,6 +29,11 @@ export function importHtml(opts: { source: string; dir: string; minBytes?: numbe
   const lines = [`${basename(opts.source)}: ${kb(Buffer.byteLength(html))} -> ${kb(Buffer.byteLength(result.html))} (${relative(opts.cwd ?? process.cwd(), stripped)})`];
   for (const file of result.files) lines.push(`  ${file.path}  ${file.mime}  ${kb(file.bytes.length)}  used ${file.uses}x`);
   if (result.files.length === 0) lines.push("  no data: URI of at least the minimum size");
+  lines.push(
+    "",
+    `This is not a Banger deck yet: ${STRIPPED} is the source to rebuild from.`,
+    `Next, ask your agent to turn ${relative(opts.cwd ?? process.cwd(), stripped)} into a Banger deck (the skill's reference/bangerize.md has the steps).`,
+  );
   return lines;
 }
 
