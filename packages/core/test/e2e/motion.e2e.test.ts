@@ -168,6 +168,22 @@ describe("data-effect", () => {
     }
   });
 
+  it("hides the steps of the first stop at once on load, without a fade or a move", async () => {
+    const watch = `<script>window.__anims=[];new MutationObserver((ms)=>{for(const m of ms){const t=m.target;if(t.hasAttribute("data-bang-hidden"))requestAnimationFrame(()=>window.__anims.push(t.getAnimations().length));}}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:["data-bang-hidden"]});</script>`;
+    const { page } = await open(`${watch}${effectDeck()}`);
+    await ready(page);
+    await page.waitForTimeout(100);
+    const anims = (await page.evaluate(() => (window as any).__anims)) as number[];
+    expect(anims.length).toBe(effects.length + 1);
+    expect(anims.every((n) => n === 0)).toBe(true);
+    expect(await page.evaluate(() => document.querySelector("bang-root")!.hasAttribute("data-bang-settling"))).toBe(false);
+    const later = await call(
+      page,
+      `(async () => { void root.goto(0, 1); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return document.getElementById("rise").getAnimations().length; })()`,
+    );
+    expect(later).toBeGreaterThan(0);
+  });
+
   it("AC-MOTION-6 stops the motion in export, reduced motion, m none and bang-root none", async () => {
     const exp = await open(effectDeck(), { query: "mode=export" });
     await goto(exp.page, 0, 0);

@@ -750,7 +750,11 @@ export class BangRoot extends BangElement {
     this.hintShown = this.mode === "live" && window.matchMedia("(pointer: fine)").matches;
     // A focus stop aims at an element's box, which moves when web fonts arrive after the first paint.
     void document.fonts?.ready.then(() => this.refreshPose());
-    void this.commit(this.current, { animate: false, source: "hash", overview: false });
+    // The deck's content shows before the runtime loads, so the first hiding of steps would otherwise fade and slide on screen.
+    this.setAttribute("data-bang-settling", "");
+    void this.commit(this.current, { animate: false, source: "hash", overview: false }).finally(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => this.removeAttribute("data-bang-settling"))),
+    );
   }
 
   render() {

@@ -29,6 +29,7 @@ bang-root[data-mode="live"] [data-effect="rise"][data-bang-hidden]:not(bang-pen)
 bang-root[data-mode="live"] [data-effect="slide-left"][data-bang-hidden]:not(bang-pen) { translate: -96px 0; }
 bang-root[data-mode="live"] [data-effect="slide-right"][data-bang-hidden]:not(bang-pen) { translate: 96px 0; }
 bang-root[data-mode="live"] [data-effect="pop"][data-bang-hidden]:not(bang-pen) { scale: 0.85; }
+bang-root[data-bang-settling] [data-step], bang-root[data-bang-settling] [data-lit] { transition: none !important; }
 [data-bang-faded], [data-bang-ahead] { opacity: ${FADED_OPACITY}; }
 /* A label frame's direct children already fade with the camera through ::slotted, which a document rule outranks; multiply the two. */
 :where(bang-frame[label]) > [data-bang-faded], :where(bang-frame[label]) > [data-bang-ahead] { opacity: calc((0.12 + 0.88 * var(--bang-near, 1)) * ${FADED_OPACITY}); }
