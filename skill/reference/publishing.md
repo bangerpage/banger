@@ -14,7 +14,7 @@ banger.page は、公開した発表を枠のページの中の iframe で見せ
 
 - 画像・音声・動画は、発表に含めたファイルか、`data:` / `blob:` の URL で入れる。外部の URL の画像や動画は読めない。
 - script は、発表に含めたファイルかインラインで書く。CDN などの外部の script は読めない (ランタイムは上のとおり差し替わる)。`eval` と `new Function` は使わない。
-- CSS は、発表に含めたファイルかインラインで書く。外部から読めるフォントと CSS は Google Fonts (`fonts.googleapis.com`・`fonts.gstatic.com`) だけ。
+- CSS は、発表に含めたファイルかインラインで書く。外部から読めるフォントと CSS は Google Fonts (`fonts.googleapis.com`・`fonts.gstatic.com`) だけ。ほかの書体は、woff2 を発表のフォルダに入れ、テーマの `fontFiles` から相対パスで読む (`reference/themes.md` の「手元のフォント」)。
 - 通信 (`fetch`・XHR・WebSocket・EventSource) は、同じ発表の配信元のファイルにだけ届く。外部の API は呼べない。
 
 ## 使えないもの

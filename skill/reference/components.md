@@ -422,6 +422,7 @@ Every key is optional. Keys left out take the value of the base theme. Colors ar
 - `highlight`: one `#RGB` or `#RRGGBB` color, the highlighter of `<mark>`. Defaults to `signal` at 40% opacity.
 - Fonts (CSS font-family lists): `fontSans`, `fontDisplay`, `fontMono`.
 - `fontsHref`: a Google Fonts `https://fonts.googleapis.com/css2?...` URL that loads the families.
+- `fontFiles`: woff2 files in the deck's folder, up to 16, each `{ "family", "src", "weight", "style" }`. `src` is a path relative to the HTML file such as `"fonts/corp-sans-700.woff2"` (no URL, no `..`, no leading `/`). `weight` is 100-900 (default 400) or `[lowest, highest]` for a variable font; `style` is `"normal"` (default) or `"italic"`. Write the family first in `fontSans`, `fontDisplay` or `fontMono`. `ready()` waits for every file and warns about one that cannot be loaded.
 
 ```html
 <bang-root theme="custom">

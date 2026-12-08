@@ -177,7 +177,8 @@
 - `fontSans` `fontDisplay` `fontMono` は CSS の font-family の並び。使える文字は、名前、引用符、カンマ、ハイフン、ピリオド、空白だけで、300 文字まで。末尾に generic family (`sans-serif` `serif` `monospace`) を入れる。
 - 書体を読み込むときは `fontsHref` に Google Fonts の css2 の URL (`https://fonts.googleapis.com/css2?family=...`) を書く。パラメータは `family` と `display` だけ。他のホストの URL は警告されて無視される。
 - `fontsHref` に書いたファミリ名を `fontSans` などの先頭に書く。書き出し (`snap` と `export`) は読み込み完了を待ってから撮る。
-- 元の資料の書体が Google Fonts に無いときは、同じ種類の書体で置き換える (丸ゴシックは Zen Maru Gothic か M PLUS Rounded 1c、角ゴシックは Noto Sans JP か M PLUS 1p、明朝は Noto Serif JP か Shippori Mincho)。字幅が変わるので、大きな文字ほど `banger snap` ではみ出しと折り返しを確かめ、大きさを詰める。置き換えた書体は人に伝える。
+- Google Fonts に無い書体 (買った書体、会社の書体など) は、woff2 を deck のフォルダの `fonts/` に置き、`fontFiles` に書く。下の「手元のフォント」を見る。
+- 元の資料の書体が Google Fonts に無く、woff2 も手元に無いときは、同じ種類の書体で置き換える (丸ゴシックは Zen Maru Gothic か M PLUS Rounded 1c、角ゴシックは Noto Sans JP か M PLUS 1p、明朝は Noto Serif JP か Shippori Mincho)。字幅が変わるので、大きな文字ほど `banger snap` ではみ出しと折り返しを確かめ、大きさを詰める。置き換えた書体は人に伝える。
 
 ```json
 {
@@ -185,6 +186,31 @@
   "fontSans": "\"M PLUS 1p\", sans-serif"
 }
 ```
+
+### 手元のフォント
+
+`fontFiles` は、deck のフォルダに置いた woff2 の一覧 (16 個まで)。1 つの項目が、1 つのファミリの 1 つの太さ (可変フォントなら太さの幅) にあたる。
+
+- `family`: `fontSans` などに書くファミリ名。文字、数字、空白、ハイフン、下線、ピリオドで 64 文字まで。
+- `src`: HTML のファイルから見た相対パスで、`.woff2` で終わる (`"fonts/corp-sans-700.woff2"`)。URL、`..`、先頭の `/` は書けない。woff2 以外 (woff、ttf、otf) は banger.page が受け付けないので、woff2 に変換してから置く。
+- `weight`: 100〜900 の数 (省略すると 400)。可変フォントは `[100, 900]` のように最小と最大を書く。
+- `style`: `"normal"` (省略時) か `"italic"`。
+
+```json
+{
+  "fontSans": "\"Corp Sans\", sans-serif",
+  "fontDisplay": "\"Corp Sans\", sans-serif",
+  "fontFiles": [
+    { "family": "Corp Sans", "src": "fonts/corp-sans-400.woff2", "weight": 400 },
+    { "family": "Corp Sans", "src": "fonts/corp-sans-800.woff2", "weight": 800 }
+  ]
+}
+```
+
+- `fontFiles` に書いたファミリ名を `fontSans` などの先頭に書く。`typography` の `weightText` と `weightHeading` は、そのファミリのファイルがある太さにする。無い太さは警告が出る。
+- `banger check` と `snap` は全部のファイルの読み込みを待ってから描く。読めないファイル (パスの誤り、置き忘れ) は `banger check` の問題として、ファイル名つきで出る。
+- `banger publish` は deck のフォルダごと送るので、`fonts/` のファイルも載る。1 ファイル 10 MB までなので、日本語の書体全体は超えることがある。CLI はフォントを削らない (サブセット化しない) ので、大きいときは使う文字だけに削ったファイルを人に用意してもらう。
+- 公開した deck のファイルは、URL が分かれば誰でも取れる。Web フォントとして配信してよいライセンスの書体だけを置く。買った書体は、ライセンスが Web での利用を認めているかを人に確かめる。
 
 ## 色を提案するとき
 

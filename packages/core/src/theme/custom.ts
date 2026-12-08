@@ -24,6 +24,7 @@ export const THEME_KEYS = [
   "highlight",
   ...THEME_FONT_KEYS,
   "fontsHref",
+  "fontFiles",
 ] as const;
 
 export type ThemeTypography = { [K in (typeof THEME_TYPOGRAPHY_KEYS)[number]]?: number };
@@ -56,6 +57,17 @@ export interface ThemeDefinition {
   fontDisplay?: string;
   fontMono?: string;
   fontsHref?: string;
+  /** woff2 files beside the deck, each one face of a family. */
+  fontFiles?: FontFile[];
+}
+
+export interface FontFile {
+  family: string;
+  /** A path relative to the deck's HTML file, ending in `.woff2`. */
+  src: string;
+  /** One weight, or the lowest and highest weight of a variable font. */
+  weight: number | [number, number];
+  style: "normal" | "italic";
 }
 
 export type ThemeColorToken = keyof typeof themeColorTokens.light;
@@ -82,6 +94,7 @@ export interface ResolvedTheme {
   ground: string | null;
   fonts: { sans?: string; display?: string; mono?: string };
   fontsRequest: FontsRequest | null;
+  fontFiles: FontFile[];
   /** Custom properties for the `bang-root` inline style. Never includes `--bang-color-` or `--bang-font-` names. */
   vars: Record<string, string>;
   warnings: string[];
@@ -90,6 +103,10 @@ export interface ResolvedTheme {
 const DISPLAY_VALUES = ["auto", "block", "swap", "fallback", "optional"];
 const MAX_FAMILIES = 8;
 const MAX_WEIGHTS = 9;
+const MAX_FONT_FILES = 16;
+const FAMILY_NAME = /^[\p{L}\p{N}][\p{L}\p{N} _\-.]{0,63}$/u;
+// A relative path of plain segments: nothing that leaves the deck's folder, names another host or escapes a CSS url().
+const FONT_SRC = /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.woff2$/;
 const FONT_CHARS = /^[\p{L}\p{N}\p{M} _\-.,'"]+$/u;
 const ON_SIGNAL_DARK = "#141414";
 const ON_SIGNAL_LIGHT = "#FFFFFF";
@@ -254,6 +271,9 @@ export function parseThemeJson(text: string): ParsedTheme {
           'theme: "fontsHref" must be an https://fonts.googleapis.com/css2 URL that has only family and display parameters; ignored',
         );
       }
+    } else if (key === "fontFiles") {
+      const files = parseFontFiles(value, warnings);
+      if (files.length > 0) definition.fontFiles = files;
     } else if (typeof value === "string" && isFontStack(value)) {
       definition[key as (typeof THEME_FONT_KEYS)[number]] = value.trim();
     } else {
@@ -263,6 +283,61 @@ export function parseThemeJson(text: string): ParsedTheme {
     }
   }
   return { definition, warnings };
+}
+
+const isWeight = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 100 && n <= 900;
+
+function parseFontFiles(value: unknown, warnings: string[]): FontFile[] {
+  if (!Array.isArray(value)) {
+    warnings.push('theme: "fontFiles" must be a list of { "family", "src", "weight", "style" }; ignored');
+    return [];
+  }
+  if (value.length > MAX_FONT_FILES) {
+    warnings.push(`theme: "fontFiles" lists ${value.length} files; only the first ${MAX_FONT_FILES} are used`);
+  }
+  const files: FontFile[] = [];
+  value.slice(0, MAX_FONT_FILES).forEach((entry, i) => {
+    const at = `fontFiles[${i}]`;
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      warnings.push(`theme: "${at}" must be an object; ignored`);
+      return;
+    }
+    const { family, src, weight = 400, style = "normal", ...rest } = entry as Record<string, unknown>;
+    for (const key of Object.keys(rest)) warnings.push(`theme: unknown key "${at}.${shortKey(key)}"; ignored`);
+    if (typeof family !== "string" || !FAMILY_NAME.test(family.trim())) {
+      warnings.push(`theme: "${at}.family" must be a font name of letters, digits, spaces, hyphens, underscores and periods (up to 64); the file is ignored`);
+      return;
+    }
+    if (typeof src !== "string" || !FONT_SRC.test(src.trim())) {
+      warnings.push(`theme: "${at}.src" must be a path to a .woff2 file in the deck's folder, such as "fonts/name.woff2", without "..", "/" at the start or a URL; the file is ignored`);
+      return;
+    }
+    let range: FontFile["weight"] | null = null;
+    if (isWeight(weight)) range = weight;
+    else if (Array.isArray(weight) && weight.length === 2 && isWeight(weight[0]) && isWeight(weight[1]) && weight[0] < weight[1]) {
+      range = [weight[0], weight[1]];
+    }
+    if (range === null) {
+      warnings.push(`theme: "${at}.weight" must be an integer from 100 to 900, or [lowest, highest] for a variable font; the file is ignored`);
+      return;
+    }
+    if (style !== "normal" && style !== "italic") {
+      warnings.push(`theme: "${at}.style" must be "normal" or "italic"; the file is ignored`);
+      return;
+    }
+    files.push({ family: family.trim(), src: src.trim(), weight: range, style });
+  });
+  return files;
+}
+
+/** Whether `fontFiles` has `family` at `weight`: null when it has no file of that family at all. */
+function filesHaveWeight(files: readonly FontFile[], family: string, weight: number): boolean | null {
+  const own = files.filter((f) => f.family.toLowerCase() === family.toLowerCase());
+  if (own.length === 0) return null;
+  return own.some((f) => {
+    const [lo, hi] = typeof f.weight === "number" ? [f.weight, f.weight] : f.weight;
+    return lo <= weight && weight <= hi;
+  });
 }
 
 function parseTypography(value: unknown, warnings: string[]): ThemeTypography | null {
@@ -454,6 +529,7 @@ export function resolveTheme(definition: ThemeDefinition): ResolvedTheme {
   if (definition.fontMono !== undefined) fonts.mono = definition.fontMono;
 
   const fontsRequest = definition.fontsHref === undefined ? null : parseFontsHref(definition.fontsHref);
+  const fontFiles = definition.fontFiles ?? [];
   const vars: Record<string, string> = {};
   const t = definition.typography;
   if (t) {
@@ -491,7 +567,7 @@ export function resolveTheme(definition: ThemeDefinition): ResolvedTheme {
   }
   if (definition.cardRadius !== undefined) vars["--bang-card-radius"] = `${definition.cardRadius}px`;
 
-  if (fontsRequest && t) {
+  if (t) {
     for (const [weight, stack, key] of [
       [t.weightText, definition.fontSans, "weightText"],
       [t.weightHeading, definition.fontDisplay, "weightHeading"],
@@ -499,14 +575,19 @@ export function resolveTheme(definition: ThemeDefinition): ResolvedTheme {
       if (weight === undefined || stack === undefined) continue;
       const family = firstFamily(stack);
       if (family === null) continue;
-      if (requestsWeight(fontsRequest.href, family, weight) === false) {
+      const inFiles = filesHaveWeight(fontFiles, family, weight);
+      const inHref = fontsRequest ? requestsWeight(fontsRequest.href, family, weight) : null;
+      if (inFiles === true || inHref === true) continue;
+      if (inFiles === false) {
+        warnings.push(`theme: typography.${key} ${weight} has no file for "${family}" in fontFiles; the nearest loaded weight is used`);
+      } else if (inHref === false) {
         warnings.push(
           `theme: typography.${key} ${weight} is not requested for "${family}" in fontsHref; the nearest loaded weight is used`,
         );
       }
     }
   }
-  return { colors, ground, fonts, fontsRequest, vars, warnings };
+  return { colors, ground, fonts, fontsRequest, fontFiles, vars, warnings };
 }
 
 export const FRAME_TONES = ["accent", "inverse"] as const;

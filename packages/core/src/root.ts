@@ -31,7 +31,7 @@ import {
   type Size,
   type TweenOptions,
 } from "./camera.js";
-import { ensureBaseStyle, ensureLanguageStyle, ensureThemeFonts } from "./base-style.js";
+import { ensureBaseStyle, ensureLanguageStyle, ensureThemeFontFiles, ensureThemeFonts } from "./base-style.js";
 import { BangElement, defineOnce, selectorOf, type StepAware } from "./element.js";
 import { canonicalLanguage, inLanguage, nextLanguage, parseLanguages, resolveLanguage } from "./language.js";
 import { openPresenter, PresenterSync, renderPresenter } from "./presenter.js";
@@ -881,6 +881,7 @@ export class BangRoot extends BangElement {
     this.themeVars = Object.keys(vars);
     this.applyFrameTones(resolved.colors);
     if (resolved.fontsRequest) ensureThemeFonts(resolved.fontsRequest);
+    if (resolved.fontFiles.length > 0) ensureThemeFontFiles(resolved.fontFiles);
     report(warnings);
   }
 

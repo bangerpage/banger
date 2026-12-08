@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+### Runtime (`@bangerpage/core`)
+
+- A custom theme can use fonts that are not on Google Fonts: `fontFiles` lists woff2 files in the deck's folder, each with its `family`, `src` (a path relative to the HTML file), `weight` (or `[lowest, highest]` for a variable font) and `style`. They work the same in `banger preview` and on banger.page. `ready()`, and so `banger check`, `snap` and PDF export, waits for every file, and a file that cannot be loaded is a problem that names it. The `typography` weights are checked against the files.
+- The labels of frames side by side always end at the same size. Before, a frame that resized or got its web font late could leave its label at a different size from its neighbours' until the next refit.
+
+### Skill
+
+- `reference/themes.md` gains "手元のフォント": how to write `fontFiles`, the 10 MB per-file limit of banger.page, that the CLI does not subset fonts, and that only fonts licensed for web delivery belong in a published deck. `bangerize.md` uses the fonts `banger unpack` extracted when they are woff2 and licensed for the web, and `publishing.md` points at `fontFiles`.
+
 ## 0.5.0
 
 ### Runtime (`@bangerpage/core`)

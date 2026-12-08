@@ -665,3 +665,33 @@ describe("band", () => {
     expect((await read(tone.page)).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
   });
 });
+
+describe("theme fontFiles", () => {
+  const FRAME = '<bang-frame id="a" at="0,0"><bang-title>Hello</bang-title></bang-frame>';
+  const fontJson = (src: string) =>
+    JSON.stringify({ fontDisplay: '"Banger Test Wide", sans-serif', fontFiles: [{ family: "Banger Test Wide", src }] });
+
+  it("loads a woff2 beside the deck before ready() resolves and the title uses it", async () => {
+    const { page } = await deck(fontJson("fonts/wide.woff2"), FRAME);
+    expect((await ready(page)).warnings).toEqual([]);
+    const seen = await page.evaluate(() => {
+      const face = [...document.fonts].find((f) => f.family.replace(/"/g, "") === "Banger Test Wide");
+      // Every letter of the test font is 1.5em wide, so ten letters at 100px measure 1500px; no fallback is that wide.
+      const probe = document.createElement("span");
+      probe.style.cssText = 'font: 100px "Banger Test Wide", sans-serif; position: absolute; white-space: nowrap';
+      probe.textContent = "AAAAAAAAAA";
+      document.body.append(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return { status: face?.status, width, family: getComputedStyle(document.querySelector("bang-title")!).fontFamily };
+    });
+    expect(seen.status).toBe("loaded");
+    expect(seen.width).toBeCloseTo(1500, 0);
+    expect(seen.family).toContain("Banger Test Wide");
+  });
+
+  it("names a font file that cannot be loaded in the ready() warnings", async () => {
+    const { page } = await deck(fontJson("fonts/missing.woff2"), FRAME);
+    expect((await ready(page)).warnings).toContain('theme: the font file "fonts/missing.woff2" could not be loaded; the font stack falls back');
+  });
+});

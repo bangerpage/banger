@@ -215,7 +215,7 @@ describe("custom theme", () => {
       const text = serializeTheme({ signal: "#FFB000", base: "dark", paper: "#0F1B2D" });
       expect(text).toBe('{\n  "base": "dark",\n  "paper": "#0F1B2D",\n  "signal": "#FFB000"\n}');
       expect(THEME_KEYS[0]).toBe("base");
-      expect(THEME_KEYS.at(-1)).toBe("fontsHref");
+      expect(THEME_KEYS.at(-1)).toBe("fontFiles");
     });
 
     it("escapes < so a value cannot close the script element, and round-trips", () => {
@@ -232,6 +232,94 @@ describe("custom theme", () => {
       expect(parsed.warnings).toEqual([]);
       expect(parsed.definition).toEqual(presetTheme("midnight"));
       expect(serializeTheme(parsed.definition as ThemeDefinition)).toBe(text);
+    });
+  });
+
+  describe("fontFiles", () => {
+    const parse = (fontFiles: unknown) => parseThemeJson(JSON.stringify({ fontFiles }));
+
+    it("reads one-weight and variable files, filling in weight 400 and style normal", () => {
+      const { definition, warnings } = parse([
+        { family: "Corp Sans", src: "fonts/corp-sans.woff2" },
+        { family: "Corp Sans", src: "fonts/corp-sans-italic.woff2", weight: 700, style: "italic" },
+        { family: "Corp Display", src: "corp-display.woff2", weight: [100, 900] },
+      ]);
+      expect(warnings).toEqual([]);
+      expect(definition?.fontFiles).toEqual([
+        { family: "Corp Sans", src: "fonts/corp-sans.woff2", weight: 400, style: "normal" },
+        { family: "Corp Sans", src: "fonts/corp-sans-italic.woff2", weight: 700, style: "italic" },
+        { family: "Corp Display", src: "corp-display.woff2", weight: [100, 900], style: "normal" },
+      ]);
+    });
+
+    it.each([
+      ["../fonts/a.woff2"],
+      ["/fonts/a.woff2"],
+      ["https://example.com/a.woff2"],
+      ["//example.com/a.woff2"],
+      ["fonts/a.ttf"],
+      ["fonts/a.woff"],
+      ['fonts/a").woff2'],
+      ["fonts\\a.woff2"],
+      ["fonts/./a.woff2"],
+      ["fonts//a.woff2"],
+    ])("drops a file whose src is %j", (src) => {
+      const { definition, warnings } = parse([{ family: "A", src }]);
+      expect(definition?.fontFiles).toBeUndefined();
+      expect(warnings).toEqual([expect.stringContaining('"fontFiles[0].src" must be a path to a .woff2 file')]);
+    });
+
+    it("drops only the broken entries and names each one", () => {
+      const { definition, warnings } = parse([
+        { family: "A", src: "a.woff2", weight: 950 },
+        { family: "A", src: "a.woff2", weight: [700, 400] },
+        { family: "A", src: "a.woff2", style: "oblique" },
+        { family: "A;b", src: "a.woff2" },
+        { family: "A", src: "a.woff2", unicodeRange: "U+0-7F" },
+        "a.woff2",
+      ]);
+      // An unknown key is ignored and the file is kept.
+      expect(definition?.fontFiles).toEqual([{ family: "A", src: "a.woff2", weight: 400, style: "normal" }]);
+      expect(warnings).toEqual([
+        expect.stringContaining('"fontFiles[0].weight"'),
+        expect.stringContaining('"fontFiles[1].weight"'),
+        expect.stringContaining('"fontFiles[2].style"'),
+        expect.stringContaining('"fontFiles[3].family"'),
+        'theme: unknown key "fontFiles[4].unicodeRange"; ignored',
+        'theme: "fontFiles[5]" must be an object; ignored',
+      ]);
+    });
+
+    it("keeps the first 16 files and rejects a value that is not a list", () => {
+      const many = Array.from({ length: 17 }, (_, i) => ({ family: "A", src: `a${i}.woff2` }));
+      const { definition, warnings } = parse(many);
+      expect(definition?.fontFiles).toHaveLength(16);
+      expect(warnings).toEqual(['theme: "fontFiles" lists 17 files; only the first 16 are used']);
+      expect(parse({ family: "A", src: "a.woff2" }).warnings).toEqual([expect.stringContaining('"fontFiles" must be a list')]);
+    });
+
+    it("passes the files through resolveTheme and survives a serialize round trip", () => {
+      const definition = parse([{ family: "Corp Sans", src: "fonts/corp.woff2", weight: [300, 800] }]).definition as ThemeDefinition;
+      expect(resolveTheme(definition).fontFiles).toEqual(definition.fontFiles);
+      expect(resolveTheme({}).fontFiles).toEqual([]);
+      const text = serializeTheme(definition);
+      expect(parseThemeJson(text)).toEqual({ definition, warnings: [] });
+    });
+
+    it("checks the typography weights against the files of the first family", () => {
+      const files: ThemeDefinition["fontFiles"] = [
+        { family: "Corp Sans", src: "a.woff2", weight: 400, style: "normal" },
+        { family: "Corp Display", src: "b.woff2", weight: [500, 900], style: "normal" },
+      ];
+      const fonts = { fontSans: '"Corp Sans", sans-serif', fontDisplay: '"Corp Display", sans-serif', fontFiles: files };
+      expect(resolveTheme({ ...fonts, typography: { weightText: 400, weightHeading: 800 } }).warnings).toEqual([]);
+      expect(resolveTheme({ ...fonts, typography: { weightText: 700, weightHeading: 300 } }).warnings).toEqual([
+        'theme: typography.weightText 700 has no file for "Corp Sans" in fontFiles; the nearest loaded weight is used',
+        'theme: typography.weightHeading 300 has no file for "Corp Display" in fontFiles; the nearest loaded weight is used',
+      ]);
+      // A weight that fontsHref requests for the same family is enough.
+      const href = "https://fonts.googleapis.com/css2?family=Corp+Sans:wght@700&display=swap";
+      expect(resolveTheme({ ...fonts, fontsHref: href, typography: { weightText: 700 } }).warnings).toEqual([]);
     });
   });
 
@@ -306,7 +394,7 @@ describe("custom theme", () => {
         expect(resolveTheme(def).warnings, name).toEqual([]);
         const parsed = parseThemeJson(serializeTheme(def));
         expect(parsed.warnings, name).toEqual([]);
-        expect(Object.keys(def).sort(), name).toEqual([...THEME_KEYS].filter((k) => !["fontsHref", "paperGradient", "coverGradient", "bandGradient", "onSignal", "typography", "cardShadow", "cardRadius", "highlight"].includes(k)).sort());
+        expect(Object.keys(def).sort(), name).toEqual([...THEME_KEYS].filter((k) => !["fontsHref", "fontFiles", "paperGradient", "coverGradient", "bandGradient", "onSignal", "typography", "cardShadow", "cardRadius", "highlight"].includes(k)).sort());
         expect(def.fontSans).toBe(themeFontStacks.sans);
       }
     });
@@ -421,7 +509,7 @@ describe("typography", () => {
       "cardRadius",
       "highlight",
     ]);
-    expect(THEME_KEYS.at(-1)).toBe("fontsHref");
+    expect(THEME_KEYS.at(-1)).toBe("fontFiles");
   });
 
   it("warns once per bad key and keeps the others", () => {

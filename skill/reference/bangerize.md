@@ -37,7 +37,7 @@ deck のフォルダ (無ければ作られる) に `source.stripped.html` (`dat
 元の色をカスタムテーマの種に当てる (`reference/themes.md`)。地は `paper`、本文は `ink`、強調の塗りは `signal`、カードなどの面は `surface`、補足は `inkMuted`。
 
 - テーマの検査で対比が足りないと警告が出たら、同じ色相のまま濃さを変えて警告を消す。元の色を警告のまま残さない。地の色を変えると deck の印象が変わるので、変える色と変えた後の色を、書き始める前に人に見せる。
-- 書体が Google Fonts に無いときは、`reference/themes.md` の「フォント」の置き換えの指針に従う。
+- 書体が Google Fonts に無いときは、`banger unpack` が `fonts/` に取り出した書体を使えるかを見る。woff2 で、Web で配信してよいライセンスだと人が確かめたら、テーマの `fontFiles` に書く (`reference/themes.md` の「手元のフォント」)。woff2 でないとき、ライセンスが分からないとき、ファイルが無いときは、「フォント」の置き換えの指針に従う。
 
 ### 4. フレームと停止点を作る
 

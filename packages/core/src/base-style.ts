@@ -3,7 +3,7 @@ import { warnOnce } from "./attrs.js";
 import { withTimeout } from "./ready.js";
 import { languageCss } from "./language.js";
 import { OVERLAY_EXCLUDED, OVERLAY_SELECTOR } from "./free-check.js";
-import type { FontsRequest } from "./theme/custom.js";
+import type { FontFile, FontsRequest } from "./theme/custom.js";
 
 const FONT_FACES: { family: string; weights: number[] }[] = [
   { family: "Bricolage Grotesque", weights: [800] },
@@ -15,6 +15,7 @@ let stylesheetStatus: Promise<"load" | "error"> | null = null;
 let settledWarnings: string[] | null = null;
 let themeSheet: { request: FontsRequest; status: Promise<"load" | "error"> } | null = null;
 let lastLoad: { key: string; result: Promise<string[]> } | null = null;
+const fileFaces = new Map<string, { src: string; face: FontFace }>();
 
 /** Opacity of a faded element; must stay at or above the seen-size check's MIN_SEEN_OPACITY so faded text still counts. */
 export const FADED_OPACITY = 0.5;
@@ -130,6 +131,29 @@ export function ensureThemeFonts(request: FontsRequest): void {
   settledWarnings = null;
 }
 
+/**
+ * Adds the theme's woff2 files to the page's fonts. The browser fetches a face when text first uses it; `ready()` loads
+ * every face so a snapshot never draws with a fallback. Faces stay for the page's lifetime, like the theme stylesheet.
+ */
+export function ensureThemeFontFiles(files: readonly FontFile[]): void {
+  if (typeof FontFace === "undefined" || !document.fonts) return;
+  for (const file of files) {
+    const weight = typeof file.weight === "number" ? String(file.weight) : `${file.weight[0]} ${file.weight[1]}`;
+    const key = `${file.family}\0${file.src}\0${weight}\0${file.style}`;
+    if (fileFaces.has(key)) continue;
+    const url = new URL(file.src, document.baseURI).href;
+    let face: FontFace;
+    try {
+      face = new FontFace(file.family, `url("${url}") format("woff2")`, { weight, style: file.style, display: "swap" });
+    } catch {
+      warnOnce(`fontfile|${key}`, `[banger] theme: the font file "${file.src}" for "${file.family}" could not be added; the font stack falls back`);
+      continue;
+    }
+    document.fonts.add(face);
+    fileFaces.set(key, { src: file.src, face });
+  }
+}
+
 async function settleSheet(
   status: Promise<"load" | "error"> | null | undefined,
   timeoutMs: number,
@@ -179,6 +203,19 @@ async function runLoadFonts(text: string, timeoutMs: number): Promise<string[]> 
       }),
     ),
   );
+  await Promise.all(
+    [...fileFaces.values()].map(async ({ src, face }) => {
+      try {
+        await withTimeout(face.load(), left());
+      } catch (error) {
+        warnings.add(
+          error instanceof Error && error.message === "timed out"
+            ? "fonts timed out"
+            : `theme: the font file "${src}" could not be loaded; the font stack falls back`,
+        );
+      }
+    }),
+  );
   try {
     await withTimeout(document.fonts.ready, left());
   } catch {
@@ -189,7 +226,7 @@ async function runLoadFonts(text: string, timeoutMs: number): Promise<string[]> 
 
 /** Loads the faces needed for `text`; repeated calls with the same text reuse one run. */
 export function loadFonts(text: string, timeoutMs: number): Promise<string[]> {
-  const key = `${text}\0${themeSheet?.request.href ?? ""}`;
+  const key = `${text}\0${themeSheet?.request.href ?? ""}\0${[...fileFaces.keys()].join("\0")}`;
   if (lastLoad?.key === key) return lastLoad.result;
   const result = runLoadFonts(text, timeoutMs);
   lastLoad = { key, result };
