@@ -270,6 +270,20 @@ describe("skill", () => {
     expect(list).toContain("| `pending` |");
   });
 
+  it("AC-MOTION-9 the skill explains per-stop motion and data-effect", () => {
+    const skill = read("skill/SKILL.md");
+    for (const word of ["data-effect", "rise", "slide-left", "slide-right", "pop", 'motion="none"']) expect(skill).toContain(word);
+    expect(skill).not.toContain("停止点ごとには変えられない");
+    const section = patternSection("要素の入り方と停止点の切り替えを選ぶ");
+    expect(section).toContain("```html");
+    expect(section).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\sstyle=/);
+    const components = read("skill/reference/components.md");
+    expect(components).toMatch(/`data-effect`/);
+    const stop = components.split(/^## /m).find((s) => s.startsWith("bang-stop\n")) ?? "";
+    expect(stop).toContain("| `motion` |");
+    expect(read("skill/reference/bangerize.md")).not.toContain("跳ねる・滑り込む");
+  });
+
   it("AC-PEN-9 the skill explains bang-pen and the id exception", () => {
     const skill = read("skill/SKILL.md");
     expect(skill).toContain("bang-pen");

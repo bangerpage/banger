@@ -2,7 +2,7 @@
 
 # Components
 
-Every element accepts these global attributes: `id` `lang` `dir` `data-step` `data-lit` `aria-*` `role`. Never write a `style` attribute except inside `bang-free`; pick values from the attributes below instead.
+Every element accepts these global attributes: `id` `lang` `dir` `data-step` `data-lit` `data-effect` `aria-*` `role`. Never write a `style` attribute except inside `bang-free`; pick values from the attributes below instead.
 
 The sizes `xs` `s` `m` `l` `xl` `2xl` are 28, 36, 48, 64, 96, 144 px in a 1920x1080 frame: the font size of text, and the height of a `bang-shape`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.
 
@@ -300,7 +300,7 @@ The presentation root: lays frames out on a canvas and moves the camera between 
 | --- | --- | --- | --- |
 | `theme` | `light`, `dark`, `custom` | `light` | Color theme. "custom" reads the colors and fonts from a bang-theme child. |
 | `format` | `slides`, `map` | `slides` | How the canvas is presented. `slides` (the default) is frames side by side. `map` draws the canvas as a map: a ground with contour lines under the frames, roads for each frame's `link`, wider gaps, and fog over every frame the talk has not reached yet. Export pages show what is around the stop instead of masking it. `map` is experimental: its look and behaviour may change in any release. Use `slides` unless the author asks for a map. |
-| `motion` | `smooth`, `swift`, `none` | `smooth` | How the camera moves between stops. `smooth` (the default) eases in and out over 0.4 to 0.8 seconds and pulls back on a long move. `swift` is a quick move of 0.18 to 0.28 seconds that starts fast and settles, and never pulls back. `none` jumps straight to the next stop and also stops the fade of revealed steps and of the focus spotlight. It applies to the whole deck and cannot be set per stop. Write it only when the author asks for a faster or a motionless deck. The viewer can switch it for the current viewing with the `m` key (smooth, swift, none in turn); this does not change the attribute. A viewer whose system asks for reduced motion always gets `none`, and export, snap, check, PDF and the presenter window never animate, whatever the value. |
+| `motion` | `smooth`, `swift`, `none` | `smooth` | How the camera moves between stops. `smooth` (the default) eases in and out over 0.4 to 0.8 seconds and pulls back on a long move. `swift` is a quick move of 0.18 to 0.28 seconds that starts fast and settles, and never pulls back. `none` jumps straight to the next stop and also stops the fade of revealed steps and of the focus spotlight. A `bang-stop` can set its own `motion` for the camera's arrival at that stop; the fade of revealed steps and of the focus spotlight always follows this attribute. Write it only when the author asks for a faster or a motionless deck. The viewer can switch it for the current viewing with the `m` key (smooth, swift, none in turn); this does not change the attribute. The `m` key wins over a stop's `motion`. A viewer whose system asks for reduced motion always gets `none`, and export, snap, check, PDF and the presenter window never animate, whatever the value. |
 | `languages` | string | - | The languages of the deck as BCP 47 tags separated by spaces, for example `ja en`; the first is the author's language. An element inside a frame (and a `bang-notes`) with a `lang` of one of them shows only while that language is selected; elements without `lang` show in every language. The language comes from `?lang=`, then the browser's languages, then the first. The root writes the selected language to its own `lang` attribute. Read once when the root connects; changing it later has no effect. |
 
 Slots:
@@ -380,6 +380,7 @@ A point where the camera stops: a whole frame, an element or a region of a frame
 | `region` | string | - | Part of the frame to fill the screen with, as "x,y,w,h" fractions from 0 to 1. |
 | `overview` | boolean | `false` | Show every frame instead of one. |
 | `steps` | number | - | How many of the frame's steps are revealed by the end of this stop, counted from the frame's step 0, not added to the previous stop: two stops that each reveal one more step are `steps="1"` and `steps="2"`. Without it, the first stop on a frame takes as many steps as the frame's content asks for (`data-step`, and the `step` of lists and charts), and later stops on that frame take none. |
+| `motion` | `smooth`, `swift`, `none` | - | The camera's motion as it arrives at this stop: `smooth`, `swift` or `none` (`none` cuts). Without it the stop follows the `motion` of `bang-root`. Only the camera's arrival changes; the fade of revealed steps and of the focus spotlight stays as the `motion` of `bang-root` sets it. The viewer's `m` key wins over it, and a viewer whose system asks for reduced motion, export, snap, check, PDF and the presenter window never animate. |
 
 Slots:
 

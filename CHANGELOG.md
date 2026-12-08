@@ -5,11 +5,14 @@
 ### Runtime (`@bangerpage/core`)
 
 - A custom theme can use fonts that are not on Google Fonts: `fontFiles` lists woff2 files in the deck's folder, each with its `family`, `src` (a path relative to the HTML file), `weight` (or `[lowest, highest]` for a variable font) and `style`. They work the same in `banger preview` and on banger.page. `ready()`, and so `banger check`, `snap` and PDF export, waits for every file, and a file that cannot be loaded is a problem that names it. The `typography` weights are checked against the files.
+- `bang-stop` gains `motion` (`smooth`, `swift`, `none`): it changes only how the camera arrives at that stop, and `none` cuts. The fade of steps and of the focus spotlight stays as `bang-root`'s `motion` sets it, and the `m` key choice and a system's reduced-motion setting still win.
+- `data-step` elements gain `data-effect` (`rise`, `slide-left`, `slide-right`, `pop`): the element moves while it fades in, and export, snap, check and PDF show the finished pose. `ready()` warns about an unknown value, a `data-effect` without `data-step`, and a `bang-pen` target or a stop `focus` that is, or sits inside, an element with `data-effect`.
 - The labels of frames side by side always end at the same size. Before, a frame that resized or got its web font late could leave its label at a different size from its neighbours' until the next refit.
 
 ### Skill
 
 - `reference/themes.md` gains "手元のフォント": how to write `fontFiles`, the 10 MB per-file limit of banger.page, that the CLI does not subset fonts, and that only fonts licensed for web delivery belong in a published deck. `bangerize.md` uses the fonts `banger unpack` extracted when they are woff2 and licensed for the web, and `publishing.md` points at `fontFiles`.
+- `SKILL.md`, `patterns.md` and `bangerize.md` cover per-stop `motion` and `data-effect` (an HTML deck that wiped or bounced elements can now keep a cut and a slide-in).
 
 ## 0.5.0
 

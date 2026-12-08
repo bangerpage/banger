@@ -12,6 +12,7 @@ import {
   poseFor,
   pullBackFor,
   regionRect,
+  resolveMotion,
   retarget,
   sample,
   stageSize,
@@ -220,6 +221,24 @@ describe("camera", () => {
     const pose = { cx: 3000, cy: 1000, zoom: 0.25 };
     expect(stageToCanvas({ x: 960, y: 540 }, pose, stage)).toEqual({ x: 3000, y: 1000 });
     expect(stageToCanvas({ x: 1160, y: 540 }, pose, stage)).toEqual({ x: 3800, y: 1000 });
+  });
+
+  describe("resolveMotion", () => {
+    const base = { live: true, reduced: false, viewer: null, stop: undefined, deck: "smooth" } as const;
+
+    it("AC-MOTION-1 uses the stop's motion when only it is set, and the deck's when nothing is", () => {
+      expect(resolveMotion({ ...base, stop: "swift" })).toBe("swift");
+      expect(resolveMotion(base)).toBe("smooth");
+      expect(resolveMotion({ ...base, deck: "swift" })).toBe("swift");
+    });
+
+    it("AC-MOTION-3 ranks off-live and reduced over viewer, viewer over stop, stop over deck", () => {
+      expect(resolveMotion({ ...base, live: false, viewer: "swift", stop: "smooth" })).toBe("none");
+      expect(resolveMotion({ ...base, reduced: true, viewer: "swift", stop: "smooth" })).toBe("none");
+      expect(resolveMotion({ ...base, viewer: "none", stop: "swift", deck: "smooth" })).toBe("none");
+      expect(resolveMotion({ ...base, stop: "none", deck: "smooth" })).toBe("none");
+      expect(resolveMotion({ ...base, stop: "smooth", deck: "none" })).toBe("smooth");
+    });
   });
 
   describe("motion", () => {

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const coreRoot = join(repoRoot, "packages/core");
 
-const GLOBAL_ATTRS = ["id", "lang", "dir", "data-step", "data-lit", "aria-*", "role"];
+const GLOBAL_ATTRS = ["id", "lang", "dir", "data-step", "data-lit", "data-effect", "aria-*", "role"];
 const RUNTIME_URL = /https:\/\/cdn\.jsdelivr\.net\/npm\/(?:@bangerpage\/core|banger-core)@[^/\s"']+\/dist\/(index|standalone)\.js/g;
 
 /** `'a' | 'b' | undefined` -> `["a", "b"]`; null when the type is not a union of string literals. */

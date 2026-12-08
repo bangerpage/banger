@@ -4,6 +4,10 @@ interface AttrSource {
 }
 
 export const SIZES = ["xs", "s", "m", "l", "xl", "2xl"] as const;
+export const MOTIONS = ["smooth", "swift", "none"] as const;
+export type Motion = (typeof MOTIONS)[number];
+export const EFFECTS = ["rise", "slide-left", "slide-right", "pop"] as const;
+export type Effect = (typeof EFFECTS)[number];
 export const TONES = ["default", "muted", "accent"] as const;
 
 const warned = new Set<string>();
@@ -38,6 +42,18 @@ export function pick<T extends string>(el: AttrSource, attr: string, allowed: re
     `[banger] <${tagOf(el)} ${attr}="${value}"> is not one of: ${allowed.join(", ")}; using "${fallback}"`,
   );
   return fallback;
+}
+
+/** Like `pick`, but an absent or unknown value is `undefined` so the caller can fall back to something else. */
+export function pickOptional<T extends string>(el: AttrSource, attr: string, allowed: readonly T[]): T | undefined {
+  const value = el.getAttribute(attr);
+  if (value === null) return undefined;
+  if ((allowed as readonly string[]).includes(value)) return value as T;
+  warnOnce(
+    `${tagOf(el)}|${attr}|${value}`,
+    `[banger] <${tagOf(el)} ${attr}="${value}"> is not one of: ${allowed.join(", ")}; ignoring it`,
+  );
+  return undefined;
 }
 
 export function pickInt(el: AttrSource, attr: string, min: number, max: number, fallback: number): number {

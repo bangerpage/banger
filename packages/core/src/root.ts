@@ -1,7 +1,8 @@
 import { version } from "./version.js";
 import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
-import { pick, warnOnce } from "./attrs.js";
+import { MOTIONS, pick, warnOnce, type Motion } from "./attrs.js";
+import { effectWarnings } from "./effect.js";
 import { isLit, litNeeded, litWarnings, parseLit } from "./lit.js";
 import { penWarnings } from "./pen-check.js";
 import { findInFrame, frameBox, penOnPath } from "./pen-target.js";
@@ -21,10 +22,10 @@ import {
   inflate,
   stageToCanvas,
   viewInside,
+  resolveMotion,
   sample,
   stageSize,
   toTransform,
-  type CameraMotion,
   type CameraPose,
   type CameraTween,
   type Rect,
@@ -93,7 +94,6 @@ interface FrameEntry {
   parent: FrameEntry | null;
 }
 
-const MOTIONS = ["smooth", "swift", "none"] as const;
 const FRAME_GAP = 240;
 const MAP_GAP = 720;
 /** How far the map ground reaches past the outermost frames. */
@@ -447,7 +447,7 @@ export class BangRoot extends BangElement {
   @property({ reflect: true }) format: "slides" | "map" = "slides";
 
   /**
-   * How the camera moves between stops. `smooth` (the default) eases in and out over 0.4 to 0.8 seconds and pulls back on a long move. `swift` is a quick move of 0.18 to 0.28 seconds that starts fast and settles, and never pulls back. `none` jumps straight to the next stop and also stops the fade of revealed steps and of the focus spotlight. It applies to the whole deck and cannot be set per stop. Write it only when the author asks for a faster or a motionless deck. The viewer can switch it for the current viewing with the `m` key (smooth, swift, none in turn); this does not change the attribute. A viewer whose system asks for reduced motion always gets `none`, and export, snap, check, PDF and the presenter window never animate, whatever the value.
+   * How the camera moves between stops. `smooth` (the default) eases in and out over 0.4 to 0.8 seconds and pulls back on a long move. `swift` is a quick move of 0.18 to 0.28 seconds that starts fast and settles, and never pulls back. `none` jumps straight to the next stop and also stops the fade of revealed steps and of the focus spotlight. A `bang-stop` can set its own `motion` for the camera's arrival at that stop; the fade of revealed steps and of the focus spotlight always follows this attribute. Write it only when the author asks for a faster or a motionless deck. The viewer can switch it for the current viewing with the `m` key (smooth, swift, none in turn); this does not change the attribute. The `m` key wins over a stop's `motion`. A viewer whose system asks for reduced motion always gets `none`, and export, snap, check, PDF and the presenter window never animate, whatever the value.
    */
   @property({ reflect: true }) motion: "smooth" | "swift" | "none" = "smooth";
 
@@ -471,7 +471,7 @@ export class BangRoot extends BangElement {
   @state() private helpOpen = false;
   @state() private hintShown = false;
   /** The motion the viewer picked with the m key for this viewing; null follows the `motion` attribute. */
-  @state() private viewerMotion: (typeof MOTIONS)[number] | null = null;
+  @state() private viewerMotion: Motion | null = null;
   @state() private elapsedMs = 0;
   @state() private presenterStatus: PresenterStatus | undefined;
 
@@ -963,16 +963,22 @@ export class BangRoot extends BangElement {
   }
 
   /** The `motion` attribute as written; an unknown value counts as `smooth` (render() warns about it). */
-  private authoredMotion(): CameraMotion | "none" {
+  private authoredMotion(): Motion {
     return (MOTIONS as readonly string[]).includes(this.motion) ? this.motion : "smooth";
   }
 
-  private chosenMotion(): CameraMotion | "none" {
+  private chosenMotion(): Motion {
     return this.viewerMotion ?? this.authoredMotion();
   }
 
-  private effectiveMotion(): CameraMotion | "none" {
-    return this.mode !== "live" || this.reducedMotion ? "none" : this.chosenMotion();
+  private effectiveMotion(stopMotion?: Motion): Motion {
+    return resolveMotion({
+      live: this.mode === "live",
+      reduced: this.reducedMotion,
+      viewer: this.viewerMotion,
+      stop: stopMotion,
+      deck: this.authoredMotion(),
+    });
   }
 
   private cycleMotion(): void {
@@ -1079,7 +1085,7 @@ export class BangRoot extends BangElement {
           `stopframe|${stop.frame}`,
           `[banger] <bang-stop frame="${stop.frame}"> does not match any bang-frame; treated as overview`,
         );
-        stop = { kind: "overview", steps: stop.steps };
+        stop = { kind: "overview", steps: stop.steps, ...(stop.motion ? { motion: stop.motion } : {}) };
       }
       stops.push(stop);
       notes.push(read.notes);
@@ -1249,8 +1255,9 @@ export class BangRoot extends BangElement {
     target: CameraPose,
     animate: boolean,
     opts?: Omit<TweenOptions, "motion">,
+    stopMotion?: Motion,
   ): Promise<void> {
-    const motion = this.effectiveMotion();
+    const motion = this.effectiveMotion(stopMotion);
     const from = this.currentPose();
     this.stopTween();
     this.settlePending();
@@ -1385,7 +1392,8 @@ export class BangRoot extends BangElement {
     this.applySteps();
     this.measurePensNow();
     this.applyInert();
-    const moved = this.moveCamera(poseFor(rect, this.stageNow), opts.animate, slides ? { pullBack: false } : undefined);
+    const arrival = opts.overview ? undefined : this.path.stops[state.stop]?.motion;
+    const moved = this.moveCamera(poseFor(rect, this.stageNow), opts.animate, slides ? { pullBack: false } : undefined, arrival);
     this.applyClip();
     if (opts.source !== "hash" && opts.source !== "address" && location.hash !== serializeHash(state)) {
       history.replaceState(null, "", serializeHash(state));
@@ -1461,7 +1469,7 @@ export class BangRoot extends BangElement {
   async ready(opts?: { timeoutMs?: number; fontsTimeoutMs?: number }): Promise<ReadyReport> {
     const report = await collectReady(this, {
       ...opts,
-      extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings(), ...litWarnings(this), ...penWarnings(this)],
+      extraWarnings: [...this.themeWarnings, ...this.deckWarnings(), ...unknownTagWarnings(this), ...overlapWarnings(this.frames), ...nestedFrameWarnings(this.frames), ...this.languageWarnings(), ...litWarnings(this), ...penWarnings(this), ...effectWarnings(this)],
     });
     // A label fit queued by a resize or a font load may not have run yet, so fit every set of labels on the final layout.
     const groups = new Map(this.frames.map((f) => [f.el.parentElement, f.el] as const));

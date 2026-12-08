@@ -292,6 +292,28 @@
 </bang-root>
 ```
 
+## 要素の入り方と停止点の切り替えを選ぶ
+
+`data-step` を付けた要素に `data-effect` を足すと、出るときに動く。見出し直下の本文は `rise`、左右から出す比較は `slide-left` と `slide-right`、数字や印は `pop` が合う。どれも書かなければフェードだけ。ある場面だけ切り替えで見せたいときは、その停止点に `motion="none"` を書く。着くカメラだけが切り替わり、ほかの停止点と段のフェードは変わらない。`snap` は既定で最後の段の絵なので、全段を見るときは `--steps all` を付ける。
+
+```html
+<bang-root>
+  <bang-frame id="compare" at="0,0">
+    <bang-title size="m">前と後</bang-title>
+    <bang-text data-step="1" data-effect="slide-left">前: 手で並べる</bang-text>
+    <bang-text data-step="2" data-effect="slide-right">後: 自動で整う</bang-text>
+    <bang-text data-step="3" data-effect="pop">3 倍速い</bang-text>
+  </bang-frame>
+  <bang-frame id="next" at="1,0">
+    <bang-title size="m">次へ</bang-title>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="compare"></bang-stop>
+    <bang-stop frame="next" motion="none"></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
 ## 多言語で書く
 
 `bang-root` に `languages` を書き、言語ごとの文を同じ場所の兄弟に並べる。見出しは `bang-title` の中の `<span lang>`、箇条書きは `<li lang>`、画像は `lang` を付けた `bang-image` を `lang` の無い `bang-stack` に包んで並べる。フレームの `crumb` は作者の言語を `crumb`、ほかの言語を `crumb-en` のように書く。notes は `bang-notes lang`。focus 停止点の `id` は `lang` の無い要素 (ここでは `bang-stack`) に付ける。

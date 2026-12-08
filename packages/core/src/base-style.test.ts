@@ -35,3 +35,27 @@ describe("loadFonts", () => {
     expect(warnings).toEqual(["fonts timed out"]);
   });
 });
+
+describe("baseCss data-effect", () => {
+  it("AC-MOTION-5 poses every effect in the live view only, with individual properties", async () => {
+    const { baseCss } = await import("./base-style.js");
+    const { EFFECTS } = await import("./attrs.js");
+    const poses = baseCss.split("\n").filter((l) => /^bang-root\[data-mode="live"\] \[data-effect=/.test(l));
+    expect(poses).toHaveLength(EFFECTS.length);
+    for (const effect of EFFECTS) {
+      expect(poses.some((l) => l.includes(`[data-effect="${effect}"]`) && /\b(translate|scale):/.test(l))).toBe(true);
+    }
+    const effectLines = baseCss.split("\n").filter((l) => l.includes("[data-effect"));
+    for (const line of effectLines.filter((l) => l.includes("[data-bang-hidden]"))) {
+      expect(line.startsWith('bang-root[data-mode="live"] ')).toBe(true);
+    }
+    expect(baseCss).not.toContain("transform:");
+  });
+
+  it("AC-MOTION-8 keeps the existing step transition rule unchanged", async () => {
+    const { baseCss } = await import("./base-style.js");
+    expect(baseCss).toContain(
+      "[data-step], [data-lit], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms); }\n",
+    );
+  });
+});

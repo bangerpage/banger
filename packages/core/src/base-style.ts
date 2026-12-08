@@ -23,6 +23,12 @@ export const FADED_OPACITY = 0.5;
 export const baseCss = `
 html, body { margin: 0; overflow: hidden; background: var(--bang-color-paper, #F6F5F1); }
 [data-step], [data-lit], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms); }
+/* data-effect gives a hidden step a pose that eases back as it shows. The pose is set only in the live view: export, snap and check measure hidden elements too, and the element is invisible there anyway. One duration token times opacity and pose, so motion="none", reduced motion and export stop both. */
+[data-effect]:not(bang-pen)[data-step] { transition: opacity var(--bang-duration-fast, 200ms), translate var(--bang-duration-fast, 200ms), scale var(--bang-duration-fast, 200ms); }
+bang-root[data-mode="live"] [data-effect="rise"][data-bang-hidden]:not(bang-pen) { translate: 0 40px; }
+bang-root[data-mode="live"] [data-effect="slide-left"][data-bang-hidden]:not(bang-pen) { translate: -96px 0; }
+bang-root[data-mode="live"] [data-effect="slide-right"][data-bang-hidden]:not(bang-pen) { translate: 96px 0; }
+bang-root[data-mode="live"] [data-effect="pop"][data-bang-hidden]:not(bang-pen) { scale: 0.85; }
 [data-bang-faded], [data-bang-ahead] { opacity: ${FADED_OPACITY}; }
 /* A label frame's direct children already fade with the camera through ::slotted, which a document rule outranks; multiply the two. */
 :where(bang-frame[label]) > [data-bang-faded], :where(bang-frame[label]) > [data-bang-ahead] { opacity: calc((0.12 + 0.88 * var(--bang-near, 1)) * ${FADED_OPACITY}); }

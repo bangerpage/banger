@@ -15,7 +15,7 @@ Banger puts your frames on a canvas and moves a camera between them. Zoom into a
 - **A canvas, not a stack.** Frames sit on a grid. Stops decide where the camera rests: a whole frame, a region of it, one element in it, or the overview of everything.
 - **Good-looking by default.** Sizes, tones and gaps are tokens, not free-form CSS, so a deck stays on the design system whoever writes it. Pick a bundled theme or bring your own colours and fonts; unreadable colour pairs are flagged.
 - **Made for writing with AI.** The vocabulary is small and documented in `skill/`, so an agent can write a deck, render every stop with `banger snap`, look at the images and fix what overflows.
-- **Ready for the stage.** Step-by-step reveals for lists and chart series, speaker notes in a presenter window, full screen, and a PDF export with real, selectable text.
+- **Ready for the stage.** Step-by-step reveals for lists and chart series, elements can fade in from below or the side, a single stop can cut instead of glide, speaker notes in a presenter window, full screen, and a PDF export with real, selectable text.
 
 ![A single frame with three cards: pick, don't style; look, then fix; hand it over](docs/images/showcase-frame.png)
 

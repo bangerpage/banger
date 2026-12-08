@@ -1,6 +1,6 @@
 import { css, html } from "lit";
 import { property } from "lit/decorators.js";
-import { pickInt, warnOnce } from "./attrs.js";
+import { MOTIONS, pickInt, pickOptional, warnOnce } from "./attrs.js";
 import { BangElement, defineOnce } from "./element.js";
 import { notesText } from "./notes.js";
 import { parseRegion, type StopModel } from "./state.js";
@@ -52,6 +52,14 @@ export class BangStop extends BangElement {
    */
   @property({ type: Number }) steps?: number;
 
+  /**
+   * The camera's motion as it arrives at this stop: `smooth`, `swift` or `none` (`none` cuts). Without it the stop follows
+   * the `motion` of `bang-root`. Only the camera's arrival changes; the fade of revealed steps and of the focus spotlight
+   * stays as the `motion` of `bang-root` sets it. The viewer's `m` key wins over it, and a viewer whose system asks for
+   * reduced motion, export, snap, check, PDF and the presenter window never animate.
+   */
+  @property() motion?: "smooth" | "swift" | "none";
+
   render() {
     return html`<slot></slot>`;
   }
@@ -71,19 +79,21 @@ export function readStop(el: Element, language = ""): { stop: StopModel; notes: 
   const auto = !el.hasAttribute("steps");
   const steps = pickInt(el, "steps", 0, MAX_STEPS, 0);
   const frame = el.getAttribute("frame") ?? undefined;
+  const motion = pickOptional(el, "motion", MOTIONS);
+  const m = motion ? { motion } : {};
   if (el.hasAttribute("overview") || frame === undefined) {
     if (!el.hasAttribute("overview")) {
       warnOnce("stop-no-frame", "[banger] <bang-stop> has neither frame nor overview; treated as overview");
     }
-    return { stop: { kind: "overview", steps }, notes, auto: false };
+    return { stop: { kind: "overview", steps, ...m }, notes, auto: false };
   }
   const focus = el.getAttribute("focus")?.trim();
-  if (focus) return { stop: { kind: "focus", frame, focus, steps }, notes, auto };
+  if (focus) return { stop: { kind: "focus", frame, focus, steps, ...m }, notes, auto };
   const rawRegion = el.getAttribute("region");
   if (rawRegion !== null) {
     const region = parseRegion(rawRegion);
-    if (region) return { stop: { kind: "region", frame, region, steps }, notes, auto };
+    if (region) return { stop: { kind: "region", frame, region, steps, ...m }, notes, auto };
     warnOnce(`region|${rawRegion}`, `[banger] <bang-stop region="${rawRegion}"> is not a valid region; showing the whole frame`);
   }
-  return { stop: { kind: "frame", frame, steps }, notes, auto };
+  return { stop: { kind: "frame", frame, steps, ...m }, notes, auto };
 }

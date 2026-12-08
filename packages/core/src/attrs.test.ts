@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { parseRatio, pick, pickInt, resetWarnings } from "./attrs.js";
+import { parseRatio, pick, pickInt, pickOptional, resetWarnings } from "./attrs.js";
 
 const el = (attrs: Record<string, string>) => ({
   localName: "bang-title",
@@ -39,5 +39,24 @@ describe("attrs", () => {
     expect(parseRatio("0:2", 2)).toBeNull();
     expect(parseRatio("1-2", 2)).toBeNull();
     expect(parseRatio("1:", 2)).toBeNull();
+  });
+});
+
+describe("pickOptional", () => {
+  beforeEach(() => resetWarnings());
+
+  it("AC-MOTION-2 is undefined without the attribute, the value when allowed, and warns once otherwise", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const allowed = ["smooth", "swift", "none"] as const;
+    expect(pickOptional(el({}), "motion", allowed)).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    expect(pickOptional(el({ motion: "swift" }), "motion", allowed)).toBe("swift");
+    const bad = el({ motion: "fast" });
+    expect(pickOptional(bad, "motion", allowed)).toBeUndefined();
+    expect(pickOptional(bad, "motion", allowed)).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain('motion="fast"');
+    expect(String(warn.mock.calls[0]![0])).toContain("smooth, swift, none");
+    warn.mockRestore();
   });
 });

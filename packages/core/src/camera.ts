@@ -1,3 +1,4 @@
+import type { Motion } from "./attrs.js";
 import type { Region, StopModel } from "./state.js";
 
 export interface Rect {
@@ -31,6 +32,17 @@ export interface CameraTween {
 }
 
 export type CameraMotion = "smooth" | "swift";
+
+/** The motion of one camera move: a viewer's `m` choice, then the arrival stop's `motion`, then the deck's; never animated off the live view or under reduced motion. */
+export function resolveMotion(input: {
+  live: boolean;
+  reduced: boolean;
+  viewer: Motion | null;
+  stop: Motion | undefined;
+  deck: Motion;
+}): Motion {
+  return !input.live || input.reduced ? "none" : (input.viewer ?? input.stop ?? input.deck);
+}
 
 export interface TweenOptions {
   motion?: CameraMotion;

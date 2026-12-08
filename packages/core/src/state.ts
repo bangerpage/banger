@@ -1,3 +1,5 @@
+import type { Motion } from "./attrs.js";
+
 export interface BangState {
   stop: number;
   step: number;
@@ -18,6 +20,8 @@ export interface StopModel {
   /** The `id` of the element inside the frame that the camera fits, for `focus` stops. */
   focus?: string;
   steps: number;
+  /** The camera motion written on the stop; absent when the stop follows the deck. */
+  motion?: Motion;
 }
 
 export interface PathModel {
