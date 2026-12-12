@@ -70,16 +70,21 @@ export function servableFile(root: string, target: string): string | null {
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
+/** The lowercased name and the port (if any) of a Host header; null when it does not parse. */
+function splitHost(host: string | undefined): [string, string | undefined] | null {
+  const match = /^(\[[0-9a-f:.]+\]|[^:]+)(?::(\d+))?$/.exec((host ?? "").toLowerCase());
+  return match ? [match[1] as string, match[2]] : null;
+}
+
 /**
  * Whether a request's Host header names this server. A page on another site can make its own name resolve to
  * 127.0.0.1 (DNS rebinding) and then read the preview as same-origin; its Host header still carries that name.
  * `allowHosts` adds names a proxy forwards under (a tailnet name, for example), with any port.
  */
 export function hostAllowed(host: string | undefined, port: number, allowHosts: readonly string[] = []): boolean {
-  const value = (host ?? "").toLowerCase();
-  const match = /^(\[[0-9a-f:.]+\]|[^:]+)(?::(\d+))?$/.exec(value);
-  if (!match) return false;
-  const [, name, hostPort] = match as unknown as [string, string, string | undefined];
+  const parts = splitHost(host);
+  if (!parts) return false;
+  const [name, hostPort] = parts;
   if (LOOPBACK_NAMES.has(name)) return hostPort === String(port);
   return allowHosts.some((allowed) => allowed.toLowerCase() === name);
 }
@@ -102,8 +107,8 @@ export function privatePath(root: string, target: string): boolean {
  * rather than a loopback name.
  */
 export function sharedHost(host: string | undefined): boolean {
-  const match = /^(\[[0-9a-f:.]+\]|[^:]+)(?::(\d+))?$/.exec((host ?? "").toLowerCase());
-  return match !== null && !LOOPBACK_NAMES.has(match[1] as string);
+  const parts = splitHost(host);
+  return parts !== null && !LOOPBACK_NAMES.has(parts[0]);
 }
 
 /** `target` as the disk spells it, relative to the real root; null when it cannot be resolved. */
