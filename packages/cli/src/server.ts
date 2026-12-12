@@ -1,4 +1,4 @@
-import { createReadStream, readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { createReadStream, lstatSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, extname, join, normalize, relative, resolve, sep } from "node:path";
@@ -6,6 +6,7 @@ import { CORE_PACKAGE, coreDistDir } from "./core-package.js";
 import { CliError, readInput } from "./errors.js";
 import type { PresenterStatus } from "./platform/status.js";
 import { injectBeforeBodyEnd, rewriteRuntimeScript } from "./html-transform.js";
+import { isPrivateName, readIgnoreRules, selectFile } from "./publish-set.js";
 
 export interface DeckServer {
   url: string;
@@ -29,6 +30,9 @@ const CONTENT_TYPES: Record<string, string> = {
   ".avif": "image/avif",
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".pdf": "application/pdf",
 };
 
 export function contentType(file: string): string {
@@ -87,11 +91,31 @@ export function hostName(host: string | undefined): string | null {
 }
 
 /** A path under the deck's folder that `banger publish` would not send either: a dotfile or folder, or node_modules. */
-function privatePath(root: string, target: string): boolean {
+export function privatePath(root: string, target: string): boolean {
   return relative(root, target)
     .split(sep)
-    .some((part) => part.startsWith(".") || part === "node_modules");
+    .some((part) => isPrivateName(part) || part.toLowerCase() === "node_modules");
 }
+
+/**
+ * Whether a request that `hostAllowed` let through came under a name added with `allowHosts` (a shared view)
+ * rather than a loopback name.
+ */
+export function sharedHost(host: string | undefined): boolean {
+  const match = /^(\[[0-9a-f:.]+\]|[^:]+)(?::(\d+))?$/.exec((host ?? "").toLowerCase());
+  return match !== null && !LOOPBACK_NAMES.has(match[1] as string);
+}
+
+/** `target` as the disk spells it, relative to the real root; null when it cannot be resolved. */
+function diskRelative(diskRoot: string, target: string): string | null {
+  try {
+    return relative(diskRoot, realpathSync.native(target)).split(sep).join("/");
+  } catch {
+    return null;
+  }
+}
+
+const MISSING_LIMIT = 1000;
 
 const RELOAD_SNIPPET = `<script>new EventSource("/__banger/events").addEventListener("reload",()=>location.reload())</script>`;
 const EVENTS_PATH = "/__banger/events";
@@ -107,11 +131,21 @@ export async function startServer(opts: {
   allowHosts?: readonly string[];
   /** Called once per host name the server refused, so the CLI can say how to allow it. */
   onRefusedHost?: (name: string) => void;
+  /** Called once per path, when a shared view (a name from `allowHosts`) did not serve an existing file `banger publish` would not send. */
+  onNotShared?: (path: string) => void;
+  /** Called once per distinct message, when a shared request found `.bangerignore` unusable. */
+  onIgnoreFileError?: (message: string) => void;
 }): Promise<DeckServer> {
   readInput(opts.file);
   const file = resolve(opts.file);
   const root = dirname(file);
+  const realRoot = realpathSync(root);
+  const diskRoot = realpathSync.native(root);
   const served = new Set<string>();
+  const missing = new Set<string>();
+  const notShared = new Set<string>();
+  const ignoreErrors = new Set<string>();
+  let live = opts.watch;
   const clients = new Set<ServerResponse>();
   const refused = new Set<string>();
   let listenPort = 0;
@@ -133,7 +167,7 @@ export async function startServer(opts: {
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "method not allowed");
     const urlPath = (req.url ?? "/").split("?")[0] ?? "/";
 
-    if (urlPath === EVENTS_PATH && opts.watch) {
+    if (urlPath === EVENTS_PATH && live) {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write(": connected\n\n");
       clients.add(res);
@@ -155,10 +189,60 @@ export async function startServer(opts: {
     const isCore = urlPath.startsWith(CORE_PREFIX);
     const base = isCore ? coreDistDir() : root;
     const target = resolveWithin(base, isCore ? urlPath.slice(CORE_PREFIX.length) : urlPath === "/" ? basename(file) : urlPath);
-    const real = target ? servableFile(base, target) : null;
-    if (!target || !real || (!isCore && privatePath(root, target))) return send(res, 404, "not found");
+    if (!target) return send(res, 404, "not found");
+    let real: string;
+    if (isCore) {
+      const found = servableFile(base, target);
+      if (!found) return send(res, 404, "not found");
+      real = found;
+    } else {
+      if (privatePath(root, target)) return send(res, 404, "not found");
+      const found = servableFile(root, target);
+      if (!found) {
+        if (live) {
+          if (missing.size >= MISSING_LIMIT) missing.delete(missing.values().next().value as string);
+          missing.add(target);
+        }
+        return send(res, 404, "not found");
+      }
+      if (privatePath(realRoot, found)) return send(res, 404, "not found");
+      real = found;
+      const rel = relative(root, target).split(sep).join("/");
+      if (sharedHost(req.headers.host) && rel !== basename(file)) {
+        let rules;
+        try {
+          rules = readIgnoreRules(root);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!ignoreErrors.has(message)) {
+            ignoreErrors.add(message);
+            opts.onIgnoreFileError?.(message);
+          }
+          return send(res, 404, "not found");
+        }
+        const diskRel = diskRelative(diskRoot, target);
+        let shared = diskRel !== null && diskRel.normalize("NFC") === rel.normalize("NFC");
+        if (shared) {
+          let entry;
+          try {
+            entry = lstatSync(target);
+          } catch {
+            return send(res, 404, "not found");
+          }
+          shared = selectFile(diskRel as string, entry, rules).kind === "send";
+        }
+        if (!shared) {
+          if (!notShared.has(rel)) {
+            notShared.add(rel);
+            opts.onNotShared?.(rel);
+          }
+          return send(res, 404, "not found");
+        }
+      }
+      served.add(target);
+      served.add(join(root, relative(realRoot, real)));
+    }
 
-    if (!isCore) served.add(target);
     const type = contentType(target);
     if (!isCore && extname(target).toLowerCase() === ".html") {
       let source: string;
@@ -169,7 +253,7 @@ export async function startServer(opts: {
         return send(res, 404, "not found");
       }
       let html = rewriteRuntimeScript(source, CORE_PACKAGE, `${CORE_PREFIX}index.js`);
-      if (opts.watch) html = injectBeforeBodyEnd(html, RELOAD_SNIPPET);
+      if (live) html = injectBeforeBodyEnd(html, RELOAD_SNIPPET);
       return send(res, 200, req.method === "HEAD" ? "" : html, type);
     }
     res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
@@ -195,32 +279,54 @@ export async function startServer(opts: {
 
   let watcher: FSWatcher | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  if (opts.watch) {
-    watcher = watch(root, { recursive: true }, (_event, name) => {
-      if (!name || !served.has(join(root, name.toString()))) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        for (const client of clients) client.write("event: reload\ndata: {}\n\n");
-      }, 100);
-    });
-    // An FSWatcher without an error listener throws (the folder was removed, too many open files) and ends the preview.
-    watcher.on("error", (error) => {
-      process.stderr.write(`banger: stopped watching for changes: ${error.message}\n`);
-      watcher?.close();
-    });
+
+  const shutdown = async () => {
+    clearTimeout(timer);
+    watcher?.close();
+    for (const client of clients) client.end();
+    server.closeAllConnections();
+    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+  };
+
+  const stopLive = (reason: string) => {
+    if (!live) return;
+    live = false;
+    clearTimeout(timer);
+    watcher?.close();
+    for (const client of clients) client.end();
+    clients.clear();
+    process.stderr.write(`banger: live reload is off: ${reason}; refresh the page to see changes\n`);
+  };
+
+  try {
+    if (live) {
+      try {
+        watcher = watch(root, { recursive: true }, (_event, name) => {
+          if (!name) return;
+          const key = join(root, name.toString());
+          if (!served.has(key) && !missing.has(key)) return;
+          missing.delete(key);
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            for (const client of clients) client.write("event: reload\ndata: {}\n\n");
+          }, 100);
+        });
+      } catch (error) {
+        stopLive(error instanceof Error ? error.message : String(error));
+      }
+      // An FSWatcher without an error listener throws (the folder was removed, too many open files) and ends the preview.
+      watcher?.on("error", (error) => stopLive(error.message));
+    }
+  } catch (error) {
+    await shutdown();
+    throw error;
   }
 
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const origin = `http://127.0.0.1:${listenPort}`;
   const entry = `${origin}/${encodeURIComponent(basename(file))}`;
   return {
     url: entry,
     urlFor: (query) => (query ? `${entry}?${query}` : entry),
-    close: async () => {
-      clearTimeout(timer);
-      watcher?.close();
-      for (const client of clients) client.end();
-      server.closeAllConnections();
-      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-    },
+    close: shutdown,
   };
 }

@@ -1,7 +1,10 @@
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { stopFileName } from "./capture.js";
 import { CliError } from "./errors.js";
-import { isAccepted, isDeckPdf, isPrivateName, isSnapOutput, judgeEntry, leftOutReason, mentionedPaths, parseBangerignore } from "./publish-set.js";
+import { isAccepted, isDeckPdf, isPrivateName, isSnapOutput, judgeEntry, leftOutReason, mentionedPaths, parseBangerignore, readIgnoreRules, selectFile } from "./publish-set.js";
 import { pageFileName } from "./workbench.js";
 
 describe("isAccepted (AC-PUB-14)", () => {
@@ -160,4 +163,70 @@ describe("mentionedPaths (AC-PUB-3)", () => {
     const text = `<img src="snap/stop-9999-step-000.png">${"x ".repeat(100_000)}`;
     expect([...mentionedPaths([html(text)], candidates)]).toEqual(["snap/stop-9999-step-000.png"]);
   });
+});
+
+describe("selectFile (AC-17)", () => {
+  const file = { isFile: () => true };
+  const link = { isFile: () => false };
+  const rules = parseBangerignore("notes.pdf\n");
+  it.each([
+    ["assets/a.png", file, { kind: "send" }],
+    ["notes.md", file, { kind: "skip" }],
+    [".env", file, { kind: "skip" }],
+    ["inside.png", link, { kind: "skip" }],
+    ["notes.pdf", file, { kind: "leave-out", reason: { kind: "rule", line: 1, pattern: "notes.pdf" } }],
+    [`snap/${stopFileName(0, 0)}`, file, { kind: "leave-out", reason: { kind: "generated" } }],
+    [`snap/ja/${pageFileName("sheet", 1)}`, file, { kind: "leave-out", reason: { kind: "generated" } }],
+    [`images/${pageFileName("sheet", 1)}`, file, { kind: "send" }],
+  ])("%s", (rel, entry, expected) => {
+    expect(selectFile(rel, entry, rules)).toEqual(expected);
+  });
+});
+
+describe("readIgnoreRules (AC-17)", () => {
+  const withDir = (run: (dir: string) => void) => {
+    const dir = mkdtempSync(join(tmpdir(), "banger-ignore-"));
+    try {
+      run(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const failure = (dir: string): CliError => {
+    try {
+      readIgnoreRules(dir);
+    } catch (error) {
+      return error as CliError;
+    }
+    throw new Error("did not throw");
+  };
+
+  it("is empty without a .bangerignore", () => withDir((dir) => expect(readIgnoreRules(dir)).toEqual([])));
+
+  it("rejects a notation that is not supported", () =>
+    withDir((dir) => {
+      writeFileSync(join(dir, ".bangerignore"), "[ab].png\n");
+      const error = failure(dir);
+      expect(error).toBeInstanceOf(CliError);
+      expect(error.exitCode).toBe(2);
+      expect(error.message.startsWith(".bangerignore line 1:")).toBe(true);
+    }));
+
+  it("rejects a .bangerignore that is not a regular file", () =>
+    withDir((dir) => {
+      mkdirSync(join(dir, ".bangerignore"));
+      const error = failure(dir);
+      expect(error).toBeInstanceOf(CliError);
+      expect(error.exitCode).toBe(2);
+    }));
+
+  it.skipIf(process.getuid?.() === 0)("rejects a .bangerignore that cannot be read", () =>
+    withDir((dir) => {
+      writeFileSync(join(dir, ".bangerignore"), "a.png\n");
+      chmodSync(join(dir, ".bangerignore"), 0);
+      const error = failure(dir);
+      expect(error).toBeInstanceOf(CliError);
+      expect(error.exitCode).toBe(2);
+      expect(error.message.startsWith(".bangerignore could not be read (")).toBe(true);
+    }));
 });

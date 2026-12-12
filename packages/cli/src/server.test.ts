@@ -1,12 +1,16 @@
 import { request } from "node:http";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { stopFileName } from "./capture.js";
+import { listDeck } from "./commands/publish.js";
 import { CORE_PACKAGE } from "./core-package.js";
 import { CliError } from "./errors.js";
 import type { PresenterStatus } from "./platform/status.js";
-import { hostAllowed, resolveWithin, startServer, type DeckServer } from "./server.js";
+import { contentType, hostAllowed, privatePath, resolveWithin, sharedHost, startServer, type DeckServer } from "./server.js";
+import { pageFileName } from "./workbench.js";
 
 const CDN = `https://cdn.jsdelivr.net/npm/${CORE_PACKAGE}@0.1.0/dist/index.js`;
 const deck = `<html><body>\n<script type="module" src="${CDN}"></script>\n<p>hi</p>\n</body></html>\n`;
@@ -44,6 +48,22 @@ async function subscribe(url: string) {
   })();
   return { events, stop: () => controller.abort() };
 }
+
+const SHARED = "mac.tail1234.ts.net";
+
+/** A raw request: `fetch` cannot set Host and normalizes `..` in the path. */
+const rawGet = (port: number, path: string, host: string) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+const portOf = (s: DeckServer) => Number(new URL(s.url).port);
 
 const origin = (s: DeckServer) => new URL(s.url).origin;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -160,6 +180,7 @@ describe("server", () => {
 
     it("answers only to its own names and the ones allowed, on every path", async () => {
       const refused: string[] = [];
+      await writeFile(join(dir, "asset.png"), "png");
       server = await startServer({
         file: join(dir, "deck.html"),
         watch: false,
@@ -168,7 +189,7 @@ describe("server", () => {
         onRefusedHost: (name) => refused.push(name),
       });
       const port = Number(new URL(server.url).port);
-      for (const path of ["/", "/asset.txt", "/__banger/core/index.js"]) {
+      for (const path of ["/", "/asset.png", "/__banger/core/index.js"]) {
         expect(await get(port, path, `127.0.0.1:${port}`), path).toBe(200);
         expect(await get(port, path, `localhost:${port}`), path).toBe(200);
         expect(await get(port, path, "mac.tail1234.ts.net"), path).toBe(200);
@@ -259,5 +280,251 @@ describe("server", () => {
       server = await startServer({ file: join(dir, "deck.html"), watch: false, port: 0 });
       expect((await fetch(`${origin(server)}/__banger/status`)).status).toBe(404);
     });
+  });
+
+  it("contentType covers the kinds publish accepts", () => {
+    expect(contentType("a.mp4")).toBe("video/mp4");
+    expect(contentType("a.webm")).toBe("video/webm");
+    expect(contentType("a.pdf")).toBe("application/pdf");
+    expect(contentType("A.PDF")).toBe("application/pdf");
+    expect(contentType("a.png")).toBe("image/png");
+    expect(contentType("a.xyz")).toBe("application/octet-stream");
+  });
+
+  it("privatePath ignores case for node_modules", () => {
+    const root = "/r";
+    expect(privatePath(root, "/r/NODE_MODULES/x")).toBe(true);
+    expect(privatePath(root, "/r/a/Node_Modules/x")).toBe(true);
+    expect(privatePath(root, "/r/.env")).toBe(true);
+    expect(privatePath(root, "/r/nodemodules/x")).toBe(false);
+    expect(privatePath(root, "/r/my.node_modules/x")).toBe(false);
+  });
+
+  it("sharedHost tells allowed names from loopback names", () => {
+    expect(sharedHost(SHARED)).toBe(true);
+    expect(sharedHost("Mac.Tail1234.ts.net:443")).toBe(true);
+    expect(sharedHost("127.0.0.1:80")).toBe(false);
+    expect(sharedHost("localhost:80")).toBe(false);
+    expect(sharedHost("[::1]:80")).toBe(false);
+    expect(sharedHost(undefined)).toBe(false);
+  });
+
+  it("does not serve a link whose target is private", async () => {
+    await writeFile(join(dir, ".env"), "SECRET=1");
+    await mkdir(join(dir, "node_modules"));
+    await writeFile(join(dir, "node_modules", "x.js"), "secret js");
+    await symlink(join(dir, ".env"), join(dir, "pub.txt"));
+    await symlink(join(dir, "node_modules", "x.js"), join(dir, "pub.js"));
+    await symlink(join(dir, "asset.txt"), join(dir, ".link"));
+    server = await startServer({ file: join(dir, "deck.html"), watch: false, port: 0 });
+    const base = origin(server);
+    for (const path of ["/pub.txt", "/pub.js", "/.link", "/NODE_MODULES/x.js"]) {
+      const res = await fetch(base + path);
+      expect(res.status, path).toBe(404);
+      expect(await res.text(), path).not.toContain("secret");
+    }
+  });
+
+  it("does not read a dotfile through an encoded path", async () => {
+    await writeFile(join(dir, ".env"), "SECRET=1");
+    await mkdir(join(dir, "img"));
+    server = await startServer({ file: join(dir, "deck.html"), watch: false, port: 0 });
+    const port = portOf(server);
+    for (const path of ["/%2e%2eenv", "/.%2fenv", "/img/..%2f.env", "/.env%2f.", "/."]) {
+      const res = await rawGet(port, path, `127.0.0.1:${port}`);
+      expect(res.status, path).toBe(404);
+      expect(res.body, path).not.toContain("SECRET");
+    }
+  });
+
+  it("serves assets under an allowed host name but never the account", async () => {
+    await writeFile(join(dir, "asset.png"), "png");
+    server = await startServer({
+      file: join(dir, "deck.html"),
+      watch: false,
+      port: 0,
+      allowHosts: [SHARED],
+      status: async () => ({ account: { state: "logged_in", username: "secret-sentinel" }, deck: { state: "none" } }),
+    });
+    const port = portOf(server);
+    expect((await rawGet(port, "/asset.png", SHARED)).status).toBe(200);
+    expect((await rawGet(port, "/__banger/status", SHARED)).status).toBe(403);
+    const local = await rawGet(port, "/__banger/status", `127.0.0.1:${port}`);
+    expect(local.status).toBe(200);
+    expect(local.body).toContain("secret-sentinel");
+    expect((await rawGet(port, "/__banger/status", SHARED)).body).not.toContain("secret-sentinel");
+  });
+
+  describe("shared view", () => {
+    const nfd = "が.png".normalize("NFD");
+    const write = async (path: string, text = "x") => {
+      await mkdir(join(dir, path, ".."), { recursive: true });
+      await writeFile(join(dir, path), text);
+    };
+    const populate = async () => {
+      await write("asset.png", "png");
+      await write("css/a.css", "a{}");
+      await write("deck.pdf");
+      await write("notes.pdf");
+      await write("docs/a.pdf");
+      await write("drafts/x.png");
+      await write("drafts/keep.png");
+      await write(`snap/${stopFileName(0, 0)}`);
+      await write(`snap/ja/${pageFileName("sheet", 1)}`);
+      await write(`images/${pageFileName("sheet", 1)}`);
+      await write("notes.md");
+      await write("font.woff");
+      await write("sub/page.html");
+      await write(".env", "SECRET");
+      await write("node_modules/x.js");
+      await write(nfd, "ga");
+      await writeFile(join(dir, ".bangerignore"), "notes.pdf\ndocs/\ndrafts/*\n!drafts/keep.png\n");
+      await symlink(join(dir, "asset.png"), join(dir, "inside.png"));
+      await symlink(join(dir, "css"), join(dir, "linkdir"));
+    };
+    const paths = [
+      "/", "/deck.html", "/asset.txt", "/asset.png", "/css/a.css", "/deck.pdf", "/notes.pdf", "/docs/a.pdf", "/drafts/x.png",
+      "/drafts/keep.png", `/snap/${stopFileName(0, 0)}`, `/snap/ja/${pageFileName("sheet", 1)}`, `/images/${pageFileName("sheet", 1)}`,
+      "/notes.md", "/font.woff", "/sub/page.html", "/.env", "/node_modules/x.js", "/inside.png", "/linkdir/a.css",
+      `/${encodeURIComponent(nfd)}`, "/__banger/core/index.js",
+    ];
+
+    it("shares exactly what banger publish would send", async () => {
+      await populate();
+      await write("index.html", deck);
+      server = await startServer({ file: join(dir, "index.html"), watch: false, port: 0, allowHosts: [SHARED] });
+      const port = portOf(server);
+      const ok: string[] = [];
+      for (const path of paths.filter((p) => !["/", "/deck.html", "/__banger/core/index.js"].includes(p))) {
+        if ((await rawGet(port, path, SHARED)).status === 200) ok.push(decodeURIComponent(path.slice(1)));
+      }
+      ok.push("index.html");
+      const expected = listDeck(dir).files.map((f) => f.path);
+      expect(ok.sort()).toEqual([...expected].sort());
+      expect(ok.sort()).toEqual(
+        ["asset.png", "css/a.css", "deck.pdf", "drafts/keep.png", `images/${pageFileName("sheet", 1)}`, "index.html", nfd].sort(),
+      );
+    });
+
+    it("serves only the entry file and what publish would send under an allowed host name", async () => {
+      await populate();
+      const notShared: string[] = [];
+      server = await startServer({
+        file: join(dir, "deck.html"),
+        watch: false,
+        port: 0,
+        allowHosts: [SHARED],
+        onNotShared: (path) => notShared.push(path),
+      });
+      const port = portOf(server);
+      const status = async (path: string) => (await rawGet(port, path, SHARED)).status;
+      for (const path of ["/", "/deck.html", "/asset.png", "/css/a.css", "/__banger/core/index.js", "/deck.pdf", "/drafts/keep.png"]) {
+        expect(await status(path), path).toBe(200);
+      }
+      for (const path of [
+        "/asset.txt", "/notes.md", "/font.woff", "/sub/page.html", "/.env", "/notes.pdf", `/snap/${stopFileName(0, 0)}`,
+        "/inside.png", "/linkdir/a.css", "/CSS/a.css", "/Asset.png",
+      ]) {
+        expect(await status(path), path).toBe(404);
+      }
+      const nfcPath = `/${encodeURIComponent("が.png".normalize("NFC"))}`;
+      const res = await rawGet(port, nfcPath, SHARED);
+      if (existsSync(join(dir, "が.png".normalize("NFC")))) {
+        expect(res.status).toBe(200);
+        expect(res.body).toBe("ga");
+        expect(notShared).not.toContain("が.png".normalize("NFC"));
+      } else {
+        expect(res.status).toBe(404);
+      }
+    });
+
+    it("keeps the wider scope on loopback names", async () => {
+      await populate();
+      server = await startServer({ file: join(dir, "deck.html"), watch: false, port: 0, allowHosts: [SHARED] });
+      const port = portOf(server);
+      const local = `127.0.0.1:${port}`;
+      for (const path of [
+        "/", "/asset.txt", "/asset.png", "/notes.md", "/font.woff", "/sub/page.html", "/notes.pdf", `/snap/${stopFileName(0, 0)}`,
+        "/inside.png", "/linkdir/a.css", `/${encodeURIComponent(nfd)}`,
+      ]) {
+        expect((await rawGet(port, path, local)).status, path).toBe(200);
+      }
+      expect((await rawGet(port, "/.env", local)).status).toBe(404);
+    });
+
+    it("names a file it does not share once, and only when it exists", async () => {
+      await populate();
+      const notShared: string[] = [];
+      server = await startServer({ file: join(dir, "deck.html"), watch: false, port: 0, allowHosts: [SHARED], onNotShared: (p) => notShared.push(p) });
+      const port = portOf(server);
+      for (const path of ["/notes.md", "/notes.md", "/nope.woff", "/.env", "/inside.png"]) await rawGet(port, path, SHARED);
+      expect(notShared).toEqual(["notes.md", "inside.png"]);
+    });
+
+    it("shares only the entry file while .bangerignore has an error", async () => {
+      await write("asset.png", "png");
+      await symlink(join(dir, "asset.png"), join(dir, "inside.png"));
+      await writeFile(join(dir, ".bangerignore"), "[ab].png\n");
+      const errors: string[] = [];
+      const notShared: string[] = [];
+      server = await startServer({
+        file: join(dir, "deck.html"),
+        watch: false,
+        port: 0,
+        allowHosts: [SHARED],
+        onIgnoreFileError: (m) => errors.push(m),
+        onNotShared: (p) => notShared.push(p),
+      });
+      const port = portOf(server);
+      for (const path of ["/", "/__banger/core/index.js"]) expect((await rawGet(port, path, SHARED)).status, path).toBe(200);
+      for (const path of ["/asset.png", "/asset.png", "/inside.png"]) expect((await rawGet(port, path, SHARED)).status, path).toBe(404);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.startsWith(".bangerignore line 1:")).toBe(true);
+      expect(notShared).toEqual([]);
+      expect((await rawGet(port, "/asset.png", `127.0.0.1:${port}`)).status).toBe(200);
+      await writeFile(join(dir, ".bangerignore"), "other.png\n");
+      expect((await rawGet(port, "/asset.png", SHARED)).status).toBe(200);
+    });
+  });
+
+  it("reloads when a missing reference is created", async () => {
+    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
+    await sleep(500);
+    await fetch(server.url);
+    expect((await fetch(`${origin(server)}/img/new.png`)).status).toBe(404);
+    const sub = await subscribe(origin(server));
+    await sleep(200);
+    await mkdir(join(dir, "img"));
+    await writeFile(join(dir, "img", "new.png"), "png");
+    await sleep(800);
+    sub.stop();
+    expect(sub.events.filter((e) => e === "reload")).toHaveLength(1);
+  });
+
+  it("does not remember a private name that was missing", async () => {
+    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
+    await sleep(500);
+    await fetch(server.url);
+    expect((await fetch(`${origin(server)}/.env`)).status).toBe(404);
+    const sub = await subscribe(origin(server));
+    await sleep(200);
+    await writeFile(join(dir, ".env"), "SECRET");
+    await sleep(600);
+    sub.stop();
+    expect(sub.events).toEqual([]);
+  });
+
+  it("reloads when the target of a served link changes", async () => {
+    await symlink(join(dir, "asset.txt"), join(dir, "inside.txt"));
+    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
+    await sleep(500);
+    await fetch(server.url);
+    expect((await fetch(`${origin(server)}/inside.txt`)).status).toBe(200);
+    const sub = await subscribe(origin(server));
+    await sleep(200);
+    await writeFile(join(dir, "asset.txt"), "changed asset");
+    await sleep(800);
+    sub.stop();
+    expect(sub.events.filter((e) => e === "reload")).toHaveLength(1);
   });
 });

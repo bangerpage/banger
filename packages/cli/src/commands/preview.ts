@@ -40,6 +40,9 @@ export async function runPreview(argv: string[]): Promise<number> {
       process.stderr.write(
         `banger: refused a request for ${name}; if you opened the preview through it (a proxy such as tailscale serve), restart with --allow-host ${name}\n`,
       ),
+    onNotShared: (path) => process.stderr.write(`banger: not shared: ${path} (banger publish would not send it)\n`),
+    onIgnoreFileError: (message) =>
+      process.stderr.write(`banger: .bangerignore has an error, so the shared view serves only the entry file: ${message}\n`),
   });
   process.stdout.write(`${server.url}\n`);
   await stopped;

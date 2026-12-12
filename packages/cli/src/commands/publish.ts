@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgsStrict } from "../args.js";
-import { CliError, cannotWrite, errnoOf } from "../errors.js";
+import { CliError, cannotWrite, errnoCode } from "../errors.js";
 import {
   ApiError,
   DEFAULT_PROFILE,
@@ -20,11 +20,9 @@ import { isObject } from "../platform/shapes.js";
 import {
   isDeckPdf,
   isPrivateName,
-  judgeEntry,
-  leftOutReason,
   mentionedPaths,
-  parseBangerignore,
-  type IgnoreRule,
+  readIgnoreRules,
+  selectFile,
   type LeftOutReason,
   type TextSource,
 } from "../publish-set.js";
@@ -63,20 +61,6 @@ export interface PublishDeps {
   readFile?: (abs: string) => Buffer;
 }
 
-/** The rules of `<root>/.bangerignore`; none when it does not exist. */
-function readIgnoreRules(root: string): IgnoreRule[] {
-  const file = join(root, ".bangerignore");
-  let stat;
-  try {
-    stat = lstatSync(file);
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return [];
-    throw new CliError(2, `.bangerignore could not be read (${errnoCode(error)})`);
-  }
-  if (!stat.isFile()) throw new CliError(2, ".bangerignore is not a regular file");
-  return parseBangerignore(readFileSync(file, "utf8"));
-}
-
 /** The files `banger publish` would send from `dir`, and the ones it leaves out. Only stats files; reads none of their content. */
 export function listDeck(dir: string): DeckListing {
   const root = resolve(dir);
@@ -96,12 +80,9 @@ export function listDeck(dir: string): DeckListing {
         continue;
       }
       // A symbolic link is left out like a file type banger.page does not take, and listed so it is not lost silently.
-      if (judgeEntry(path, entry) !== "publishable") {
-        skipped.push(path);
-        continue;
-      }
-      const reason = leftOutReason(path, rules);
-      if (reason) leftOut.push({ path, reason });
+      const selection = selectFile(path, entry, rules);
+      if (selection.kind === "skip") skipped.push(path);
+      else if (selection.kind === "leave-out") leftOut.push({ path, reason: selection.reason });
       else files.push({ abs, path, size: lstatSync(abs).size });
     }
   };
@@ -112,10 +93,6 @@ export function listDeck(dir: string): DeckListing {
     throw new CliError(2, `index.html in ${root} is not a regular file`);
   }
   return { files, skipped, leftOut };
-}
-
-function errnoCode(error: unknown): string {
-  return errnoOf(error) ?? "unknown error";
 }
 
 /** Reads each listed file once and fixes its bytes; everything sent afterwards comes from these buffers. */

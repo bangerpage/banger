@@ -1,5 +1,6 @@
-import { extname, posix } from "node:path";
-import { CliError } from "./errors.js";
+import { lstatSync, readFileSync } from "node:fs";
+import { extname, join, posix } from "node:path";
+import { CliError, errnoCode } from "./errors.js";
 import { DIFF_FILE_PATTERN, parseStopFile, SHEET_FILE_PATTERN } from "./snap-names.js";
 
 /** The kinds of file banger.page accepts besides index.html; it decides their type from the extension. */
@@ -121,6 +122,38 @@ export function leftOutReason(rel: string, rules: readonly IgnoreRule[]): LeftOu
   const own = lastMatch(segs.length);
   if (own) return own.negate ? null : { kind: "rule", line: own.line, pattern: own.pattern };
   return isSnapOutput(rel) ? { kind: "generated" } : null;
+}
+
+/** The rules of `<root>/.bangerignore`; none when it does not exist. */
+export function readIgnoreRules(root: string): IgnoreRule[] {
+  const file = join(root, ".bangerignore");
+  let stat;
+  try {
+    stat = lstatSync(file);
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") return [];
+    throw new CliError(2, `.bangerignore could not be read (${errnoCode(error)})`);
+  }
+  if (!stat.isFile()) throw new CliError(2, ".bangerignore is not a regular file");
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    throw new CliError(2, `.bangerignore could not be read (${errnoCode(error)})`);
+  }
+  return parseBangerignore(text);
+}
+
+export type Selection = { kind: "send" } | { kind: "skip" } | { kind: "leave-out"; reason: LeftOutReason };
+
+/**
+ * Whether `banger publish` sends one file; `listDeck` and the shared preview use it.
+ * `rel` is the `/`-separated path from the deck's folder, `entry` is from `lstat` / `readdir` (a symbolic link is not a file).
+ */
+export function selectFile(rel: string, entry: { isFile(): boolean }, rules: readonly IgnoreRule[]): Selection {
+  if (judgeEntry(rel, entry) !== "publishable") return { kind: "skip" };
+  const reason = leftOutReason(rel, rules);
+  return reason ? { kind: "leave-out", reason } : { kind: "send" };
 }
 
 export interface TextSource {

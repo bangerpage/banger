@@ -30,3 +30,8 @@ export function cannotWrite(path: string, error: unknown): CliError {
 export function errnoOf(error: unknown): string | undefined {
   return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
 }
+
+/** The errno code of a failed fs call, or "unknown error" when it has none. */
+export function errnoCode(error: unknown): string {
+  return errnoOf(error) ?? "unknown error";
+}
