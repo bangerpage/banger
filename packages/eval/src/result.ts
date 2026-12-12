@@ -1,4 +1,5 @@
 import { LIMITS, type AgentOutput } from "./agent.js";
+import type { OutputLimit } from "./proc.js";
 import type { Section, SelfReport } from "./draft.js";
 import type { RunOptions } from "./options.js";
 import type { RunDir } from "./rundir.js";
@@ -28,7 +29,7 @@ export interface RunResult {
   startedAt: string;
   durationSec: number;
   cost: { usd: number | null; inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null; cacheCreationTokens: number | null };
-  agent: { exitCode: number | null; timedOut: boolean; terminalReason: string | null; isError: boolean; subtype: string | null; limitHit: "turns" | "budget" | null; stderrTail: string };
+  agent: { exitCode: number | null; timedOut: boolean; terminalReason: string | null; isError: boolean; subtype: string | null; limitHit: "turns" | "budget" | null; stderrTail: string; outputLimit: OutputLimit | null };
   deckOutcome: "ok" | "no-deck" | "unrenderable" | null;
   checkError: string | null;
   check: {
@@ -47,6 +48,8 @@ export interface RunResult {
   selfReport: { found: boolean; worked: Section; investigated: Section; beyond: Section; mismatch: string[] };
   valid: boolean;
   invalidReasons: string[];
+  /** True when a process group (the agent's, `check`'s or `snap`'s) still had members after the grace. */
+  leftoverProcesses: boolean;
   /** Set only for a run that failed inside the harness: the message and the top of the stack, scrubbed. */
   harnessError?: string;
 }
@@ -130,7 +133,7 @@ const RUNTIME_HOSTS = ["https://cdn.jsdelivr.net/npm/@bangerpage/core@", "https:
 
 export function judgeDeckOutcome(input: {
   deckFound: boolean;
-  check: { exitCode: number | null; timedOut: boolean; stdout: string; stderr: string } | null;
+  check: { exitCode: number | null; timedOut: boolean; stdout: string; stderr: string; outputLimited?: boolean } | null;
 }): { deckOutcome: "ok" | "no-deck" | "unrenderable" | null; invalidReason: "check-failed" | null; detail: string } {
   if (!input.deckFound) return { deckOutcome: "no-deck", invalidReason: null, detail: "" };
   const invalid = (detail: string) => ({ deckOutcome: null, invalidReason: "check-failed" as const, detail });
@@ -139,6 +142,7 @@ export function judgeDeckOutcome(input: {
   const lines = c.stderr.split("\n").filter((l) => l.trim() !== "" && !l.startsWith("note:") && !l.startsWith("warning:"));
   const bangerLine = lines.find((l) => l.startsWith("banger: "));
   const detail = bangerLine ?? lines[0] ?? "";
+  if (c.outputLimited) return invalid("check output exceeded the limit");
   if (c.timedOut) return invalid("check timed out");
   if (c.exitCode === 0 || c.exitCode === 1) {
     try {
@@ -180,11 +184,12 @@ export function judgeValidity(input: {
   const { agent, facts, metrics } = input;
   const reasons: string[] = [];
   const limitHit = facts.result ? (LIMIT_SUBTYPES[facts.result.subtype] ?? null) : null;
-  if (!agent.aborted && !agent.timedOut) {
+  if (!agent.aborted && !agent.timedOut && agent.outputLimit === null) {
     if (facts.result === null) reasons.push("agent-failed");
     else if (facts.result.isError && limitHit === null) reasons.push("agent-failed");
   }
   if (agent.timedOut) reasons.push("agent-timeout");
+  if (agent.outputLimit !== null) reasons.push("output-limit");
   reasons.push(...input.extraInvalid);
   if (metrics.unexpectedDenials > 0) reasons.push("unexpected-denial");
   if (facts.bangerVersionOutputs.some((o) => !mentionsVersion(o, input.cliVersion))) reasons.push("cli-mismatch");
@@ -214,6 +219,7 @@ export interface BuildInput {
   validity: ReturnType<typeof judgeValidity>;
   extraInvalid: string[];
   taskHash: string;
+  leftoverProcesses: boolean;
 }
 
 const zeroMetrics = (): ProcessMetrics => ({
@@ -280,6 +286,7 @@ export function buildResult(input: BuildInput): RunResult {
       subtype: r?.subtype ?? null,
       limitHit: input.validity.limitHit,
       stderrTail: (agent?.stderr ?? "").trim().split("\n").slice(-20).join("\n").slice(-2000),
+      outputLimit: agent?.outputLimit ?? null,
     },
     deckOutcome: input.deck?.deckOutcome ?? null,
     checkError: unrenderableOrInvalid ? input.deck!.detail : null,
@@ -290,5 +297,6 @@ export function buildResult(input: BuildInput): RunResult {
     selfReport: { ...report, mismatch: selfReportMismatch(report, metrics) },
     valid: input.validity.valid,
     invalidReasons: input.validity.invalidReasons,
+    leftoverProcesses: input.leftoverProcesses,
   };
 }

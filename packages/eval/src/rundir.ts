@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { LIMITS } from "./agent.js";
 import { EvalError } from "./errors.js";
+import type { OutputLimit } from "./proc.js";
 import { scrubContextFrom, scrubText } from "./scrub.js";
 import { claudeProjectSlug } from "./slug.js";
 import type { LoadedTask } from "./task.js";
@@ -14,7 +15,15 @@ export type Exec = (
   command: string,
   args: string[],
   opts: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number; signal?: AbortSignal; input?: string },
-) => Promise<{ code: number | null; stdout: string; stderr: string; aborted?: boolean; timedOut?: boolean }>;
+) => Promise<{
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  aborted?: boolean;
+  timedOut?: boolean;
+  outputLimit?: OutputLimit | null;
+  leftoverProcesses?: boolean;
+}>;
 
 export type HeadFn = (url: string, timeoutMs: number) => Promise<{ status: number | null }>;
 
@@ -81,9 +90,9 @@ export function configDirFor(env: NodeJS.ProcessEnv, realDir: string): { dir: st
 }
 
 /** An external command's failure as one line: the command, its exit code and the last lines of its (scrubbed) stderr. */
-export function commandFailure(name: string, res: { code: number | null; stderr: string; timedOut?: boolean }, env: NodeJS.ProcessEnv, runDirs: string[]): EvalError {
+export function commandFailure(name: string, res: { code: number | null; stderr: string; timedOut?: boolean; outputLimit?: OutputLimit | null }, env: NodeJS.ProcessEnv, runDirs: string[]): EvalError {
   const tail = scrubText(res.stderr, scrubContextFrom(env, runDirs)).trim().split("\n").slice(-20).join(" | ");
-  const how = res.timedOut ? "timed out" : `exited ${res.code ?? "without starting"}`;
+  const how = res.outputLimit ? "exceeded the output limit" : res.timedOut ? "timed out" : `exited ${res.code ?? "without starting"}`;
   return new EvalError(2, `${name} ${how}${tail ? `: ${tail}` : ""}`);
 }
 
@@ -120,7 +129,10 @@ export async function prepareRunDir(opts: {
   guardSource: string;
   exec: Exec;
   head: HeadFn;
+  /** The parent environment: decides the auth mode and scrubs failure messages. Never handed to a child. */
   env: NodeJS.ProcessEnv;
+  /** What the install, skill install and probe children get. */
+  setupEnv: NodeJS.ProcessEnv;
 }): Promise<RunDir> {
   const dir = mkdtempSync(join(tmpdir(), "banger-eval-"));
   try {
@@ -135,7 +147,7 @@ async function populate(dir: string, opts: Parameters<typeof prepareRunDir>[0]):
   const realDir = realpathSync(dir);
   assertOutsideRepo(dir, opts.repoRoot);
   const runDirs = [dir, realDir];
-  const { env, exec } = opts;
+  const { env, exec, setupEnv } = opts;
 
   writeFileSync(join(dir, "package.json"), `${JSON.stringify({ name: "banger-eval-run", private: true })}\n`);
   mkdirSync(join(dir, ".tmp"));
@@ -145,7 +157,7 @@ async function populate(dir: string, opts: Parameters<typeof prepareRunDir>[0]):
 
   const install = await exec("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", cliInstallSpec(opts.cli)], {
     cwd: dir,
-    env,
+    env: setupEnv,
     timeoutMs: LIMITS.commandMs.npmInstall,
   });
   if (install.code !== 0) throw commandFailure("npm install", install, env, runDirs);
@@ -158,7 +170,7 @@ async function populate(dir: string, opts: Parameters<typeof prepareRunDir>[0]):
   mkdirSync(join(dir, ".claude"), { recursive: true });
   let skillSource = "bundled";
   if (opts.skill === undefined) {
-    const res = await exec("node", [bin, "skill", "install", "--dir", skillDest], { cwd: dir, env, timeoutMs: LIMITS.commandMs.skillInstall });
+    const res = await exec("node", [bin, "skill", "install", "--dir", skillDest], { cwd: dir, env: setupEnv, timeoutMs: LIMITS.commandMs.skillInstall });
     if (res.code !== 0) throw commandFailure("banger skill install", res, env, runDirs);
   } else {
     if (!existsSync(join(opts.skill, "SKILL.md"))) throw new EvalError(2, `--skill has no SKILL.md: ${opts.skill}`);
@@ -196,7 +208,7 @@ async function populate(dir: string, opts: Parameters<typeof prepareRunDir>[0]):
   if (stray.length > 0) throw new EvalError(2, `the run dir has entries that are not allowed: ${stray.join(", ")}`);
 
   const guard = join(dir, ".claude/guard.mjs");
-  const probe = (command: string) => exec("node", [guard], { cwd: dir, env, timeoutMs: LIMITS.commandMs.claudeVersion, input: JSON.stringify({ tool_input: { command } }) });
+  const probe = (command: string) => exec("node", [guard], { cwd: dir, env: setupEnv, timeoutMs: LIMITS.commandMs.claudeVersion, input: JSON.stringify({ tool_input: { command } }) });
   const harmless = await probe("echo ok");
   const send = await probe("banger feedback send x");
   const selfTest =

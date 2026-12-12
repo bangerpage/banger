@@ -60,7 +60,7 @@ function fakeExec(calls: string[][], over: { harmless?: number; send?: number; s
 
 const head: HeadFn = async (url) => ({ status: url.includes("0.3.0") ? null : 200 });
 
-async function prepare(extra: { skill?: string; exec?: Exec; env?: NodeJS.ProcessEnv; head?: HeadFn } = {}) {
+async function prepare(extra: { skill?: string; exec?: Exec; env?: NodeJS.ProcessEnv; setupEnv?: NodeJS.ProcessEnv; head?: HeadFn } = {}) {
   const calls: string[][] = [];
   const run = await prepareRunDir({
     task: task(),
@@ -71,6 +71,7 @@ async function prepare(extra: { skill?: string; exec?: Exec; env?: NodeJS.Proces
     exec: extra.exec ?? fakeExec(calls),
     head: extra.head ?? head,
     env: extra.env ?? { PATH: process.env.PATH },
+    setupEnv: extra.setupEnv ?? { PATH: process.env.PATH },
   });
   dirs.push(run.dir);
   return { run, calls };
@@ -166,6 +167,25 @@ describe("prepareRunDir", () => {
     await expect(prepare({ exec })).rejects.toMatchObject({ exitCode: 2, message: expect.stringContaining("npm install exited 1") });
     expect(cwd).not.toBe("");
     expect(existsSync(cwd)).toBe(false);
+  });
+});
+
+describe("setup environment", () => {
+  it("gives every setup exec the setup environment and none of the parent's", async () => {
+    const seen: NodeJS.ProcessEnv[] = [];
+    const inner = fakeExec([]);
+    const exec: Exec = (command, args, opts) => {
+      seen.push(opts.env);
+      return inner(command, args, opts);
+    };
+    await prepare({ exec, env: { PATH: "/p", SAMPLE_SERVICE_KEY: "secret-value" }, setupEnv: { PATH: "/setup" } });
+    expect(seen.length).toBeGreaterThanOrEqual(4);
+    for (const env of seen) expect(env).toEqual({ PATH: "/setup" });
+  });
+
+  it("names the output limit when npm install is cut off", async () => {
+    const exec: Exec = async () => ({ code: null, stdout: "", stderr: "", outputLimit: { limitBytes: 10, droppedBytes: 5 } });
+    await expect(prepare({ exec })).rejects.toMatchObject({ exitCode: 2, message: expect.stringContaining("npm install exceeded the output limit") });
   });
 });
 

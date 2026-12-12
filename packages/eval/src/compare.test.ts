@@ -33,7 +33,7 @@ function run(over: Partial<RunResult> & { warningsDeduped?: number } = {}): RunR
     startedAt: "",
     durationSec: 10,
     cost: { usd: 1, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheCreationTokens: null },
-    agent: { exitCode: 0, timedOut: false, terminalReason: null, isError: false, subtype: "success", limitHit: null, stderrTail: "" },
+    agent: { exitCode: 0, timedOut: false, terminalReason: null, isError: false, subtype: "success", limitHit: null, stderrTail: "", outputLimit: null },
     deckOutcome: "ok",
     checkError: null,
     check: { ok: true, stops: 8, warnings: warningsDeduped, warningsDeduped, failed: 0, notes: 0, warningTexts: [], diagnostics: { warning: 0, info: 0, byCode: {}, minSeenPx: null } },
@@ -43,6 +43,7 @@ function run(over: Partial<RunResult> & { warningsDeduped?: number } = {}): RunR
     selfReport: { found: true, worked: { chars: 1, text: "x" }, investigated: { chars: 0, text: "" }, beyond: { chars: 0, text: "" }, mismatch: [] },
     valid: true,
     invalidReasons: [],
+    leftoverProcesses: false,
     ...rest,
   };
 }
@@ -137,6 +138,14 @@ describe("refusals and marks", () => {
   });
 });
 
+describe("the output-limit and process-leftover reasons", () => {
+  it("counts the new invalid reasons like any other", () => {
+    const bad = [run({ valid: false, invalidReasons: ["output-limit"] }), run({ valid: false, invalidReasons: ["process-leftover", "output-limit"], leftoverProcesses: true }), run()];
+    const cmp = compareSets(bad, set([0, 0, 0]), force);
+    expect(cmp.tasks[0]!.invalidA).toEqual({ "output-limit": 2, "process-leftover": 1 });
+  });
+});
+
 describe("loadResultSet", () => {
   it("reads only finished runs and rejects another schema", () => {
     const dir = mkdtempSync(join(tmpdir(), "eval-compare-"));
@@ -149,6 +158,21 @@ describe("loadResultSet", () => {
       expect(loadResultSet(dir, "missing")).toEqual([]);
       writeFileSync(join(dir, "L/t-2/result.json"), JSON.stringify({ ...run(), schema: 2 }));
       expect(() => loadResultSet(dir, "L")).toThrow(EvalError);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a result.json written before outputLimit and leftoverProcesses existed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "eval-compare-"));
+    try {
+      mkdirSync(join(dir, "L/t-1"), { recursive: true });
+      const old = run() as unknown as Record<string, unknown>;
+      delete old.leftoverProcesses;
+      delete (old.agent as Record<string, unknown>).outputLimit;
+      writeFileSync(join(dir, "L/t-1/result.json"), JSON.stringify(old));
+      expect(loadResultSet(dir, "L")).toHaveLength(1);
+      expect(compareSets(loadResultSet(dir, "L"), set([0]), force).tasks).toHaveLength(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

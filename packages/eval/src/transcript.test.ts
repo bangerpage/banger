@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { claudeProjectSlug } from "./slug.js";
-import { extractBashPaths, parseTranscript, scoreProcess, type ToolEvent, type TranscriptFacts } from "./transcript.js";
+import { createTranscriptParser, extractBashPaths, parseTranscript, scoreProcess, type ToolEvent, type TranscriptFacts } from "./transcript.js";
 
 const LOGICAL = "/var/folders/ab/T/banger-eval-X";
 const REAL = "/private/var/folders/ab/T/banger-eval-X";
@@ -190,5 +190,26 @@ describe("extractBashPaths", () => {
     expect(extractBashPaths("cat ~/.zshrc /etc/hosts > /dev/null")).toEqual(["~/.zshrc", "/etc/hosts", "/dev/null"]);
     expect(extractBashPaths("echo '</bang-frame><br />' && curl https://x.test/a/b")).toEqual([]);
     expect(extractBashPaths("echo a:/b")).toEqual([]);
+  });
+});
+
+describe("createTranscriptParser", () => {
+  it("gives what parseTranscript gives for the same lines, including broken ones", () => {
+    const jsonl = [
+      JSON.stringify({ type: "system", subtype: "init", model: "m", claude_code_version: "1", apiKeySource: "none", skills: ["banger"], mcp_servers: [], tools: ["Bash"] }),
+      "{not json",
+      "",
+      "[1,2]",
+      JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "a", name: "Bash", input: { command: "banger --version" } }] } }),
+      JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", content: "0.3.1\n" }] } }),
+      JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 2, total_cost_usd: 0.5, usage: { input_tokens: 1 }, permission_denials: [] }),
+      '{"type":"assis',
+    ].join("\n");
+    const parser = createTranscriptParser();
+    for (const line of jsonl.split("\n")) parser.push(line);
+    const incremental = parser.finish();
+    expect(incremental).toEqual(parseTranscript(jsonl));
+    expect(incremental.facts.unparsedLines).toBe(3);
+    expect(incremental.facts.bangerVersionOutputs).toEqual(["0.3.1"]);
   });
 });

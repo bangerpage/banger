@@ -54,76 +54,86 @@ function resultText(content: unknown): string {
   return content.map((c) => (isObject(c) && c.type === "text" ? (str(c.text) ?? "") : "")).join("");
 }
 
-/** Reads stream-json lines. A line that is not JSON (including a last line cut short) is skipped and counted. */
-export function parseTranscript(jsonl: string): { facts: TranscriptFacts; events: ToolEvent[] } {
+/** Reads stream-json one line at a time. A line that is not JSON (including a last line cut short) is skipped and counted. */
+export function createTranscriptParser(): { push(line: string): void; finish(): { facts: TranscriptFacts; events: ToolEvent[] } } {
   const facts: TranscriptFacts = { init: null, result: null, bangerVersionOutputs: [], unparsedLines: 0, assistantLines: 0 };
   const events: ToolEvent[] = [];
   const byId = new Map<string, ToolEvent>();
-  for (const line of jsonl.split("\n")) {
-    if (line.trim() === "") continue;
-    let entry: unknown;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      facts.unparsedLines++;
-      continue;
-    }
-    if (!isObject(entry)) {
-      facts.unparsedLines++;
-      continue;
-    }
-    if (entry.type === "system" && entry.subtype === "init") {
-      facts.init = {
-        model: str(entry.model) ?? "",
-        claudeCodeVersion: str(entry.claude_code_version) ?? "",
-        apiKeySource: str(entry.apiKeySource) ?? "",
-        skills: names(entry.skills, "name").length > 0 ? names(entry.skills, "name") : names(entry.skills),
-        mcpServers: names(entry.mcp_servers, "name"),
-        tools: names(entry.tools),
-      };
-    } else if (entry.type === "assistant" || entry.type === "user") {
-      if (entry.type === "assistant") facts.assistantLines++;
-      const content = isObject(entry.message) ? entry.message.content : null;
-      if (!Array.isArray(content)) continue;
-      for (const item of content) {
-        if (!isObject(item)) continue;
-        if (item.type === "tool_use" && typeof item.id === "string") {
-          const event: ToolEvent = { id: item.id, name: str(item.name) ?? "", input: isObject(item.input) ? item.input : {}, result: null };
-          events.push(event);
-          byId.set(event.id, event);
-        } else if (item.type === "tool_result" && typeof item.tool_use_id === "string") {
-          const event = byId.get(item.tool_use_id);
-          if (event) event.result = { isError: item.is_error === true, text: resultText(item.content) };
-        }
+  return {
+    push(line: string): void {
+      if (line.trim() === "") return;
+      let entry: unknown;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        facts.unparsedLines++;
+        return;
       }
-    } else if (entry.type === "result") {
-      const usage = isObject(entry.usage) ? entry.usage : null;
-      facts.result = {
-        subtype: str(entry.subtype) ?? "",
-        isError: entry.is_error === true,
-        terminalReason: str(entry.terminal_reason),
-        numTurns: num(entry.num_turns),
-        totalCostUsd: num(entry.total_cost_usd),
-        usage: usage
-          ? {
-              input: num(usage.input_tokens) ?? 0,
-              output: num(usage.output_tokens) ?? 0,
-              cacheRead: num(usage.cache_read_input_tokens) ?? 0,
-              cacheCreation: num(usage.cache_creation_input_tokens) ?? 0,
-            }
-          : null,
-        permissionDenialIds: Array.isArray(entry.permission_denials)
-          ? entry.permission_denials.map((d) => (isObject(d) ? str(d.tool_use_id) : null)).filter((x): x is string => x !== null)
-          : [],
-      };
-    }
-  }
-  for (const event of events) {
-    const command = event.name === "Bash" ? str(event.input.command) : null;
-    if (command === null || !bangerInvocations(command).some((i) => i.args.includes("--version"))) continue;
-    facts.bangerVersionOutputs.push((event.result?.text ?? "").trim());
-  }
-  return { facts, events };
+      if (!isObject(entry)) {
+        facts.unparsedLines++;
+        return;
+      }
+      if (entry.type === "system" && entry.subtype === "init") {
+        facts.init = {
+          model: str(entry.model) ?? "",
+          claudeCodeVersion: str(entry.claude_code_version) ?? "",
+          apiKeySource: str(entry.apiKeySource) ?? "",
+          skills: names(entry.skills, "name").length > 0 ? names(entry.skills, "name") : names(entry.skills),
+          mcpServers: names(entry.mcp_servers, "name"),
+          tools: names(entry.tools),
+        };
+      } else if (entry.type === "assistant" || entry.type === "user") {
+        if (entry.type === "assistant") facts.assistantLines++;
+        const content = isObject(entry.message) ? entry.message.content : null;
+        if (!Array.isArray(content)) return;
+        for (const item of content) {
+          if (!isObject(item)) continue;
+          if (item.type === "tool_use" && typeof item.id === "string") {
+            const event: ToolEvent = { id: item.id, name: str(item.name) ?? "", input: isObject(item.input) ? item.input : {}, result: null };
+            events.push(event);
+            byId.set(event.id, event);
+          } else if (item.type === "tool_result" && typeof item.tool_use_id === "string") {
+            const event = byId.get(item.tool_use_id);
+            if (event) event.result = { isError: item.is_error === true, text: resultText(item.content) };
+          }
+        }
+      } else if (entry.type === "result") {
+        const usage = isObject(entry.usage) ? entry.usage : null;
+        facts.result = {
+          subtype: str(entry.subtype) ?? "",
+          isError: entry.is_error === true,
+          terminalReason: str(entry.terminal_reason),
+          numTurns: num(entry.num_turns),
+          totalCostUsd: num(entry.total_cost_usd),
+          usage: usage
+            ? {
+                input: num(usage.input_tokens) ?? 0,
+                output: num(usage.output_tokens) ?? 0,
+                cacheRead: num(usage.cache_read_input_tokens) ?? 0,
+                cacheCreation: num(usage.cache_creation_input_tokens) ?? 0,
+              }
+            : null,
+          permissionDenialIds: Array.isArray(entry.permission_denials)
+            ? entry.permission_denials.map((d) => (isObject(d) ? str(d.tool_use_id) : null)).filter((x): x is string => x !== null)
+            : [],
+        };
+      }
+    },
+    finish() {
+      for (const event of events) {
+        const command = event.name === "Bash" ? str(event.input.command) : null;
+        if (command === null || !bangerInvocations(command).some((i) => i.args.includes("--version"))) continue;
+        facts.bangerVersionOutputs.push((event.result?.text ?? "").trim());
+      }
+      return { facts, events };
+    },
+  };
+}
+
+export function parseTranscript(jsonl: string): { facts: TranscriptFacts; events: ToolEvent[] } {
+  const parser = createTranscriptParser();
+  for (const line of jsonl.split("\n")) parser.push(line);
+  return parser.finish();
 }
 
 /**

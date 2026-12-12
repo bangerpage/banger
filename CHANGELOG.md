@@ -15,6 +15,14 @@
 - `reference/themes.md` gains "手元のフォント": how to write `fontFiles`, the 10 MB per-file limit of banger.page, that the CLI does not subset fonts, and that only fonts licensed for web delivery belong in a published deck. `bangerize.md` uses the fonts `banger unpack` extracted when they are woff2 and licensed for the web, and `publishing.md` points at `fontFiles`.
 - `SKILL.md`, `patterns.md` and `bangerize.md` cover per-stop `motion` and `data-effect` (an HTML deck that wiped or bounced elements can now keep a cut and a slide-in).
 
+### Eval harness (@bangerpage/eval, not published)
+
+- Child processes get an environment built from a per-stage allowlist (setup, generate, grade) instead of a copy of yours, and only `generate` gets credentials.
+- In the API key mode only `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` are passed on; `ANTHROPIC_BASE_URL` and the other `ANTHROPIC_*` variables no longer reach `claude`.
+- The agent's output is processed line by line and limited (256 MiB in total, 8 MiB per line), as is the stdout of `check`, `snap` and npm (32 MiB); a run that goes over is invalid with `output-limit`.
+- A command now returns only after its process group is gone; a run that leaves processes behind is invalid with `process-leftover`, and `result.json` records `agent.outputLimit` and `leftoverProcesses`.
+- Images and other binaries of a result moved to `local/snap/` and `local/deck/`, apart from the scrubbed text; `local/` is not scrubbed and is not for sharing.
+
 ## 0.5.0
 
 ### Runtime (`@bangerpage/core`)

@@ -13,6 +13,12 @@ It measures three things: the deterministic check of the final deck (warning cou
 - Chrome or Chromium for `banger check` and `banger snap` (`PLAYWRIGHT_BROWSERS_PATH` and `BANGER_NO_SANDBOX` are inherited)
 - Node 22 or later
 
+Every child process gets an environment built from an allowlist for its stage, and nothing else of your environment reaches it, whatever the variable is called:
+
+- setup (`claude --version`, `npm view`, `npm install`, `banger skill install`, the guard probe): `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `LANG`, `LANGUAGE`, `TZ`, `LC_*`, `TMPDIR` and `XDG_CACHE_HOME`, the proxy and CA variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`) and `npm_config_registry`, `npm_config_cache`, `npm_config_proxy`, `npm_config_https_proxy`, `npm_config_userconfig`. No credentials.
+- generate (`claude -p`): the same base, the proxy and CA variables, `PLAYWRIGHT_BROWSERS_PATH` and `BANGER_NO_SANDBOX`, and the credentials. A subscription run uses your real `HOME` and `CLAUDE_CONFIG_DIR`. An API key run passes `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` and nothing else from `ANTHROPIC_*`, so `ANTHROPIC_BASE_URL` and the like do not reach `claude`.
+- grade (`banger check` and `banger snap`): the base, the proxy and CA variables, `PLAYWRIGHT_BROWSERS_PATH` and `BANGER_NO_SANDBOX`. No credentials.
+
 ## Usage
 
 Run these from the repo root:
@@ -55,12 +61,14 @@ Each run is saved under `packages/eval/results/<label>/<task>-<k>/`, which is gi
 - `result.json`: the scores (schema 1, see below)
 - `transcript.jsonl`: the `claude` stream, with secrets, the home path, the account name and e-mail addresses hidden and image payloads left out
 - `draft.md`: the AI's feedback draft
-- `snap/`: the PNG of every state of the deck
-- `deck/`: what the AI wrote in the run dir (text and images only)
+- `deck/`: the text files the AI wrote in the run dir, scrubbed like the transcript
+- `local/`: `local/snap/` holds the PNG of every state of the deck and `local/deck/` the images the AI wrote. They are not scrubbed: keep `local/` on your machine and do not share it
 
 Fields of `result.json` worth knowing:
 
-- `valid`: false only when the harness or the environment failed (`invalidReasons`: `agent-failed`, `agent-timeout`, `check-failed`, `snap-failed`, `hook-selftest-failed`, `unexpected-denial`, `skill-runtime-mismatch`, `cli-mismatch`, `harness-error`) or when the AI tried something forbidden (`forbidden-attempt`). Look at the transcript of an invalid run; it is kept.
+- `valid`: false only when the harness or the environment failed (`invalidReasons`: `agent-failed`, `agent-timeout`, `check-failed`, `snap-failed`, `hook-selftest-failed`, `unexpected-denial`, `skill-runtime-mismatch`, `cli-mismatch`, `output-limit`, `process-leftover`, `harness-error`) or when the AI tried something forbidden (`forbidden-attempt`). Look at the transcript of an invalid run; it is kept.
+- `agent.outputLimit`: `null`, or `{ limitBytes, droppedBytes }` when the agent's output went over the limit and the run was stopped (`output-limit`).
+- `leftoverProcesses`: true when a process group of the agent, `check` or `snap` still had members after the grace period (`process-leftover`).
 - `deckOutcome`: `ok` (check returned JSON), `no-deck` (no `index.html`) or `unrenderable` (check could not render the deck). The last two are the AI's failures; they stay in the comparison as counts, and their check metrics are left out.
 - `expectations`: whether the deck has the stops, the text and, for a task that asks for it, the nesting the task expects.
 - `limitHit`: `turns` or `budget` when the run stopped at a limit. It is recorded, not judged.
@@ -76,11 +84,13 @@ The AI gets `Read`, `Write`, `Edit`, `Bash`, `Glob`, `Grep` and `Skill`, with th
 
 Reading outside the run dir is not blocked; it is counted (`internalReads`).
 
+A descendant that starts its own process group is not detected or stopped, on a best-effort basis: a grandchild that left through `setsid`, a command the agent's Bash tool left running in the background, and the browser that `check` and `snap` start.
+
 With a subscription, `claude` keeps its credentials in your `CLAUDE_CONFIG_DIR` (or `~/.claude`), so a run creates `projects/<slug of the run dir>` there; it is removed when the run ends. With `ANTHROPIC_API_KEY` set, each run uses a config dir inside its run dir instead.
 
 ## Limits
 
-Defined as `LIMITS` in `src/agent.ts`: 100 turns, 5 USD and 60 minutes for the agent; `npm view` 1 minute, `npm install` 5 minutes, `skill install` 1 minute, `check` 5 minutes, `snap` 10 minutes. A run that goes over is invalid. A full eval costs at most `n × tasks × 5` USD.
+Defined as `LIMITS` in `src/agent.ts`: 100 turns, 5 USD and 60 minutes for the agent; `npm view` 1 minute, `npm install` 5 minutes, `skill install` 1 minute, `check` 5 minutes, `snap` 10 minutes. The agent's stdout is limited to 256 MiB in total and 8 MiB per line (a longer line is replaced by a marker), and the stdout of every other command to 32 MiB; only the last 64 Ki characters of stderr are kept. A run that goes over is invalid. A full eval costs at most `n × tasks × 5` USD.
 
 ## Development
 
