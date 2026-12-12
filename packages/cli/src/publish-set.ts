@@ -2,26 +2,21 @@ import { extname, posix } from "node:path";
 import { CliError } from "./errors.js";
 
 /** The kinds of file banger.page accepts besides index.html; it decides their type from the extension. */
-export const ACCEPTED: Readonly<Record<string, true>> = Object.fromEntries(
-  [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".woff2", ".mp4", ".webm", ".json", ".css", ".js", ".pdf"].map((e) => [e, true]),
-);
+export const ACCEPTED: ReadonlySet<string> = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".woff2", ".mp4", ".webm", ".json", ".css", ".js", ".pdf",
+]);
 
 export type EntryVerdict = "publishable" | "private" | "not-a-file" | "not-accepted";
 
 export type LeftOutReason = { kind: "generated" } | { kind: "rule"; line: number; pattern: string };
 
 export function isAccepted(rel: string): boolean {
-  return rel === "index.html" || Object.hasOwn(ACCEPTED, extname(rel).toLowerCase());
+  return rel === "index.html" || ACCEPTED.has(extname(rel).toLowerCase());
 }
 
 /** Dotfiles and node_modules are never sent, whatever the rules say. */
 export function isPrivateName(segment: string): boolean {
   return segment.startsWith(".") || segment === "node_modules";
-}
-
-/** Whether a deck-relative path could be sent, judged by its name alone. */
-export function isPublishPath(rel: string): boolean {
-  return !rel.split("/").some(isPrivateName) && isAccepted(rel);
 }
 
 /** `entry` is from `lstat`/`readdir`, so a symbolic link is not a file. */
@@ -145,7 +140,7 @@ export function mentionedPaths(sources: readonly TextSource[], candidates: reado
       if (raw.length < 3 || !raw.includes(".")) continue;
       const token = raw.replace(/\/+$/, "").split(/[?#]/, 1)[0];
       const ext = extname(token).toLowerCase();
-      if (ext !== ".html" && !Object.hasOwn(ACCEPTED, ext)) continue;
+      if (ext !== ".html" && !ACCEPTED.has(ext)) continue;
       const forms = [token.replace(/^\/+/, "")];
       try {
         forms.push(decodeURIComponent(forms[0]));

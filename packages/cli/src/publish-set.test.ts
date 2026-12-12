@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { stopFileName } from "./capture.js";
 import { CliError } from "./errors.js";
-import { isAccepted, isDeckPdf, isPrivateName, isPublishPath, isSnapOutput, judgeEntry, leftOutReason, mentionedPaths, parseBangerignore } from "./publish-set.js";
+import { isAccepted, isDeckPdf, isPrivateName, isSnapOutput, judgeEntry, leftOutReason, mentionedPaths, parseBangerignore } from "./publish-set.js";
 import { pageFileName } from "./workbench.js";
 
-describe("isPublishPath (AC-PUB-14)", () => {
-  it("judges by name alone", () => {
-    for (const rel of ["index.html", "assets/a.png", "A.PNG", "deck.pdf"]) expect(isPublishPath(rel), rel).toBe(true);
-    for (const rel of [".env", "a/.hidden/b.png", "node_modules/x/i.js", "notes.md", "sub/page.html"]) expect(isPublishPath(rel), rel).toBe(false);
-  });
-
+describe("isAccepted (AC-PUB-14)", () => {
   it("accepts index.html and the listed extensions only", () => {
     expect(isAccepted("index.html")).toBe(true);
     expect(isAccepted("a/b.WOFF2")).toBe(true);
