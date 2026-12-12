@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { basename, extname, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgsStrict } from "../args.js";
 import { CliError } from "../errors.js";
 import {
@@ -15,35 +15,78 @@ import {
   type ResolvedToken,
   type UploadFile,
 } from "../platform/client.js";
-import { checkDeck } from "./check.js";
+import {
+  isDeckPdf,
+  isPrivateName,
+  judgeEntry,
+  leftOutReason,
+  mentionedPaths,
+  parseBangerignore,
+  type IgnoreRule,
+  type LeftOutReason,
+  type TextSource,
+} from "../publish-set.js";
+import { checkDeck, type CheckResult } from "./check.js";
 
 const USAGE =
   "usage: banger publish [dir] [--slug <slug>] [--title <title>] [--visibility public|unlisted] [--strict] [--skip-check] [--dry-run] [--profile <name>] [--update]";
 
-/** The kinds of file banger.page accepts besides index.html; it decides their type from the extension. */
-const ACCEPTED: Record<string, true> = Object.fromEntries(
-  [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".woff2", ".mp4", ".webm", ".json", ".css", ".js", ".pdf"].map((e) => [e, true]),
-);
-
 export const LIMITS = { html: 2 * 1024 * 1024, file: 10 * 1024 * 1024, total: 50 * 1024 * 1024, files: 200 };
 
+export interface ListedFile {
+  path: string;
+  abs: string;
+  size: number;
+}
+
+export interface LeftOutFile {
+  path: string;
+  reason: LeftOutReason;
+}
+
+export interface DeckListing {
+  files: ListedFile[];
+  skipped: string[];
+  leftOut: LeftOutFile[];
+}
+
+/** A file read once; `sha256`, `size` and what is sent all come from `body`. */
 export interface DeckFile extends UploadFile {
   abs: string;
+  body: Buffer;
 }
 
-function isAccepted(path: string): boolean {
-  return path === "index.html" || extname(path).toLowerCase() in ACCEPTED;
+export interface PublishDeps {
+  check?: (file: string) => Promise<CheckResult>;
+  readFile?: (abs: string) => Buffer;
 }
 
-/** The files `banger publish` sends from `dir`, and the ones it leaves out because banger.page does not take them. */
-export function collectDeck(dir: string): { files: DeckFile[]; skipped: string[] } {
+/** The rules of `<root>/.bangerignore`; none when it does not exist. */
+function readIgnoreRules(root: string): IgnoreRule[] {
+  const file = join(root, ".bangerignore");
+  let stat;
+  try {
+    stat = lstatSync(file);
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") return [];
+    throw new CliError(2, `.bangerignore could not be read (${errnoCode(error)})`);
+  }
+  if (!stat.isFile()) throw new CliError(2, ".bangerignore is not a regular file");
+  return parseBangerignore(readFileSync(file, "utf8"));
+}
+
+/** The files `banger publish` would send from `dir`, and the ones it leaves out. Only stats files; reads none of their content. */
+export function listDeck(dir: string): DeckListing {
   const root = resolve(dir);
-  if (!existsSync(join(root, "index.html"))) throw new CliError(2, `no index.html in ${root}`);
-  const files: DeckFile[] = [];
+  const indexPath = join(root, "index.html");
+  if (!existsSync(indexPath)) throw new CliError(2, `no index.html in ${root}`);
+  const rules = readIgnoreRules(root);
+  const files: ListedFile[] = [];
   const skipped: string[] = [];
+  const leftOut: LeftOutFile[] = [];
   const walk = (current: string) => {
     for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      if (isPrivateName(entry.name)) continue;
       const abs = join(current, entry.name);
       const path = relative(root, abs).split(sep).join("/");
       if (entry.isDirectory()) {
@@ -51,26 +94,76 @@ export function collectDeck(dir: string): { files: DeckFile[]; skipped: string[]
         continue;
       }
       // A symbolic link is left out like a file type banger.page does not take, and listed so it is not lost silently.
-      if (!entry.isFile() || !isAccepted(path)) {
+      if (judgeEntry(path, entry) !== "publishable") {
         skipped.push(path);
         continue;
       }
-      const size = statSync(abs).size;
-      // limitProblems stops a file over the limit before anything is sent; it is not worth reading into memory.
-      if (size > (path === "index.html" ? LIMITS.html : LIMITS.file)) {
-        files.push({ abs, path, size, sha256: "" });
-        continue;
-      }
-      const body = readFileSync(abs);
-      files.push({ abs, path, size: body.length, sha256: createHash("sha256").update(body).digest("hex") });
+      const reason = leftOutReason(path, rules);
+      if (reason) leftOut.push({ path, reason });
+      else files.push({ abs, path, size: lstatSync(abs).size });
     }
   };
   walk(root);
-  return { files, skipped };
+  if (!files.some((f) => f.path === "index.html")) {
+    const reason = leftOut.find((f) => f.path === "index.html")?.reason;
+    if (reason?.kind === "rule") throw new CliError(2, `.bangerignore line ${reason.line} leaves out index.html: ${reason.pattern}`);
+    throw new CliError(2, `index.html in ${root} is not a regular file`);
+  }
+  return { files, skipped, leftOut };
+}
+
+function errnoCode(error: unknown): string {
+  return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "unknown error";
+}
+
+/** Reads each listed file once and fixes its bytes; everything sent afterwards comes from these buffers. */
+export function readDeck(files: readonly ListedFile[], readFile: (abs: string) => Buffer = readFileSync): DeckFile[] {
+  return files.map((f) => {
+    let body: Buffer;
+    try {
+      body = readFile(f.abs);
+    } catch (error) {
+      throw new CliError(1, `${f.path} could not be read (${errnoCode(error)})`);
+    }
+    if (body.length !== f.size) throw new CliError(1, `${f.path} changed while it was being read; run banger publish again`);
+    return { path: f.path, abs: f.abs, size: body.length, sha256: createHash("sha256").update(body).digest("hex"), body };
+  });
+}
+
+/** Stops when the deck on disk is no longer the set that was read and fixed, byte for byte. */
+export function verifyUnchanged(dir: string, files: readonly DeckFile[], readFile: (abs: string) => Buffer = readFileSync): void {
+  const changed: string[] = [];
+  let current: DeckListing | undefined;
+  try {
+    current = listDeck(dir);
+  } catch (error) {
+    if (!(error instanceof CliError)) throw error;
+    changed.push(error.message.startsWith(".bangerignore") ? ".bangerignore" : "index.html");
+  }
+  if (current) {
+    const fixed = new Set(files.map((f) => f.path));
+    const now = new Set(current.files.map((f) => f.path));
+    for (const f of current.files) if (!fixed.has(f.path)) changed.push(f.path);
+    for (const f of files) {
+      if (!now.has(f.path)) {
+        changed.push(f.path);
+        continue;
+      }
+      try {
+        if (!readFile(f.abs).equals(f.body)) changed.push(f.path);
+      } catch {
+        changed.push(f.path);
+      }
+    }
+  }
+  if (changed.length === 0) return;
+  const shown = changed.slice(0, 5).join(", ");
+  const more = changed.length > 5 ? ` and ${changed.length - 5} more` : "";
+  throw new CliError(1, `${shown}${more} changed while the deck was being checked; nothing was sent. Run banger publish again.`);
 }
 
 /** Problems with the limits banger.page enforces, so a publish fails here instead of after the upload. */
-export function limitProblems(files: UploadFile[]): string[] {
+export function limitProblems(files: readonly { path: string; size: number }[]): string[] {
   const problems: string[] = [];
   if (files.length > LIMITS.files) problems.push(`${files.length} files; at most ${LIMITS.files} can be published`);
   for (const f of files) {
@@ -88,13 +181,14 @@ export function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** A slug from a directory name: lower case letters, digits and single hyphens. */
+/** A slug from a directory name: lower case letters, digits and single hyphens. Idempotent, so a generated slug can be given back to `--slug`. */
 export function slugFrom(name: string): string {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
+    .slice(0, 60)
+    .replace(/-+$/, "");
 }
 
 interface DeckEntry {
@@ -228,7 +322,41 @@ function publishTarget(host: string, target: ResolvedToken | null): { line: stri
   };
 }
 
-export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch): Promise<number> {
+const PATHS_SHOWN = 20;
+const pathList = (paths: readonly string[]) =>
+  paths.length > PATHS_SHOWN ? `${paths.slice(0, PATHS_SHOWN).join(", ")} and ${paths.length - PATHS_SHOWN} more` : paths.join(", ");
+
+/** Why files are not sent, grouped by reason. */
+function writeLeftOut(listing: DeckListing): void {
+  const generated = listing.leftOut.filter((f) => f.reason.kind === "generated").map((f) => f.path);
+  if (generated.length > 0) process.stderr.write(`not sent (generated by banger snap): ${pathList(generated)}\n`);
+  const byRule = new Map<number, { pattern: string; paths: string[] }>();
+  for (const { path, reason } of listing.leftOut) {
+    if (reason.kind !== "rule") continue;
+    const group = byRule.get(reason.line) ?? { pattern: reason.pattern, paths: [] };
+    group.paths.push(path);
+    byRule.set(reason.line, group);
+  }
+  for (const [line, { pattern, paths }] of [...byRule].sort((a, b) => a[0] - b[0])) {
+    process.stderr.write(`not sent (.bangerignore line ${line}: ${pattern}): ${pathList(paths)}\n`);
+  }
+  if (listing.skipped.length > 0) process.stderr.write(`not sent (symbolic links, and files banger.page does not take): ${pathList(listing.skipped)}\n`);
+}
+
+/** Advice from names only: it never changes what is sent. */
+function writeMentions(files: readonly DeckFile[], leftOut: readonly LeftOutFile[]): void {
+  const sources: TextSource[] = files
+    .filter((f) => /\.(html|css|js|json)$/i.test(f.path))
+    .map((f) => ({ path: f.path, text: f.body.toString("utf8") }));
+  const sendable = files.map((f) => f.path).filter((path) => path !== "index.html" && !isDeckPdf(path));
+  const named = mentionedPaths(sources, [...sendable, ...leftOut.map((f) => f.path)]);
+  const unnamed = sendable.filter((path) => !named.has(path));
+  if (unnamed.length > 0) process.stderr.write(`sent, but nothing in the deck mentions: ${pathList(unnamed)} (add them to .bangerignore to leave them out)\n`);
+  const used = leftOut.map((f) => f.path).filter((path) => named.has(path));
+  if (used.length > 0) process.stderr.write(`warning: not sent, but the deck mentions: ${pathList(used)} (a "!" rule in .bangerignore sends them)\n`);
+}
+
+export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch, deps: PublishDeps = {}): Promise<number> {
   if (argv.includes("--help")) {
     process.stdout.write(`${USAGE}\n`);
     return 0;
@@ -258,21 +386,27 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
   const { line, account: describe } = publishTarget(host, target);
   process.stdout.write(`${line}\n`);
 
-  const { files, skipped } = collectDeck(dir);
-  const total = files.reduce((sum, f) => sum + f.size, 0);
-  for (const f of files) process.stdout.write(`  ${f.path}  ${formatSize(f.size)}\n`);
-  process.stdout.write(`${files.length} files, ${formatSize(total)}\n`);
-  if (skipped.length > 0) process.stderr.write(`not sent (symbolic links, and files banger.page does not take): ${skipped.join(", ")}\n`);
-  const problems = limitProblems(files);
+  const listing = listDeck(dir);
+  const total = listing.files.reduce((sum, f) => sum + f.size, 0);
+  for (const f of listing.files) process.stdout.write(`  ${f.path}  ${formatSize(f.size)}\n`);
+  process.stdout.write(`${listing.files.length} files, ${formatSize(total)}\n`);
+  writeLeftOut(listing);
+  // Sizes are from stat, so a deck over a limit fails before any file is read.
+  const problems = limitProblems(listing.files);
   if (problems.length > 0) throw new CliError(1, problems.join("\n"));
 
+  const files = readDeck(listing.files, deps.readFile);
+  writeMentions(files, listing.leftOut);
+
   if (!values["skip-check"]) {
-    const result = await checkDeck(join(resolve(dir), "index.html"));
+    const result = await (deps.check ?? checkDeck)(join(resolve(dir), "index.html"));
     for (const warning of result.warnings) process.stderr.write(`warning: ${warning}\n`);
     for (const failure of result.failed) process.stderr.write(`failed: ${failure}\n`);
     if (result.failed.length > 0 || (values.strict && result.warnings.length > 0)) {
       throw new CliError(1, "banger check found problems; fix them, or pass --skip-check to publish anyway");
     }
+    // checkDeck serves the files on disk, so what it checked is only what was read if the disk still matches.
+    verifyUnchanged(dir, files, deps.readFile);
   }
   if (values["dry-run"] || !target) return 0;
 
@@ -297,12 +431,15 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     }
 
     const plan = await client.beginUpload(files.map(({ path, sha256, size }) => ({ path, sha256, size })));
-    const bySha = new Map(files.map((f) => [f.sha256, f]));
-    for (const blob of plan.uploads) {
-      const file = bySha.get(blob.sha256);
+    const byPath = new Map(files.map((f) => [f.path, f]));
+    // The whole plan is checked before the first PUT, so a plan that does not match what was offered sends nothing.
+    const blobs = plan.uploads.map((blob) => {
+      const file = byPath.get(blob.path);
       if (!file) throw new CliError(1, `${host} asked for a file that was not offered (${blob.path})`);
-      await client.putBlob(blob.url, readFileSync(file.abs), blob.method);
-    }
+      if (blob.sha256 !== file.sha256) throw new CliError(1, `${host} asked for ${blob.path} with a different hash than the one offered`);
+      return { blob, file };
+    });
+    for (const { blob, file } of blobs) await client.putBlob(blob.url, file.body, blob.method);
     const kept = files.length - plan.uploads.length;
     process.stdout.write(
       kept === 0 ? `sent ${files.length} files\n` : `sent ${plan.uploads.length} of ${files.length} files (${kept} already on ${host})\n`,

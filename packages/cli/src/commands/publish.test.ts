@@ -1,11 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
 import { credentialsPath, saveToken } from "../platform/client.js";
 import { runLogin, runLogout } from "./account.js";
-import { collectDeck, limitProblems, LIMITS, runPublish, slugFrom } from "./publish.js";
+import { formatSize, limitProblems, LIMITS, listDeck, readDeck, runPublish, slugFrom } from "./publish.js";
 
 let root: string;
 let deck: string;
@@ -55,6 +57,14 @@ interface SiteOptions {
   createStatus?: number;
   /** Called while the files are being uploaded. */
   onUpload?: () => void;
+  /** The blobs `POST /api/v1/uploads` asks for, instead of one per file offered. */
+  planUploads?: (files: PlanBlob[]) => PlanBlob[];
+}
+
+interface PlanBlob {
+  path: string;
+  sha256: string;
+  size?: number;
 }
 
 /** A fake banger.page that keeps decks per account, like the real one: a slug is looked up inside the token's account. */
@@ -82,13 +92,13 @@ function fakeSite(opts: SiteOptions = {}) {
     if (path === "/oauth/revoke") return new Response(null, { status: 200 });
     if (path === "/api/v1/me") return opts.meStatus ? json(opts.meStatus, { error: { code: "unauthorized", message: "bad token" } }) : json(200, { username: user });
     if (path === "/api/v1/uploads") {
-      const files = (body as { files: { path: string; sha256: string }[] }).files;
+      const files = (body as { files: PlanBlob[] }).files;
       opts.onUpload?.();
-      return json(200, { upload_id: "u1", uploads: files.map((f) => ({ path: f.path, sha256: f.sha256, method: "PUT", url: `https://example.test/api/uploads/u1/${f.sha256}?t=x` })), already_stored: 0 });
+      return json(200, { upload_id: "u1", uploads: (opts.planUploads?.(files) ?? files).map((f) => ({ path: f.path, sha256: f.sha256, method: "PUT", url: `https://example.test/api/uploads/u1/${f.sha256}?t=x` })), already_stored: 0 });
     }
     if (path.startsWith("/api/uploads/")) return new Response(null, { status: 204 });
     if (path === "/api/v1/decks" && method === "POST") {
-      const slug = (body as { slug: string }).slug;
+      const slug = (body as { slug?: string }).slug ?? "auto-slug";
       if (opts.createStatus) return json(opts.createStatus, { error: { code: "not_found", message: "create failed" } });
       if (decks.has(`${user}/${slug}`)) return json(409, { error: { code: "slug_taken", message: `${slug} is taken` } });
       decks.add(`${user}/${slug}`);
@@ -111,24 +121,159 @@ function fakeSite(opts: SiteOptions = {}) {
   return { calls, fetchImpl, decks };
 }
 
-describe("collectDeck", () => {
-  it("sends index.html and accepted files, and leaves out dotfiles, node_modules and other kinds", () => {
-    const { files, skipped } = collectDeck(deck);
+describe("listDeck and readDeck", () => {
+  it("lists index.html and accepted files, and leaves out dotfiles, node_modules and other kinds", () => {
+    const { files, skipped, leftOut } = listDeck(deck);
     expect(files.map((f) => f.path)).toEqual(["assets/a.png", "index.html"]);
+    expect(files[0].size).toBe(3);
     expect(skipped).toEqual(["notes.md"]);
+    expect(leftOut).toEqual([]);
+  });
+
+  it("fixes the bytes, size and sha256 of each file in one read", () => {
+    const read = vi.fn((abs: string) => readFileSync(abs));
+    const files = readDeck(listDeck(deck).files, read);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(files[0].body.toString()).toBe("png");
     expect(files[0].sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(files[0].size).toBe(files[0].body.length);
   });
 
   it("needs an index.html", () => {
     rmSync(join(deck, "index.html"));
-    expect(() => collectDeck(deck)).toThrow(CliError);
+    expect(() => listDeck(deck)).toThrow(CliError);
   });
 
   it("lists a symbolic link as not sent", () => {
     symlinkSync(join(deck, "assets", "a.png"), join(deck, "link.png"));
-    const { files, skipped } = collectDeck(deck);
+    const { files, skipped } = listDeck(deck);
     expect(files.map((f) => f.path)).not.toContain("link.png");
     expect(skipped).toContain("link.png");
+  });
+
+  it("stops with exit 2 when index.html is a symbolic link (AC-PUB-14)", () => {
+    rmSync(join(deck, "index.html"));
+    writeFileSync(join(root, "real.html"), "<bang-root></bang-root>");
+    symlinkSync(join(root, "real.html"), join(deck, "index.html"));
+    expect(() => listDeck(deck)).toThrow(expect.objectContaining({ exitCode: 2 }));
+  });
+
+  it("lists the same files as before for a plain deck (AC-PUB-4)", () => {
+    mkdirSync(join(deck, "fonts"));
+    mkdirSync(join(deck, "data"));
+    mkdirSync(join(deck, "sub"));
+    for (const f of ["assets/b.SVG", "fonts/x.woff2", "data/c.json", "deck.pdf", "deck.ja.pdf", "sub/page.html"]) writeFileSync(join(deck, f), "x");
+    const { files, skipped, leftOut } = listDeck(deck);
+    expect(files.map((f) => f.path)).toEqual(["assets/a.png", "assets/b.SVG", "data/c.json", "deck.ja.pdf", "deck.pdf", "fonts/x.woff2", "index.html"]);
+    expect(skipped).toEqual(["notes.md", "sub/page.html"]);
+    expect(leftOut).toEqual([]);
+  });
+
+  it("lists the repository examples as before (AC-PUB-4)", () => {
+    const examples = join(dirname(fileURLToPath(import.meta.url)), "../../../../examples");
+    const expected: Record<string, string[]> = {
+      minimal: ["assets/banger-mark.svg", "index.html"],
+      "whats-new-0.4.0": ["images/diff.png", "images/sheet.png", "index.html"],
+      nested: ["index.html"],
+      showcase: ["index.html"],
+      "whats-new-0.5.0": ["index.html"],
+    };
+    for (const [name, paths] of Object.entries(expected)) {
+      const { files, leftOut } = listDeck(join(examples, name));
+      expect(files.map((f) => f.path), name).toEqual(paths);
+      expect(leftOut, name).toEqual([]);
+    }
+  });
+});
+
+describe("what is selected (AC-PUB-1, 2, 3, 13)", () => {
+  const stderrText = () => vi.mocked(process.stderr.write).mock.calls.map((c) => String(c[0])).join("");
+  const dry = async (...args: string[]) => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    return runPublish([deck, "--skip-check", "--dry-run", ...args], fakeSite().fetchImpl);
+  };
+  const put = (rel: string, text = "x") => {
+    mkdirSync(dirname(join(deck, rel)), { recursive: true });
+    writeFileSync(join(deck, rel), text);
+  };
+  const listed = () => stdoutText().split("\n").filter((l) => l.startsWith("  ")).map((l) => l.trim().split(/\s+/)[0]);
+
+  it("leaves out what banger snap wrote, and says why (AC-PUB-1)", async () => {
+    for (const rel of ["snap/stop-000-step-000.png", "snap/ja/stop-0012-step-003.png", "snap/sheet-01.png", "snap/diff-100.png", "deck.pdf", "deck.ja.pdf", "images/diff.png"]) put(rel);
+    expect(await dry()).toBe(0);
+    expect(listed()).toEqual(["assets/a.png", "deck.ja.pdf", "deck.pdf", "images/diff.png", "index.html"]);
+    expect(stderrText()).toContain("not sent (generated by banger snap): snap/diff-100.png, snap/ja/stop-0012-step-003.png, snap/sheet-01.png, snap/stop-000-step-000.png");
+  });
+
+  it("applies .bangerignore, with the line and rule in the reason, and ! brings snap output back (AC-PUB-2)", async () => {
+    put("notes.pdf");
+    put("unused.json");
+    put("snap/stop-000-step-000.png");
+    put(".bangerignore", "# c\nnotes.pdf\nunused.json\n!snap/**\n");
+    expect(await dry()).toBe(0);
+    expect(listed()).toEqual(["assets/a.png", "index.html", "snap/stop-000-step-000.png"]);
+    const err = stderrText();
+    expect(err).toContain("not sent (.bangerignore line 2: notes.pdf): notes.pdf");
+    expect(err).toContain("not sent (.bangerignore line 3: unused.json): unused.json");
+    expect(err).not.toContain("generated by banger snap");
+  });
+
+  it("refuses a rule that leaves out index.html, a bad rule, and cannot send notes.md (AC-PUB-2)", async () => {
+    put(".bangerignore", "a.png\nindex.html\n");
+    const error = await failure(dry());
+    expect(error).toMatchObject({ exitCode: 2 });
+    expect(error.message).toContain("line 2");
+    put(".bangerignore", "a[1].png\n");
+    expect(await failure(dry())).toMatchObject({ exitCode: 2 });
+    put(".bangerignore", "!notes.md\n");
+    expect(await dry()).toBe(0);
+    expect(listed()).not.toContain("notes.md");
+    expect(stderrText()).toContain("notes.md");
+  });
+
+  it("advises about files nothing mentions, without changing the result (AC-PUB-3)", async () => {
+    put("index.html", '<img src="assets/a.png"><script src="app.js"></script>');
+    put("app.js", 'fetch("data/c.json")');
+    put("data/c.json", "{}");
+    put("fonts/x.woff2");
+    put("theme.json", '{"fontFiles": [{"src": "fonts/x.woff2"}]}');
+    put("deck.pdf");
+    put("notes.pdf");
+    put("unused.json");
+    process.env.BANGER_TOKEN = "bgr_env";
+    const check = async () => ({ ok: true, stops: 1, warnings: [], failed: [], notes: [] });
+    expect(await runPublish([deck, "--dry-run", "--strict"], fakeSite().fetchImpl, { check })).toBe(0);
+    expect(listed()).toContain("notes.pdf");
+    const advice = stderrText().split("\n").find((l) => l.startsWith("sent, but nothing in the deck mentions"))!;
+    expect(advice).toContain("notes.pdf, theme.json, unused.json");
+    expect(advice).not.toMatch(/woff2|c\.json|deck\.pdf|a\.png|app\.js/);
+  });
+
+  it("warns when a file that is not sent is named by the deck (AC-PUB-13)", async () => {
+    put("index.html", '<img src="snap/stop-000-step-000.png"><img src=assets/old.png/>');
+    put("assets/old.png");
+    put("snap/stop-000-step-000.png");
+    put(".bangerignore", "assets/old.png\n");
+    expect(await dry()).toBe(0);
+    expect(stderrText()).toContain("warning: not sent, but the deck mentions: assets/old.png, snap/stop-000-step-000.png");
+  });
+
+  it("warns also with a thousand generated images, and not when nothing names them (AC-PUB-13)", async () => {
+    for (let i = 0; i < 1000; i++) put(`snap/stop-${String(i).padStart(3, "0")}-step-000.png`);
+    expect(await dry()).toBe(0);
+    expect(stderrText()).not.toContain("warning: not sent");
+    expect(stderrText()).toContain("and 980 more");
+    put("index.html", '<img src="snap/stop-500-step-000.png">');
+    vi.mocked(process.stderr.write).mockClear();
+    expect(await dry()).toBe(0);
+    expect(stderrText()).toContain("warning: not sent, but the deck mentions: snap/stop-500-step-000.png");
+  });
+
+  it("does not see a name built from strings (AC-PUB-13, known limit)", async () => {
+    put("index.html", "const dir = 'snap'; img.src = `${dir}/sheet-01.png`;");
+    put("snap/sheet-01.png");
+    expect(await dry()).toBe(0);
+    expect(stderrText()).not.toContain("warning: not sent");
   });
 });
 
@@ -143,6 +288,22 @@ describe("limits and slugs", () => {
     expect(slugFrom("My Talk")).toBe("my-talk");
     expect(slugFrom("YAPC::Tokyo 2026!")).toBe("yapc-tokyo-2026");
     expect(slugFrom("日本語")).toBe("");
+  });
+
+  it("keeps a slug a fixed point, even when the cut lands on a hyphen (AC-PUB-9)", async () => {
+    const cut = `${"a".repeat(59)} b`;
+    expect(slugFrom(cut)).toBe("a".repeat(59));
+    let seed = 12345;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31);
+    const alphabet = ["a", "B", "-", " ", "日", "_", "9", "."];
+    const samples = [cut, ...Array.from({ length: 2000 }, () => Array.from({ length: next() % 131 }, () => alphabet[next() % alphabet.length]).join(""))];
+    for (const x of samples) {
+      const slug = slugFrom(x);
+      expect(slugFrom(slug)).toBe(slug);
+      expect(slug.length).toBeLessThanOrEqual(60);
+      expect(slug).toMatch(/^([a-z0-9]+(-[a-z0-9]+)*)?$/);
+    }
+    expect(await runPublish([deck, "--slug", slugFrom(cut), "--dry-run", "--skip-check"], fakeSite().fetchImpl)).toBe(0);
   });
 });
 
@@ -219,6 +380,119 @@ describe("runPublish", () => {
     expect(await runPublish([deck, "--skip-check"], site.fetchImpl)).toBe(0);
     expect(site.calls.at(-1)).toMatchObject({ method: "PUT", url: "https://example.test/api/v1/decks/my-talk" });
     expect(site.calls.some((c) => c.url.includes(".banger"))).toBe(false);
+  });
+
+  it("lists the same files in a dry run as a publish offers, and calls nothing (AC-PUB-5)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const dry = fakeSite();
+    expect(await runPublish([deck, "--skip-check", "--dry-run"], dry.fetchImpl)).toBe(0);
+    expect(dry.calls).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const lines = stdoutText().split("\n").filter((l) => l.startsWith("  "));
+    const site = fakeSite();
+    vi.mocked(process.stdout.write).mockClear();
+    expect(await runPublish([deck, "--skip-check"], site.fetchImpl)).toBe(0);
+    const offered = (site.calls.find((c) => c.url.endsWith("/api/v1/uploads"))!.body as { files: { path: string; size: number }[] }).files;
+    expect(lines.map((l) => l.trim().split(/\s+/).join(" "))).toEqual(offered.map((f) => `${f.path} ${formatSize(f.size)}`));
+  });
+
+  it("fails on a limit before reading any file (AC-PUB-6)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const readFile = vi.fn((abs: string) => readFileSync(abs));
+    for (let i = 0; i < 201; i++) writeFileSync(join(deck, `f${i}.json`), "{}");
+    await expect(runPublish([deck, "--skip-check"], fakeSite().fetchImpl, { readFile })).rejects.toMatchObject({ exitCode: 1 });
+    expect(readFile).not.toHaveBeenCalled();
+    expect(stdoutText()).toContain("files, ");
+
+    const big = join(root, "Big");
+    mkdirSync(big);
+    writeFileSync(join(big, "index.html"), "<bang-root></bang-root>");
+    for (let i = 0; i < 6; i++) {
+      writeFileSync(join(big, `v${i}.mp4`), "");
+      truncateSync(join(big, `v${i}.mp4`), 9 * 1024 * 1024);
+    }
+    const error = await failure(runPublish([big, "--skip-check"], fakeSite().fetchImpl, { readFile }));
+    expect(error).toMatchObject({ exitCode: 1 });
+    expect(error.message).toContain("the limit is 50.0 MB");
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it("sends the bytes that were fixed, even when a file changes later (AC-PUB-7a)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const puts: { url: string; body: string }[] = [];
+    const site = fakeSite({ onUpload: () => writeFileSync(join(deck, "assets", "a.png"), "changed") });
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("/api/uploads/u1/") && init?.body) puts.push({ url: String(input), body: Buffer.from(init.body as Uint8Array).toString() });
+      return site.fetchImpl(input, init);
+    }) as typeof fetch;
+    expect(await runPublish([deck, "--skip-check"], fetchImpl)).toBe(0);
+    expect(puts.map((p) => p.body).sort()).toEqual(["<bang-root></bang-root>", "png"]);
+    for (const put of puts) expect(new URL(put.url).pathname.split("/").pop()).toBe(createHash("sha256").update(put.body).digest("hex"));
+  });
+
+  it("stops before uploading when the disk differs after the check (AC-PUB-7b)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const cases: [string, () => void][] = [
+      ["changed", () => writeFileSync(join(deck, "assets", "a.png"), "pnG")],
+      ["added", () => writeFileSync(join(deck, "assets", "new.png"), "n")],
+      ["removed", () => rmSync(join(deck, "assets", "a.png"))],
+      ["index removed", () => rmSync(join(deck, "index.html"))],
+    ];
+    for (const [name, change] of cases) {
+      const check = async () => {
+        change();
+        return { ok: true, stops: 1, warnings: [], failed: [], notes: [] };
+      };
+      for (const dry of [false, true]) {
+        writeFileSync(join(deck, "index.html"), "<bang-root></bang-root>");
+        writeFileSync(join(deck, "assets", "a.png"), "png");
+        rmSync(join(deck, "assets", "new.png"), { force: true });
+        const site = fakeSite();
+        const argv = dry ? [deck, "--dry-run"] : [deck];
+        const error = await failure(runPublish(argv, site.fetchImpl, { check }));
+        expect(error, name).toMatchObject({ exitCode: 1 });
+        expect(error.message).toContain("changed while the deck was being checked; nothing was sent");
+        expect(site.calls.some((c) => c.url.endsWith("/api/v1/uploads"))).toBe(false);
+      }
+    }
+  });
+
+  it("stops when a file is not the size that was listed (AC-PUB-7c)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const site = fakeSite();
+    const readFile = () => Buffer.from("longer than listed");
+    const error = await failure(runPublish([deck, "--skip-check"], site.fetchImpl, { readFile }));
+    expect(error).toMatchObject({ exitCode: 1 });
+    expect(error.message).toContain("changed while it was being read");
+    expect(site.calls.some((c) => c.url.endsWith("/api/v1/uploads"))).toBe(false);
+  });
+
+  it("gives each blob the bytes of its own path, also for files with the same content (AC-PUB-8)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    writeFileSync(join(deck, "assets", "b.png"), "png");
+    const bodies = new Map<string, string>();
+    const site = fakeSite({ planUploads: (files) => [...new Map(files.map((f) => [f.sha256, f])).values()] });
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("/api/uploads/u1/") && init?.body) bodies.set(String(input), Buffer.from(init.body as Uint8Array).toString());
+      return site.fetchImpl(input, init);
+    }) as typeof fetch;
+    expect(await runPublish([deck, "--skip-check"], fetchImpl)).toBe(0);
+    expect([...bodies.values()].sort()).toEqual(["<bang-root></bang-root>", "png"]);
+    expect(stdoutText()).toContain("sent 2 of 3 files");
+  });
+
+  it("sends nothing when the plan asks for a file that was not offered or a different hash (AC-PUB-8)", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const planners: ((files: PlanBlob[]) => PlanBlob[])[] = [
+      (files) => [...files, { path: "other.png", sha256: files[0].sha256 }],
+      (files) => files.map((f, i) => (i === files.length - 1 ? { ...f, sha256: "0".repeat(64) } : f)),
+    ];
+    for (const planUploads of planners) {
+      const site = fakeSite({ planUploads });
+      await expect(runPublish([deck, "--skip-check"], site.fetchImpl)).rejects.toMatchObject({ exitCode: 1 });
+      expect(site.calls.filter((c) => c.url.includes("/api/uploads/u1/"))).toEqual([]);
+    }
   });
 
   it("explains a taken slug", async () => {
@@ -538,6 +812,23 @@ describe("publish with profiles", () => {
     const site = fakeSite();
     await expect(runPublish([odd, "--skip-check", "--update"], site.fetchImpl)).rejects.toMatchObject({ exitCode: 2 });
     expect(sent(site)).toEqual([]);
+  });
+
+  it("sends no slug for a new deck when the directory name gives none (AC-PUB-10)", async () => {
+    login("bgr_a", "sotarok");
+    const odd = join(root, "日本語");
+    mkdirSync(odd);
+    writeFileSync(join(odd, "index.html"), "<bang-root></bang-root>");
+    const site = fakeSite();
+    expect(await runPublish([odd, "--skip-check"], site.fetchImpl)).toBe(0);
+    const created = site.calls.find((c) => c.method === "POST" && c.url.endsWith("/api/v1/decks"))!;
+    expect(created.body).not.toHaveProperty("slug");
+    rmSync(join(odd, ".banger"), { recursive: true, force: true });
+    const again = fakeSite();
+    const error = await failure(runPublish([odd, "--skip-check", "--update"], again.fetchImpl));
+    expect(error).toMatchObject({ exitCode: 2 });
+    expect(error.message).toContain("the directory name gives no slug");
+    expect(again.calls.some((c) => c.url.endsWith("/api/v1/uploads"))).toBe(false);
   });
 
   it("keeps a record another publish wrote during the upload (AC-19)", async () => {

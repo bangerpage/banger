@@ -75,3 +75,20 @@ describe("docs mention whoami, profiles and --profile (AC-15)", () => {
     for (const word of words) expect(text, word).toContain(word);
   });
 });
+
+const PUBLISH_FILES_VERSION = "0.6.0";
+
+describe("docs mention .bangerignore (AC-PUB-12)", () => {
+  const docs: Array<[string, string]> = [
+    ["USAGE", USAGE],
+    ["README.md", read("../../../README.md")],
+    ["README.ja.md", read("../../../README.ja.md")],
+    ["packages/cli/README.md", read("../README.md")],
+    ["skill/SKILL.md", read("../../../skill/SKILL.md")],
+    ["skill/reference/publishing.md", read("../../../skill/reference/publishing.md")],
+    [`CHANGELOG.md ${PUBLISH_FILES_VERSION}`, section(read("../../../CHANGELOG.md"), PUBLISH_FILES_VERSION)],
+  ];
+  it.each(docs)("%s", (_name, text) => {
+    expect(text).toContain(".bangerignore");
+  });
+});

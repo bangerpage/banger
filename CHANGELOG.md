@@ -14,6 +14,12 @@
 - `p` adds `?sync=<id>` to the address, so two pairs of audience and presenter windows in one browser no longer move each other. Windows without an id still follow each other, and `p` inside a deck published on banger.page works as before.
 - The labels of frames side by side always end at the same size. Before, a frame that resized or got its web font late could leave its label at a different size from its neighbours' until the next refit.
 
+### CLI (`@bangerpage/cli`)
+
+- `banger publish` reads a `.bangerignore` in the deck folder and does not send the files it names. The format is a small part of `.gitignore`: `#` comments, `name` at any depth, `a/b` and `/a` from the deck root, a trailing `/` for folders, `*`, `**` as a whole segment, and a leading `!` to bring a file back (a file inside a folder that is left out does not come back, as in `.gitignore`). Any other syntax is a usage error (exit 2). The files left out are listed on stderr with the rule that left them out, a file that is sent but that nothing in the deck mentions (such as `notes.pdf`) is advised on, and a file left out that the deck mentions gets a `warning:`. None of these changes the exit code, also with `--strict`. `banger publish --dry-run` runs all of it, including the check, without calling the site.
+- Behaviour changes: the output of `banger snap` (`stop-NNN-step-NNN.png`, `sheet-NN.png`, `diff-NN.png`) is no longer sent by default; `!snap/**` in `.bangerignore` sends it. `banger publish` no longer silently drops an `index.html` that is a symbolic link; it stops with exit 2. The bytes sent are read once, and if a file changes while the check runs, publish stops with exit 1 before uploading. A deck over the file-count or size limits now fails before any file is read.
+- A slug that `banger publish` made from the directory name can be given to `--slug` as it is; a name cut at 60 characters used to leave a trailing hyphen that `--slug` refused.
+
 ### Skill
 
 - `reference/themes.md` gains "手元のフォント": how to write `fontFiles`, the 10 MB per-file limit of banger.page, that the CLI does not subset fonts, and that only fonts licensed for web delivery belong in a published deck. `bangerize.md` uses the fonts `banger unpack` extracted when they are woff2 and licensed for the web, and `publishing.md` points at `fontFiles`.

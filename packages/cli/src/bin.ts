@@ -63,7 +63,9 @@ commands:
                                    check the deck in dir (default: here) and publish it to banger.page;
                                    the first line names the account; later runs update the same deck
                                    of that account. --update updates the deck with the same slug in
-                                   the account's own decks, when this directory has no record of it
+                                   the account's own decks, when this directory has no record of it.
+                                   Files listed in the deck folder's .bangerignore and the output of
+                                   banger snap are not sent; --dry-run lists what would be sent
   feedback new                     write a draft of your experience with banger in a temp directory
   feedback send <file> [--via gh|web|inbox] [--yes] [--dry-run]
                                    show the final text, then send it as a GitHub issue (gh or by hand)
