@@ -402,6 +402,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -427,9 +428,12 @@ export interface DeckResult {
   version?: number;
   runtime_version?: string;
   direct_url?: string;
+  /** Set only when the site answered `url: null`: an unlisted deck that has no share link yet. Never set together with `url`. */
+  url_null?: true;
 }
 
 export interface Me {
+  id?: string;
   username: string;
   display_name?: string;
   plan?: string;
@@ -443,6 +447,7 @@ export interface DeckInfo {
   status: string;
   version?: number;
   current_version?: number | null;
+  base_version_required?: boolean;
 }
 
 /** The banger.page HTTP API (`/api/v1`). Its shape is defined by the platform; this is only the caller. */
@@ -478,7 +483,10 @@ export class PlatformClient {
     return this.call<DeckResult>("POST", "/api/v1/decks", body, parseDeckResult);
   }
 
-  update(slug: string, body: { upload_id: string; title?: string; visibility?: string; strict?: boolean; idempotency_key: string }): Promise<DeckResult> {
+  update(
+    slug: string,
+    body: { upload_id: string; title?: string; visibility?: string; strict?: boolean; idempotency_key: string; base_version?: number },
+  ): Promise<DeckResult> {
     return this.call<DeckResult>("PUT", `/api/v1/decks/${encodeURIComponent(slug)}`, body, parseDeckResult);
   }
 
@@ -526,12 +534,14 @@ async function reach(host: string, request: () => Promise<Response>): Promise<Re
 async function apiError(response: Response): Promise<ApiError> {
   let code = `http_${response.status}`;
   let message = `${response.status} ${response.statusText}`.trim();
+  let details: unknown;
   try {
-    const data = (await response.json()) as { error?: { code?: string; message?: string } };
+    const data = (await response.json()) as { error?: { code?: string; message?: string; details?: unknown } };
     if (data.error?.code) code = data.error.code;
     if (data.error?.message) message = data.error.message;
+    details = data.error?.details;
   } catch {
     // Not JSON: keep the status line.
   }
-  return new ApiError(response.status, code, message);
+  return new ApiError(response.status, code, message, details);
 }

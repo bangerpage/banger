@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDeckResult, parseMe, parseUploadPlan } from "./shapes.js";
+import { parseDeckResult, parseMe, parseUploadPlan, positiveInt } from "./shapes.js";
 
 describe("parseMe", () => {
   it("needs a username and passes other fields through", () => {
@@ -48,12 +48,29 @@ describe("parseDeckResult", () => {
     });
   });
   it("treats an unusable url as absent, not as a bad result", () => {
-    for (const url of [null, "", "javascript:x", 5, undefined]) {
+    for (const url of ["", "javascript:x", 5, undefined]) {
       const result = parseDeckResult({ slug: "talk", url, version: 1 });
       expect(result, String(url)).toEqual({ slug: "talk", version: 1 });
       expect(result && "url" in result).toBe(false);
     }
     expect(parseDeckResult({ slug: "talk", version: 0 })).toEqual({ slug: "talk" });
     expect(parseDeckResult({ slug: "talk", version: 1.5 })).toEqual({ slug: "talk" });
+  });
+  it("marks an explicit null url, and only that (AC-PC-16)", () => {
+    expect(parseDeckResult({ slug: "talk", url: null, version: 1 })).toEqual({ slug: "talk", version: 1, url_null: true });
+    for (const url of ["", "javascript:x", 5, undefined]) {
+      expect(parseDeckResult({ slug: "talk", url }), String(url)).toEqual({ slug: "talk" });
+    }
+    expect(parseDeckResult({ slug: "talk", url: "https://x.test/u/talk", url_null: true })).toEqual({ slug: "talk", url: "https://x.test/u/talk" });
+    expect(parseDeckResult({ slug: "talk", url_null: true })).toEqual({ slug: "talk" });
+    expect(parseDeckResult({ slug: "a b", url: null })).toBeUndefined();
+  });
+});
+
+describe("positiveInt", () => {
+  it("accepts only integers from 1", () => {
+    expect(positiveInt(1)).toBe(1);
+    expect(positiveInt(42)).toBe(42);
+    for (const bad of [0, -1, 1.5, "1", null, undefined, NaN, Infinity]) expect(positiveInt(bad), String(bad)).toBeUndefined();
   });
 });

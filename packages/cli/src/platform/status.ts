@@ -1,7 +1,7 @@
 import { basename, dirname, resolve } from "node:path";
 import { knownDeck, readState, recordedEntry } from "../commands/publish.js";
 import { ApiError, PlatformClient, platformHost, resolveToken, selectedProfile, type DeckInfo, type Me, type ResolvedToken } from "./client.js";
-import { nonEmpty, SLUG, webUrl } from "./shapes.js";
+import { nonEmpty, positiveInt, SLUG, webUrl } from "./shapes.js";
 
 export type AccountStatus =
   | { state: "logged_in"; username: string; displayName?: string; avatarUrl?: string }
@@ -25,8 +25,6 @@ export interface StatusProviderOptions {
 
 export const STATUS_TTL_MS = 30_000;
 export const STATUS_TIMEOUT_MS = 3_000;
-
-const positiveInt = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined);
 
 function avatarOf(value: unknown, host: string): string | undefined {
   if (typeof value !== "string") return undefined;
