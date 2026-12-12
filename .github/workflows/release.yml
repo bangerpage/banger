@@ -70,14 +70,48 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # npm publish signs in to npm with this job's OIDC token (trusted publishing), so no npm token is stored in the
-  # repository. The job runs no dependency code: it only publishes the tarballs `build` tested.
-  publish:
+  # Installs the tarballs `build` made, the way a user would, on the oldest Node the packages declare. It runs
+  # dependency code (npm install scripts), so it has no token that can publish or write.
+  verify:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: scripts/verify-packed.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install the release tarballs and run them
+        env:
+          # The runner's Chrome may not start its sandbox where unprivileged user namespaces are restricted. The deck is the bundled starter.
+          BANGER_NO_SANDBOX: "1"
+        run: node scripts/verify-packed.mjs "$RUNNER_TEMP/release"
+
+  # npm publish signs in to npm with this job's OIDC token (trusted publishing), so no npm token is stored in the
+  # repository. The job runs no dependency code: it checks out one reviewed script from the tag and publishes the
+  # tarballs `build` made and `verify` installed.
+  publish:
+    needs: [build, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: scripts/release-publish.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release
@@ -87,18 +121,7 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Publish core, then cli
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          # A prerelease (0.2.0-rc.1) goes to the `next` dist-tag, so `npm install` keeps getting the last release.
-          case "$version" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
-          for name in core cli; do
-            # A version already on npm (published by hand, or by an earlier run of this tag) is left as it is.
-            if npm view "@bangerpage/$name@$version" version >/dev/null 2>&1; then
-              echo "@bangerpage/$name@$version is already on npm; skipped"
-            else
-              npm publish "$RUNNER_TEMP"/release/bangerpage-$name-*.tgz --access public --tag "$dist_tag"
-            fi
-          done
+        run: node scripts/release-publish.mjs "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/release"
 
   github-release:
     needs: publish
