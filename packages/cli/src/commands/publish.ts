@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgsStrict } from "../args.js";
-import { CliError } from "../errors.js";
+import { CliError, cannotWrite } from "../errors.js";
 import {
   ApiError,
   DEFAULT_PROFILE,
-  isObject,
+  findHostKey,
   PlatformClient,
   platformHost,
   resolveToken,
@@ -15,6 +15,8 @@ import {
   type ResolvedToken,
   type UploadFile,
 } from "../platform/client.js";
+import { withFileLock, writeFileAtomic } from "../platform/safe-write.js";
+import { isObject } from "../platform/shapes.js";
 import {
   isDeckPdf,
   isPrivateName,
@@ -212,7 +214,7 @@ export function readState(dir: string): DeckState {
   if (!existsSync(file)) return { decks: {} };
   try {
     const data: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (!isObject(data)) return { decks: {} };
+    if (!isObject(data)) throw new Error("the top level is not an object");
     return { ...data, decks: isObject(data.decks) ? (data.decks as Record<string, DeckEntry>) : {} };
   } catch {
     throw new CliError(2, `${file} could not be read; fix or delete it`);
@@ -220,12 +222,21 @@ export function readState(dir: string): DeckState {
 }
 
 function writeState(dir: string, state: DeckState): void {
-  const file = statePath(dir);
-  mkdirSync(join(resolve(dir), ".banger"), { recursive: true });
-  // Renamed over the file so a publish running at the same time never reads half of it.
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`);
-  renameSync(temp, file);
+  writeFileAtomic(statePath(dir), `${JSON.stringify(state, null, 2)}\n`);
+}
+
+/** Reads, changes and writes the record file while `deck.json.lock` is held; `change` returns whether the file is to be written. */
+function updateState(dir: string, change: (state: DeckState) => boolean): void {
+  const folder = join(resolve(dir), ".banger");
+  try {
+    mkdirSync(folder, { recursive: true });
+  } catch (error) {
+    throw cannotWrite(folder, error);
+  }
+  withFileLock(statePath(dir), () => {
+    const state = readState(dir);
+    if (change(state)) writeState(dir, state);
+  });
 }
 
 /** The account that owns a deck record: the first path element of its url (`https://<host>/<owner>/<slug>`). */
@@ -238,14 +249,21 @@ export function deckOwner(url: unknown): string | undefined {
   }
 }
 
-const entryOf = (state: DeckState, host: string): DeckEntry | undefined => {
-  const entry = Object.hasOwn(state.decks, host) ? state.decks[host] : undefined;
+/** The `decks` entry of `host`, found under whichever spelling of the host this directory's record was saved with. */
+export function recordedEntry(state: DeckState, host: string, env: NodeJS.ProcessEnv = process.env): DeckEntry | undefined {
+  const key = findHostKey(Object.keys(state.decks), host, env);
+  const entry = key !== undefined && Object.hasOwn(state.decks, key) ? state.decks[key] : undefined;
   return isObject(entry) ? entry : undefined;
-};
+}
 
 /** The record of the deck `account` published from this directory, or `undefined`. A record of another account is never returned. */
-export function knownDeck(state: DeckState, host: string, account: string): { slug: string; url?: string } | undefined {
-  const entry = entryOf(state, host);
+export function knownDeck(
+  state: DeckState,
+  host: string,
+  account: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { slug: string; url?: string } | undefined {
+  const entry = recordedEntry(state, host, env);
   if (!entry) return undefined;
   if (isObject(entry.accounts) && Object.hasOwn(entry.accounts, account)) {
     const record = entry.accounts[account];
@@ -256,54 +274,109 @@ export function knownDeck(state: DeckState, host: string, account: string): { sl
 }
 
 /**
- * Records a published deck for `account`. The file is read again just before writing, so a record another publish wrote
+ * Records a published deck for `account`. The file is read again under the lock, so a record another publish wrote
  * during the upload is kept; only this account's record (and the older `decks[host]` fields when it owns them) changes.
+ * `options.pending` drops the retry key of that publish in the same write, when the stored key is still the one that was sent.
  */
-export function rememberDeck(dir: string, host: string, account: string, record: { slug: string; url?: unknown }): void {
-  const state = readState(dir);
-  const entry = entryOf(state, host);
-  const accounts = isObject(entry?.accounts) ? entry.accounts : {};
-  const previous = Object.hasOwn(accounts, account) ? accounts[account] : undefined;
-  const url = typeof record.url === "string" ? record.url : isObject(previous) && typeof previous.url === "string" ? previous.url : undefined;
-  const mine = { slug: record.slug, ...(url ? { url } : {}) };
-  const next: DeckEntry = {
-    ...entry,
-    accounts: Object.fromEntries([...Object.entries(accounts).filter(([name]) => name !== account), [account, mine]]),
-  };
-  if (typeof record.url === "string" && (!entry || deckOwner(entry.url) === account)) {
-    next.slug = record.slug;
-    next.url = record.url;
-  }
-  state.decks[host] = next;
-  writeState(dir, state);
+export function rememberDeck(
+  dir: string,
+  host: string,
+  account: string,
+  record: { slug: string; url?: unknown },
+  options: { pending?: { id: string; key: string }; env?: NodeJS.ProcessEnv } = {},
+): void {
+  const env = options.env ?? process.env;
+  updateState(dir, (state) => {
+    const hostKey = findHostKey(Object.keys(state.decks), host, env) ?? host;
+    const entry = recordedEntry(state, host, env);
+    const accounts = isObject(entry?.accounts) ? entry.accounts : {};
+    const previous = Object.hasOwn(accounts, account) ? accounts[account] : undefined;
+    const url = typeof record.url === "string" ? record.url : isObject(previous) && typeof previous.url === "string" ? previous.url : undefined;
+    const mine = { slug: record.slug, ...(url ? { url } : {}) };
+    const next: DeckEntry = {
+      ...entry,
+      accounts: Object.fromEntries([...Object.entries(accounts).filter(([name]) => name !== account), [account, mine]]),
+    };
+    if (typeof record.url === "string" && (!entry || deckOwner(entry.url) === account)) {
+      next.slug = record.slug;
+      next.url = record.url;
+    }
+    state.decks[hostKey] = next;
+    const { pending } = options;
+    if (pending && isObject(state.pending) && isObject(state.pending[pending.id]) && (state.pending[pending.id] as Record<string, unknown>).key === pending.key) {
+      const rest = Object.fromEntries(Object.entries(state.pending).filter(([id]) => id !== pending.id));
+      if (Object.keys(rest).length === 0) delete state.pending;
+      else state.pending = rest;
+    }
+    return true;
+  });
 }
 
 /** Drops the record of `account` that points at `slug`, for a deck that no longer exists. Returns whether one was removed. */
-function forgetDeck(dir: string, host: string, account: string, slug: string): boolean {
-  const state = readState(dir);
-  const entry = entryOf(state, host);
-  if (!entry) return false;
-  const next: DeckEntry = { ...entry };
+function forgetDeck(dir: string, host: string, account: string, slug: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (!existsSync(statePath(dir))) return false;
   let removed = false;
-  if (isObject(entry.accounts) && Object.hasOwn(entry.accounts, account)) {
-    const record = entry.accounts[account];
-    if (isObject(record) && record.slug === slug) {
-      const rest = Object.fromEntries(Object.entries(entry.accounts).filter(([name]) => name !== account));
-      if (Object.keys(rest).length === 0) delete next.accounts;
-      else next.accounts = rest;
+  updateState(dir, (state) => {
+    const entry = recordedEntry(state, host, env);
+    if (!entry) return false;
+    const hostKey = findHostKey(Object.keys(state.decks), host, env) as string;
+    const next: DeckEntry = { ...entry };
+    if (isObject(entry.accounts) && Object.hasOwn(entry.accounts, account)) {
+      const record = entry.accounts[account];
+      if (isObject(record) && record.slug === slug) {
+        const rest = Object.fromEntries(Object.entries(entry.accounts).filter(([name]) => name !== account));
+        if (Object.keys(rest).length === 0) delete next.accounts;
+        else next.accounts = rest;
+        removed = true;
+      }
+    }
+    if (entry.slug === slug && deckOwner(entry.url) === account) {
+      delete next.slug;
+      delete next.url;
       removed = true;
     }
-  }
-  if (entry.slug === slug && deckOwner(entry.url) === account) {
-    delete next.slug;
-    delete next.url;
-    removed = true;
-  }
-  if (!removed) return false;
-  if (Object.keys(next).length === 0) delete state.decks[host];
-  else state.decks[host] = next;
-  writeState(dir, state);
-  return true;
+    if (!removed) return false;
+    if (Object.keys(next).length === 0) delete state.decks[hostKey];
+    else state.decks[hostKey] = next;
+    return true;
+  });
+  return removed;
+}
+
+/** How long a retry key stays usable. The site never expires keys, so an old one could bring back a result behind someone else's newer version. */
+const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** What one publish intends, apart from its content: the account's deck on the host. Create or update does not matter; the site's key is per deck. */
+const pendingId = (host: string, account: string, slug: string): string => JSON.stringify([host, account, slug]);
+
+/** Identifies what is sent: the files (path and hash, by path), the title, the visibility and --strict. */
+function intentDigest(files: readonly { path: string; sha256: string }[], options: { title?: string; visibility?: string; strict: boolean }): string {
+  const sorted = files.map((f): [string, string] => [f.path, f.sha256]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const text = JSON.stringify({ files: sorted, title: options.title ?? null, visibility: options.visibility ?? null, strict: options.strict });
+  return createHash("sha256").update(text).digest("hex");
+}
+
+/**
+ * The idempotency key to send for the intent `id`: the one saved by an earlier run of the same content within a day (so a
+ * lost answer is picked up again), else a new one, saved before anything is sent. Entries past their day are dropped here.
+ */
+function reservePendingKey(dir: string, id: string, digest: string, now: number): string {
+  let key = "";
+  updateState(dir, (state) => {
+    const table = isObject(state.pending) ? state.pending : {};
+    const live = Object.fromEntries(
+      Object.entries(table).filter(([, item]) => isObject(item) && typeof item.key === "string" && item.key !== "" && typeof item.at === "number" && item.at <= now && now - item.at <= PENDING_TTL_MS),
+    );
+    const held = Object.hasOwn(live, id) ? (live[id] as Record<string, unknown>) : undefined;
+    if (held && held.digest === digest) {
+      key = held.key as string;
+      return false;
+    }
+    key = randomUUID();
+    state.pending = { ...live, [id]: { key, digest, at: now } };
+    return true;
+  });
+  return key;
 }
 
 /** What the first output line says, and how a failure names the account that was used. */
@@ -412,15 +485,35 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
 
   const client = new PlatformClient(host, target.token, fetchImpl);
   const createSlug = values.slug ?? (slugFrom(basename(resolve(dir))) || undefined);
+  const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  const profileFlag = target.source.kind === "profile" && target.source.name !== DEFAULT_PROFILE ? ` --profile ${target.source.name}` : "";
   let account: string | undefined;
+  let knownFrom = "";
   let updating = false;
   let updateSlug = "";
+  let sending = false;
+  let keySaved = false;
+  let slug: string | undefined;
 
   let result: DeckResult;
+  let sentKey = "";
+  let sentId: string | undefined;
   try {
-    // Which account this is decides update or create, so it is known before anything is sent.
-    account = target.username || (await client.me()).username;
-    const known = knownDeck(readState(dir), host, account);
+    // Which account this is decides update or create, so it is asked every time, before anything is sent: it also finds a bad token early.
+    account = (await client.me()).username;
+    knownFrom = account;
+    const state = readState(dir);
+    let known = knownDeck(state, host, account);
+    const saved = target.username;
+    const renamed = saved !== undefined && saved !== account;
+    if (renamed && !known) {
+      // The record made under the old name still points at this directory's deck; reading it does not write under the old name.
+      const old = knownDeck(state, host, saved);
+      if (old) {
+        known = old;
+        knownFrom = saved;
+      }
+    }
     if (values.update) {
       updating = true;
       updateSlug = values.slug ?? known?.slug ?? slugFrom(basename(resolve(dir)));
@@ -428,6 +521,20 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     } else if (known !== undefined && (values.slug === undefined || values.slug === known.slug)) {
       updating = true;
       updateSlug = known.slug;
+    }
+    if (renamed) {
+      const profileName = target.source.kind === "profile" ? target.source.name : DEFAULT_PROFILE;
+      const head = `warning: ${profileName} was saved as @${saved}; ${host} says @${account} now;`;
+      if (knownFrom !== account && updating && known && updateSlug === known.slug) {
+        process.stderr.write(
+          `${head} continuing the deck "${known.slug}" recorded under @${saved}; this publish is recorded under @${account}; to save the new name, run banger logout and banger login\n`,
+        );
+      } else {
+        knownFrom = account;
+        process.stderr.write(
+          `${head} this publish is recorded under @${account}; to update a deck made under @${saved}, run banger publish --update --slug <slug>; to save the new name, run banger logout and banger login\n`,
+        );
+      }
     }
 
     const plan = await client.beginUpload(files.map(({ path, sha256, size }) => ({ path, sha256, size })));
@@ -439,13 +546,31 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
       if (blob.sha256 !== file.sha256) throw new CliError(1, `${host} asked for ${blob.path} with a different hash than the one offered`);
       return { blob, file };
     });
-    for (const { blob, file } of blobs) await client.putBlob(blob.url, file.body, blob.method);
+    for (const { blob, file } of blobs) await client.putBlob(blob.url, file.body, typeof blob.method === "string" ? blob.method : undefined);
     const kept = files.length - plan.uploads.length;
     process.stdout.write(
       kept === 0 ? `sent ${files.length} files\n` : `sent ${plan.uploads.length} of ${files.length} files (${kept} already on ${host})\n`,
     );
-    const idempotency_key = randomUUID();
     const strict = values.strict === true;
+    slug = updating ? updateSlug : createSlug;
+    let idempotency_key: string;
+    if (slug === undefined) {
+      // Without a slug the site cannot match a resent key to a deck, so a key kept here would not help.
+      idempotency_key = randomUUID();
+    } else {
+      sentId = pendingId(host, account, slug);
+      try {
+        idempotency_key = reservePendingKey(dir, sentId, intentDigest(files, { title: values.title || undefined, visibility: values.visibility, strict }), Date.now());
+        keySaved = true;
+      } catch (error) {
+        idempotency_key = randomUUID();
+        process.stderr.write(
+          `warning: could not save the retry key in ${statePath(dir)} (${errorText(error)}); if the connection drops, check ${host} before running this again\n`,
+        );
+      }
+    }
+    sentKey = idempotency_key;
+    sending = true;
     if (updating) {
       result = await client.update(updateSlug, {
         upload_id: plan.upload_id,
@@ -481,18 +606,41 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     }
     if (error.code === "pro_required") throw new CliError(1, `${error.message}\n(--visibility unlisted needs a paid plan)`);
     if (updating && error.code === "not_found" && account) {
-      const removed = forgetDeck(dir, host, account, updateSlug);
+      let removed = false;
+      try {
+        // The record that was used to pick this deck is the one to drop, or the next run would pick it again.
+        removed = forgetDeck(dir, host, knownFrom, updateSlug);
+      } catch (forgetError) {
+        process.stderr.write(`warning: could not update ${statePath(dir)} (${errorText(forgetError)})\n`);
+      }
       throw new CliError(
         1,
-        `${error.message}\nthe deck "${updateSlug}" no longer exists under ${describe(account)}; run banger publish --slug ${updateSlug} to create it again under the same name${removed ? ` (the saved link for ${describe(account)} was removed)` : ""}`,
+        `${error.message}\nthe deck "${updateSlug}" no longer exists under ${describe(knownFrom)}; run banger publish --slug ${updateSlug} to create it again under the same name${removed ? ` (the saved link for ${describe(knownFrom)} was removed)` : ""}`,
       );
+    }
+    const unknown = sending && (error.status === 0 || error.status >= 500 || error.code === "bad_response" || error.code === "invalid_response");
+    if (unknown) {
+      const lead = "the result is unknown: ";
+      const advice = keySaved
+        ? `${lead}${host} may have saved this publish. Run the same command again; if it was saved, you get the same version and no new one is made.`
+        : slug === undefined
+          ? `${lead}${host} may have saved this publish, and the directory name gives no slug, so running it again may make a second deck. Look at your decks on ${host}, or run it again with --slug <slug>.`
+          : `${lead}${host} may have saved this publish, and the retry key could not be saved, so running it again may add a second version. Look at your deck on ${host} before running it again.`;
+      throw new CliError(1, `${host}: ${error.message}\n${advice}`);
     }
     throw new CliError(1, `${host}: ${error.message}`);
   }
 
   if (!account) throw new Error("the account is resolved before a deck is sent");
-  rememberDeck(dir, host, account, { slug: result.slug, url: result.url });
   const version = result.version === undefined ? "" : ` (version ${result.version})`;
-  process.stdout.write(`${updating ? "updated" : "published"}${version}: ${result.url}\n`);
+  // The link comes first: it is what the person needs, and the record is only a convenience for the next run.
+  process.stdout.write(`${updating ? "updated" : "published"}${version}${result.url ? `: ${result.url}` : ""}\n`);
+  try {
+    rememberDeck(dir, host, account, { slug: result.slug, url: result.url }, { pending: sentId ? { id: sentId, key: sentKey } : undefined });
+  } catch (error) {
+    process.stderr.write(
+      `warning: ${host} published the deck, but the link could not be saved in ${statePath(dir)} (${errorText(error)}); next time run: banger publish --update --slug ${result.slug}${profileFlag}\n`,
+    );
+  }
   return 0;
 }

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,10 +9,12 @@ import {
   credentialsPath,
   allStoredTokens,
   exchangeCode,
+  findHostKey,
   forgetToken,
   listProfiles,
   PlatformClient,
   platformHost,
+  quarantineCredentials,
   resolveToken,
   revokeToken,
   saveToken,
@@ -51,6 +53,59 @@ describe("platformHost", () => {
     for (const bad of ["banger.page", "http://staging.example.test", "ftp://x.test"]) {
       expect(() => platformHost({ BANGER_HOST: bad }), bad).toThrow(CliError);
     }
+  });
+
+  it("never echoes the BANGER_HOST value in its errors", () => {
+    for (const bad of ["https://me:secret@exa mple.org", "http://me:secret@staging.example.test", "ftp://me:secret@x.test"]) {
+      let message = "";
+      try {
+        platformHost({ BANGER_HOST: bad });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message, bad).not.toBe("");
+      expect(message, bad).not.toContain("secret");
+    }
+  });
+
+  it("spells one origin one way, and keeps a path (AC-RC-19)", () => {
+    for (const spelling of ["https://EXAMPLE.org:443", "https://example.org", "https://example.org/", "  https://Example.ORG//  "]) {
+      expect(platformHost({ BANGER_HOST: spelling }), spelling).toBe("https://example.org");
+    }
+    expect(platformHost({ BANGER_HOST: "https://example.org/staging/" })).toBe("https://example.org/staging");
+    expect(platformHost({ BANGER_HOST: "https://example.org:8443" })).toBe("https://example.org:8443");
+    expect(platformHost({ BANGER_HOST: "https://bücher.example" })).toBe("https://xn--bcher-kva.example");
+    expect(platformHost({ BANGER_HOST: "http://LOCALHOST:80" })).toBe("http://localhost");
+    expect(platformHost({ BANGER_HOST: "http://127.0.0.1:8787/" })).toBe("http://127.0.0.1:8787");
+  });
+
+  it("refuses user information, a query and a fragment without printing them (AC-RC-19)", () => {
+    for (const bad of ["https://user:secret@example.org", "https://token@example.org", "https://example.org?x=secret", "https://example.org/#secret"]) {
+      const error = (() => {
+        try {
+          platformHost({ BANGER_HOST: bad });
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(error, bad).toBeInstanceOf(CliError);
+      expect((error as CliError).exitCode).toBe(2);
+      expect((error as CliError).message).not.toContain("secret");
+      expect((error as CliError).message).not.toContain("token@");
+    }
+  });
+});
+
+describe("findHostKey (AC-RC-20)", () => {
+  const host = "https://example.org";
+  it("takes the exact key, else the one spelling of it, else the one BANGER_HOST was written as", () => {
+    expect(findHostKey([host, "https://Example.org:443"], host, {})).toBe(host);
+    expect(findHostKey(["https://other.test", "https://EXAMPLE.org:443"], host, {})).toBe("https://EXAMPLE.org:443");
+    expect(findHostKey(["https://other.test"], host, {})).toBeUndefined();
+    const keys = ["https://EXAMPLE.org:443", "https://Example.org"];
+    expect(findHostKey(keys, host, { BANGER_HOST: "https://Example.org/" })).toBe("https://Example.org");
+    expect(() => findHostKey(keys, host, { BANGER_HOST: "https://example.org" })).toThrow(/more than one saved record is for https:\/\/example.org: https:\/\/EXAMPLE.org:443, https:\/\/Example.org;/);
+    expect(findHostKey(["not a url", "ftp://example.org"], host, {})).toBeUndefined();
   });
 });
 
@@ -99,6 +154,22 @@ describe("credentials file", () => {
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe("PlatformClient answers that are not what was asked for (AC-RC-11)", () => {
+  const answering = (data: unknown) => new PlatformClient("https://example.test", "t", (async () => Response.json(data)) as typeof fetch);
+  it("throws bad_response, with the status and without the body", async () => {
+    const error = await answering({ nobody: "secret" }).me().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 200, code: "bad_response" });
+    expect((error as ApiError).message).not.toContain("secret");
+    await expect(answering({ upload_id: "u", uploads: "x" }).beginUpload([])).rejects.toMatchObject({ code: "bad_response" });
+    await expect(answering([]).publish({ upload_id: "u", idempotency_key: "k" })).rejects.toMatchObject({ code: "bad_response" });
+    await expect(answering({ slug: "a b" }).update("a", { upload_id: "u", idempotency_key: "k" })).rejects.toMatchObject({ code: "bad_response" });
+  });
+  it("lets unknown fields through", async () => {
+    expect(await answering({ username: "u", id: "x" }).me()).toEqual({ username: "u", id: "x" });
   });
 });
 
@@ -222,6 +293,96 @@ describe("profiles in the credentials file", () => {
       expect(tokenHeldElsewhere(HOST, "a", env)).toBe(true);
       expect(tokenHeldElsewhere(HOST, "b", env)).toBe(false);
       expect(tokenHeldElsewhere(HOST, "nope", env)).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+  it("treats a root that is not an object as unreadable, and never reads it as empty (AC-RC-18)", () => {
+    setup();
+    try {
+      for (const bad of ["[]", '"text"', "null", "3"]) {
+        write(bad);
+        expect(() => storedToken(HOST, env), bad).toThrow(CredentialsUnreadableError);
+        expect(() => saveToken(HOST, "t", "u", env), bad).toThrow(CredentialsUnreadableError);
+        expect(readFileSync(credentialsPath(env), "utf8")).toBe(bad);
+      }
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("moves an unreadable file aside only while it is still unreadable (AC-RC-18)", () => {
+    setup();
+    try {
+      expect(quarantineCredentials(env)).toBeUndefined();
+      write({ hosts: { [HOST]: { token: "t", username: "u" } } });
+      expect(quarantineCredentials(env)).toBeUndefined();
+      expect(read().hosts[HOST].token).toBe("t");
+      write("[1]");
+      const moved = quarantineCredentials(env);
+      expect(moved).toMatch(/credentials\.json\.corrupt-\d{8}T\d{6}Z$/);
+      expect(existsSync(credentialsPath(env))).toBe(false);
+      expect(readFileSync(moved as string, "utf8")).toBe("[1]");
+      expect(readdirSync(dirname(credentialsPath(env))).filter((n) => n.endsWith(".lock"))).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("keeps working on a saved key that is spelled differently, and creates the plain one when none is saved (AC-RC-20)", () => {
+    setup();
+    try {
+      const old = "https://EXAMPLE.test:443";
+      write({ hosts: { [old]: { token: "t1", username: "u1", profiles: { ci: { token: "t2" } } } } });
+      const env2 = { ...env, BANGER_HOST: HOST };
+      expect(resolveToken(HOST, undefined, env2)?.token).toBe("t1");
+      expect(tokenHeldElsewhere(HOST, "ci", env2)).toBe(false);
+      saveToken(HOST, "t3", "u3", env2, { profile: "work" });
+      expect(Object.keys(read().hosts)).toEqual([old]);
+      expect(Object.keys(read().hosts[old].profiles).sort()).toEqual(["ci", "work"]);
+      expect(forgetToken(HOST, env2, "work")).toBe(true);
+      expect(listProfiles(env2).map((r) => r.host)).toEqual([old, old]);
+      rmSync(credentialsPath(env));
+      saveToken(HOST, "t4", "u4", env2);
+      expect(Object.keys(read().hosts)).toEqual([HOST]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("refuses to pick between spellings it cannot tell apart, and picks the one BANGER_HOST was written as (AC-RC-20)", () => {
+    setup();
+    try {
+      write({ hosts: { "https://Example.test": { token: "a" }, "https://example.test:443": { token: "b" } } });
+      expect(() => resolveToken(HOST, undefined, { ...env, BANGER_HOST: HOST })).toThrow(CliError);
+      expect(resolveToken(HOST, undefined, { ...env, BANGER_HOST: "https://example.test:443" })?.token).toBe("b");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("lets guard refuse under the lock, and says what it replaced (AC-RC-13, AC-RC-23)", () => {
+    setup();
+    try {
+      saveToken(HOST, "first", "u", env, { via: "oauth", profile: "p" });
+      const seen: unknown[] = [];
+      const second = saveToken(HOST, "second", "u", env, { via: "oauth", profile: "p", guard: (existing) => seen.push(existing) });
+      expect(second).toEqual({ replaced: { token: "first", username: "u", via: "oauth" }, replacedSharedElsewhere: false });
+      expect(seen).toEqual([{ token: "first", username: "u", via: "oauth" }]);
+      expect(() =>
+        saveToken(HOST, "third", "other", env, {
+          via: "oauth",
+          profile: "p",
+          guard: (existing) => {
+            if (existing?.username !== "other") throw new CliError(2, "refused");
+          },
+        }),
+      ).toThrow("refused");
+      expect(read().hosts[HOST].profiles.p.token).toBe("second");
+      expect(existsSync(`${credentialsPath(env)}.lock`)).toBe(false);
+      saveToken(HOST, "shared", "u", env, { via: "token", profile: "q" });
+      saveToken(HOST, "shared", "u", env, { via: "oauth", profile: "p" });
+      expect(saveToken(HOST, "next", "u", env, { via: "oauth", profile: "p" }).replacedSharedElsewhere).toBe(true);
     } finally {
       cleanup();
     }

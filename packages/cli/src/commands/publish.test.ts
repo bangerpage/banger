@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,6 +57,17 @@ interface SiteOptions {
   createStatus?: number;
   /** Called while the files are being uploaded. */
   onUpload?: () => void;
+  /** Called first thing when a `POST` / `PUT` of a deck arrives. */
+  onDeckRequest?: () => void;
+  /** The n-th (from 1) `POST` / `PUT` of a deck is done and kept by the site, and its answer is lost. */
+  loseResponse?: number;
+  /** A `POST` / `PUT` that worked answers 200 with this body instead. */
+  badResult?: unknown;
+  /** `GET /api/v1/me` answers 200 with this body instead of the username. */
+  meBody?: unknown;
+  /** `POST /api/v1/uploads` fails with this status, or answers 200 with this body. */
+  uploadsStatus?: number;
+  uploadsBody?: unknown;
   /** The blobs `POST /api/v1/uploads` asks for, instead of one per file offered. */
   planUploads?: (files: PlanBlob[]) => PlanBlob[];
 }
@@ -72,6 +83,9 @@ function fakeSite(opts: SiteOptions = {}) {
   const calls: Call[] = [];
   const decks = new Set(opts.decks ?? []);
   let version = 0;
+  let writes = 0;
+  /** What the site answered to each `<user>/<slug>` and `idempotency_key`, which it answers again without making a version. */
+  const answered = new Map<string, { status: number; data: unknown }>();
   const json = (status: number, data: unknown) =>
     new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -90,31 +104,50 @@ function fakeSite(opts: SiteOptions = {}) {
       return json(200, { access_token: "bgr_oauth", token_type: "bearer", scope: "publish read" });
     }
     if (path === "/oauth/revoke") return new Response(null, { status: 200 });
-    if (path === "/api/v1/me") return opts.meStatus ? json(opts.meStatus, { error: { code: "unauthorized", message: "bad token" } }) : json(200, { username: user });
+    if (path === "/api/v1/me") return opts.meStatus ? json(opts.meStatus, { error: { code: "unauthorized", message: "bad token" } }) : json(200, opts.meBody !== undefined ? opts.meBody : { username: user });
     if (path === "/api/v1/uploads") {
+      if (opts.uploadsStatus) return json(opts.uploadsStatus, { error: { code: "unavailable", message: "uploads down" } });
+      if (opts.uploadsBody !== undefined) return json(200, opts.uploadsBody);
       const files = (body as { files: PlanBlob[] }).files;
       opts.onUpload?.();
       return json(200, { upload_id: "u1", uploads: (opts.planUploads?.(files) ?? files).map((f) => ({ path: f.path, sha256: f.sha256, method: "PUT", url: `https://example.test/api/uploads/u1/${f.sha256}?t=x` })), already_stored: 0 });
     }
     if (path.startsWith("/api/uploads/")) return new Response(null, { status: 204 });
-    if (path === "/api/v1/decks" && method === "POST") {
-      const slug = (body as { slug?: string }).slug ?? "auto-slug";
-      if (opts.createStatus) return json(opts.createStatus, { error: { code: "not_found", message: "create failed" } });
-      if (decks.has(`${user}/${slug}`)) return json(409, { error: { code: "slug_taken", message: `${slug} is taken` } });
-      decks.add(`${user}/${slug}`);
-      version = 1;
-      return json(201, { url: `https://example.test/${user}/${slug}`, slug, version });
-    }
-    if (path.startsWith("/api/v1/decks/") && method === "PUT") {
-      const slug = decodeURIComponent(path.split("/").pop()!);
-      if (opts.updateStatus === 0) throw new TypeError("fetch failed");
-      if (opts.updateStatus) {
-        const code = opts.updateCode ?? (opts.updateStatus === 403 ? "forbidden" : opts.updateStatus === 404 ? "not_found" : "unavailable");
-        return json(opts.updateStatus, { error: { code, message: "update failed" } });
-      }
-      if (!decks.has(`${user}/${slug}`)) return json(404, { error: { code: "not_found", message: "no such deck" } });
-      version += 1;
-      return json(200, { url: `https://example.test/${user}/${slug}`, slug, version });
+    const isPost = path === "/api/v1/decks" && method === "POST";
+    const isPut = path.startsWith("/api/v1/decks/") && method === "PUT";
+    if (isPost || isPut) {
+      opts.onDeckRequest?.();
+      writes += 1;
+      const slug = isPost ? (body as { slug?: string }).slug : decodeURIComponent(path.split("/").pop()!);
+      const key = (body as { idempotency_key?: string }).idempotency_key;
+      const remembered = slug !== undefined && key !== undefined ? `${user}/${slug}|${key}` : undefined;
+      const keep = (status: number, data: unknown) => {
+        if (remembered) answered.set(remembered, { status, data });
+        return json(status, data);
+      };
+      const response = ((): Response => {
+        const again = remembered ? answered.get(remembered) : undefined;
+        if (again) return json(again.status, again.data);
+        if (isPost) {
+          const created = slug ?? "auto-slug";
+          if (opts.createStatus) return json(opts.createStatus, { error: { code: "not_found", message: "create failed" } });
+          if (decks.has(`${user}/${created}`)) return json(409, { error: { code: "slug_taken", message: `${created} is taken` } });
+          decks.add(`${user}/${created}`);
+          version = 1;
+          return keep(201, { url: `https://example.test/${user}/${created}`, slug: created, version });
+        }
+        if (opts.updateStatus === 0) throw new TypeError("fetch failed");
+        if (opts.updateStatus) {
+          const code = opts.updateCode ?? (opts.updateStatus === 403 ? "forbidden" : opts.updateStatus === 404 ? "not_found" : "unavailable");
+          return json(opts.updateStatus, { error: { code, message: "update failed" } });
+        }
+        if (!decks.has(`${user}/${slug}`)) return json(404, { error: { code: "not_found", message: "no such deck" } });
+        version += 1;
+        return keep(200, { url: `https://example.test/${user}/${slug}`, slug, version });
+      })();
+      if (opts.loseResponse === writes) throw new TypeError("fetch failed");
+      if (opts.badResult !== undefined && response.ok) return json(200, opts.badResult);
+      return response;
     }
     return json(404, { error: { code: "not_found", message: "no route" } });
   }) as typeof fetch;
@@ -319,12 +352,16 @@ describe("login and logout", () => {
     expect(site.calls.some((c) => c.url.endsWith("/oauth/revoke"))).toBe(false);
   });
 
-  it("logout removes a credentials file that cannot be read", async () => {
+  it("logout moves a credentials file that cannot be read aside (AC-RC-18)", async () => {
     const file = credentialsPath();
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, "{not json");
     expect(await runLogout([], { fetchImpl: fakeSite().fetchImpl })).toBe(0);
     expect(existsSync(file)).toBe(false);
+    const moved = readdirSync(dirname(file)).filter((name) => name.startsWith("credentials.json.corrupt-"));
+    expect(moved).toHaveLength(1);
+    expect(readFileSync(join(dirname(file), moved[0]), "utf8")).toBe("{not json");
+    expect(stdoutText()).toContain(moved[0]);
   });
 
   it("logs in through the browser with PKCE and stores the token the site returns", async () => {
@@ -658,11 +695,13 @@ describe("publish with profiles", () => {
     expect(readDeckState().decks[HOST].accounts.banger).toMatchObject({ slug: "my-talk" });
   });
 
-  it("does not ask who it is when the profile saved a username, and stops when asking fails (AC-17)", async () => {
+  it("asks who it is before uploading even when the profile saved a username, and stops when asking fails (AC-17, AC-RC-10)", async () => {
     login("bgr_a", "sotarok");
     const saved = fakeSite();
     await run(saved);
-    expect(saved.calls.some((c) => c.url.endsWith("/api/v1/me"))).toBe(false);
+    const order = saved.calls.map((c) => new URL(c.url).pathname);
+    expect(order.filter((p) => p === "/api/v1/me")).toHaveLength(1);
+    expect(order.indexOf("/api/v1/me")).toBeLessThan(order.indexOf("/api/v1/uploads"));
 
     rmSync(credentialsPath());
     login("bgr_a", undefined);
@@ -734,11 +773,11 @@ describe("publish with profiles", () => {
   it("keeps the site message for a create that fails with 404 (AC-13)", async () => {
     login("bgr_a", "sotarok");
     writeDeckState({ [HOST]: { accounts: { sotarok: CURRENT("sotarok") } } });
-    const before = readFileSync(join(deck, ".banger", "deck.json"), "utf8");
+    const before = readDeckState().decks;
     const error = await failure(run(fakeSite({ createStatus: 404 }), "--slug", "other"));
     expect(error.message).toMatch(new RegExp(`^${HOST}: `));
     expect(error.message).not.toContain("no longer exists");
-    expect(readFileSync(join(deck, ".banger", "deck.json"), "utf8")).toBe(before);
+    expect(readDeckState().decks).toEqual(before);
   });
 
   it("checks pro_required before the deck-is-gone wording and keeps not_allowed plain (AC-13)", async () => {
@@ -799,7 +838,7 @@ describe("publish with profiles", () => {
     expect(error.message).toContain("no longer exists under @banger (profile banger); run banger publish --slug talk");
     expect(error.message).not.toContain("was removed");
     expect(sent(site).map((c) => c.method)).toEqual(["PUT"]);
-    expect(existsSync(join(deck, ".banger", "deck.json"))).toBe(false);
+    expect(readDeckState().decks).toEqual({});
     expect(await run(site, "--profile", "banger", "--slug", "talk")).toBe(0);
     expect(site.decks.has("banger/talk")).toBe(true);
   });
@@ -853,5 +892,324 @@ describe("publish with profiles", () => {
       ["PUT", "Bearer bgr_a"],
       ["PUT", "Bearer bgr_b"],
     ]);
+  });
+});
+
+const stderrText = () => vi.mocked(process.stderr.write).mock.calls.map((c) => String(c[0])).join("");
+const stateFile = () => join(deck, ".banger", "deck.json");
+const keysOf = (site: ReturnType<typeof fakeSite>) => sent(site).map((c) => (c.body as { idempotency_key: string }).idempotency_key);
+const pendingOf = () => (existsSync(stateFile()) ? readDeckState().pending : undefined);
+/** Replaces deck.json by a folder, so the next read or write of the record fails. */
+const breakState = () => {
+  rmSync(stateFile(), { recursive: true, force: true });
+  mkdirSync(stateFile(), { recursive: true });
+};
+
+describe("a publish that loses its answer (AC-RC-1 to AC-RC-9)", () => {
+  beforeEach(() => login("bgr_a", "sotarok"));
+
+  it("is picked up again by the same command: one version, the same link, no pending left (AC-RC-1)", async () => {
+    const site = fakeSite({ loseResponse: 1 });
+    const error = await failure(run(site));
+    expect(error).toMatchObject({ exitCode: 1 });
+    expect(error.message).toContain("the result is unknown");
+    expect(error.message).toContain("Run the same command again");
+    expect(Object.keys(pendingOf())).toHaveLength(1);
+    expect(await run(site)).toBe(0);
+    expect(stdoutText()).toContain(`published (version 1): ${HOST}/sotarok/my-talk\n`);
+    const keys = keysOf(site);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+    expect(pendingOf()).toBeUndefined();
+    expect(readDeckState().decks[HOST].accounts.sotarok).toMatchObject({ slug: "my-talk" });
+  });
+
+  it("is picked up again for an update, and for --update after a lost create (AC-RC-1)", async () => {
+    writeDeckState({ [HOST]: { accounts: { sotarok: { slug: "my-talk", url: `${HOST}/sotarok/my-talk` } } } });
+    const site = fakeSite({ loseResponse: 1, decks: ["sotarok/my-talk"] });
+    await expect(run(site)).rejects.toMatchObject({ exitCode: 1 });
+    expect(await run(site)).toBe(0);
+    expect(stdoutText()).toContain(`updated (version 1): ${HOST}/sotarok/my-talk\n`);
+    expect(new Set(keysOf(site)).size).toBe(1);
+
+    rmSync(join(deck, ".banger"), { recursive: true });
+    const created = fakeSite({ loseResponse: 1 });
+    await expect(run(created)).rejects.toMatchObject({ exitCode: 1 });
+    expect(await run(created, "--update", "--slug", "my-talk")).toBe(0);
+    expect(sent(created).map((c) => c.method)).toEqual(["POST", "PUT"]);
+    expect(new Set(keysOf(created)).size).toBe(1);
+    expect(stdoutText()).toContain("updated (version 1)");
+  });
+
+  it("prints the link first, and exits 0, when the record cannot be saved (AC-RC-2)", async () => {
+    const site = fakeSite({ onDeckRequest: breakState });
+    expect(await run(site)).toBe(0);
+    expect(stdoutText()).toContain(`published (version 1): ${HOST}/sotarok/my-talk`);
+    expect(stderrText()).toContain("banger publish --update --slug my-talk");
+    expect(stderrText()).not.toContain("--profile");
+    expect(stderrText()).not.toContain("bgr_a");
+
+    rmSync(join(deck, ".banger"), { recursive: true });
+    login("bgr_b", "banger", "work");
+    const named = fakeSite({ accounts: ACCOUNTS, onDeckRequest: breakState });
+    expect(await run(named, "--profile", "work")).toBe(0);
+    expect(stderrText()).toContain("banger publish --update --slug my-talk --profile work");
+  });
+
+  it("drops the key on success, so the same content published again is a new version; a changed key is left (AC-RC-3)", async () => {
+    const site = fakeSite();
+    expect(await run(site)).toBe(0);
+    expect(pendingOf()).toBeUndefined();
+    expect(await run(site)).toBe(0);
+    const keys = keysOf(site);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(stdoutText()).toContain("updated (version 2)");
+
+    const other = fakeSite({
+      decks: ["sotarok/my-talk"],
+      onDeckRequest: () => {
+        const state = readDeckState();
+        const id = Object.keys(state.pending)[0];
+        state.pending[id].key = "someone-elses";
+        writeFileSync(stateFile(), JSON.stringify(state));
+      },
+    });
+    expect(await run(other)).toBe(0);
+    expect(Object.values(pendingOf()).map((p) => (p as { key: string }).key)).toEqual(["someone-elses"]);
+  });
+
+  it("sends another key when the files, title, visibility or --strict differ (AC-RC-4)", async () => {
+    const changes: [string, () => void, string[]][] = [
+      ["a file", () => writeFileSync(join(deck, "assets", "a.png"), "other png"), []],
+      ["the title", () => undefined, ["--title", "New"]],
+      ["the visibility", () => undefined, ["--visibility", "unlisted"]],
+      ["--strict", () => undefined, ["--strict"]],
+    ];
+    for (const [name, change, args] of changes) {
+      rmSync(join(deck, ".banger"), { recursive: true, force: true });
+      writeFileSync(join(deck, "assets", "a.png"), "png");
+      const lost = fakeSite({ loseResponse: 1 });
+      await expect(run(lost)).rejects.toMatchObject({ exitCode: 1 });
+      change();
+      const next = fakeSite();
+      expect(await run(next, ...args), name).toBe(0);
+      expect(keysOf(next)[0], name).not.toBe(keysOf(lost)[0]);
+    }
+  });
+
+  it("does not use a key older than a day or from the future, and drops expired entries (AC-RC-4)", async () => {
+    for (const at of [Date.now() - 25 * 3600_000, Date.now() + 3600_000]) {
+      rmSync(join(deck, ".banger"), { recursive: true, force: true });
+      const lost = fakeSite({ loseResponse: 1 });
+      await expect(run(lost)).rejects.toMatchObject({ exitCode: 1 });
+      const state = readDeckState();
+      const id = Object.keys(state.pending)[0];
+      state.pending[id].at = at;
+      state.pending.stale = { key: "old", digest: "x", at: Date.now() - 48 * 3600_000 };
+      writeFileSync(stateFile(), JSON.stringify(state));
+      const next = fakeSite({ loseResponse: 1 });
+      await expect(run(next)).rejects.toMatchObject({ exitCode: 1 });
+      expect(keysOf(next)[0]).not.toBe(keysOf(lost)[0]);
+      expect(Object.keys(pendingOf())).toEqual([id]);
+    }
+  });
+
+  it("keeps no key for a new deck whose directory name gives no slug (AC-RC-5)", async () => {
+    const odd = join(root, "日本語");
+    mkdirSync(odd);
+    writeFileSync(join(odd, "index.html"), "<bang-root></bang-root>");
+    const error = await failure(runPublish([odd, "--skip-check"], fakeSite({ loseResponse: 1 }).fetchImpl));
+    expect(error).toMatchObject({ exitCode: 1 });
+    expect(error.message).toContain("second deck");
+    expect(existsSync(join(odd, ".banger", "deck.json"))).toBe(false);
+  });
+
+  it("treats a 2xx without a usable result as unknown, and a result without a url as a success (AC-RC-6)", async () => {
+    for (const badResult of [[], "text", {}, { version: 1 }, { slug: "-bad" }, { slug: 7 }]) {
+      rmSync(join(deck, ".banger"), { recursive: true, force: true });
+      const error = await failure(run(fakeSite({ badResult })));
+      expect(error, JSON.stringify(badResult)).toMatchObject({ exitCode: 1 });
+      expect(error.message).toContain("the result is unknown");
+      expect(readDeckState().decks).toEqual({});
+      expect(Object.keys(readDeckState().pending)).toHaveLength(1);
+    }
+    for (const url of [null, "", "javascript:x", 5]) {
+      rmSync(join(deck, ".banger"), { recursive: true, force: true });
+      vi.mocked(process.stdout.write).mockClear();
+      expect(await run(fakeSite({ badResult: { slug: "my-talk", version: 1, url } })), String(url)).toBe(0);
+      expect(stdoutText()).toContain("published (version 1)\n");
+      expect(stdoutText()).not.toContain("published (version 1):");
+      expect(pendingOf()).toBeUndefined();
+      expect(readDeckState().decks[HOST].accounts.sotarok).toEqual({ slug: "my-talk" });
+    }
+  });
+
+  it("goes on without a saved key, and says running again may add a version (AC-RC-7)", async () => {
+    writeFileSync(join(deck, ".banger"), "not a folder");
+    const error = await failure(run(fakeSite({ loseResponse: 1 })));
+    expect(error.message).toContain("the retry key could not be saved");
+    expect(stderrText()).toContain("could not save the retry key");
+    expect(await run(fakeSite())).toBe(0);
+    expect(stdoutText()).toContain("published (version 1)");
+  });
+
+  it("explains a lost answer only for the last request and only when it may have been kept (AC-RC-8)", async () => {
+    const record = () => writeDeckState({ [HOST]: { accounts: { sotarok: { slug: "my-talk", url: `${HOST}/sotarok/my-talk` } } } });
+    const unknown: [string, () => Promise<unknown>][] = [
+      ["no answer", async () => (record(), run(fakeSite({ updateStatus: 0, decks: ["sotarok/my-talk"] })))],
+      ["503", async () => (record(), run(fakeSite({ updateStatus: 503, decks: ["sotarok/my-talk"] })))],
+      ["a body that is not a result", async () => run(fakeSite({ badResult: {} }))],
+    ];
+    for (const [name, attempt] of unknown) {
+      rmSync(join(deck, ".banger"), { recursive: true, force: true });
+      const error = await failure(attempt());
+      expect(error.message, name).toContain("the result is unknown");
+      expect(Object.keys(pendingOf()), name).toHaveLength(1);
+    }
+    const refused: [string, () => Promise<unknown>][] = [
+      ["403", async () => (record(), run(fakeSite({ updateStatus: 403, decks: ["sotarok/my-talk"] })))],
+      ["publication_conflict", async () => (record(), run(fakeSite({ updateStatus: 409, updateCode: "publication_conflict", decks: ["sotarok/my-talk"] })))],
+      ["slug_taken", async () => run(fakeSite({ decks: ["sotarok/my-talk"] }))],
+      ["not_found", async () => (record(), run(fakeSite({ updateStatus: 404 })))],
+    ];
+    for (const [name, attempt] of refused) {
+      rmSync(join(deck, ".banger"), { recursive: true, force: true });
+      const error = await failure(attempt());
+      expect(error.message, name).not.toContain("the result is unknown");
+      expect(Object.keys(pendingOf()), name).toHaveLength(1);
+    }
+    rmSync(join(deck, ".banger"), { recursive: true, force: true });
+    const early = await failure(run(fakeSite({ uploadsStatus: 503 })));
+    expect(early.message).toBe(`${HOST}: uploads down`);
+    expect(existsSync(stateFile())).toBe(false);
+  });
+
+  it("keeps the deck-is-gone message when the record cannot be dropped (AC-RC-9)", async () => {
+    writeDeckState({ [HOST]: { accounts: { sotarok: { slug: "my-talk", url: `${HOST}/sotarok/my-talk` } } } });
+    const error = await failure(run(fakeSite({ onDeckRequest: breakState })));
+    expect(error.message).toContain('the deck "my-talk" no longer exists');
+    expect(error.message).not.toContain("was removed");
+    expect(stderrText()).toContain("warning: could not update");
+  });
+});
+
+describe("who the token belongs to (AC-RC-10, AC-RC-11, AC-RC-23)", () => {
+  const credentialsText = () => readFileSync(credentialsPath(), "utf8");
+
+  it("asks before uploading, warns about a new name, and records under it without touching the saved login (AC-RC-10)", async () => {
+    login("bgr_a", "sotarok");
+    const before = credentialsText();
+    const site = fakeSite({ accounts: { bgr_a: "renamed" } });
+    expect(await run(site, "--slug", "talk")).toBe(0);
+    const order = site.calls.map((c) => new URL(c.url).pathname);
+    expect(order.indexOf("/api/v1/me")).toBeLessThan(order.indexOf("/api/v1/uploads"));
+    expect(stderrText()).toContain("was saved as @sotarok; https://example.test says @renamed now");
+    expect(stderrText()).toContain("--update --slug <slug>");
+    expect(Object.keys(readDeckState().decks[HOST].accounts)).toEqual(["renamed"]);
+    expect(credentialsText()).toBe(before);
+  });
+
+  it("keeps updating the deck recorded under the old name, and records it under the new one (AC-RC-10)", async () => {
+    login("bgr_a", "sotarok");
+    writeDeckState({ [HOST]: { accounts: { sotarok: { slug: "q3-review" } } } });
+    const site = fakeSite({ accounts: { bgr_a: "renamed" }, decks: ["renamed/q3-review"] });
+    expect(await run(site)).toBe(0);
+    expect(sent(site).map((c) => [c.method, c.url])).toEqual([["PUT", `${HOST}/api/v1/decks/q3-review`]]);
+    expect(stderrText()).toContain("q3-review");
+    const accounts = readDeckState().decks[HOST].accounts;
+    expect(accounts.renamed).toMatchObject({ slug: "q3-review" });
+    expect(accounts.sotarok).toEqual({ slug: "q3-review" });
+  });
+
+  it("says nothing about names without a saved username or with BANGER_TOKEN, and a dry run does not ask (AC-RC-10)", async () => {
+    login("bgr_a", undefined);
+    expect(await run(fakeSite({ accounts: { bgr_a: "other" } }))).toBe(0);
+    rmSync(join(deck, ".banger"), { recursive: true });
+    rmSync(credentialsPath());
+    process.env.BANGER_TOKEN = "bgr_a";
+    expect(await run(fakeSite({ accounts: { bgr_a: "other" } }))).toBe(0);
+    expect(stderrText()).not.toContain("says @");
+    const dry = fakeSite();
+    expect(await run(dry, "--dry-run")).toBe(0);
+    expect(dry.calls).toEqual([]);
+  });
+
+  it("stops before sending when me or the upload plan has the wrong shape (AC-RC-11)", async () => {
+    login("bgr_a", "sotarok");
+    const bad = [
+      fakeSite({ meBody: {} }),
+      fakeSite({ uploadsBody: { upload_id: "u", uploads: "none" } }),
+      fakeSite({ uploadsBody: { upload_id: "u", uploads: [{ path: "index.html", sha256: "x", url: "nothing" }] } }),
+    ];
+    for (const site of bad) {
+      const error = await failure(run(site));
+      expect(error).toMatchObject({ exitCode: 1 });
+      expect(error.message).toMatch(new RegExp(`^${HOST}: `));
+      expect(sent(site)).toEqual([]);
+      expect(existsSync(stateFile())).toBe(false);
+    }
+  });
+
+  it("drops the record that chose a deck that is gone, so the next run creates (AC-RC-23)", async () => {
+    login("bgr_a", "old");
+    writeDeckState({ [HOST]: { accounts: { old: { slug: "talk" } } } });
+    const site = fakeSite({ accounts: { bgr_a: "new" } });
+    const error = await failure(run(site));
+    expect(error.message).toContain("no longer exists");
+    expect(readDeckState().decks[HOST]?.accounts?.old).toBeUndefined();
+    expect(await run(site)).toBe(0);
+    expect(sent(site).map((c) => c.method)).toEqual(["PUT", "POST"]);
+  });
+});
+
+describe("the record file (AC-RC-16, AC-RC-18, AC-RC-20, AC-RC-21)", () => {
+  beforeEach(() => login("bgr_a", "sotarok"));
+
+  it("holds no lock while it talks to the site (AC-RC-16)", async () => {
+    const seen: boolean[] = [];
+    const look = () => seen.push(existsSync(`${stateFile()}.lock`));
+    expect(await run(fakeSite({ onUpload: look, onDeckRequest: look }))).toBe(0);
+    expect(seen).toEqual([false, false]);
+    expect(existsSync(`${stateFile()}.lock`)).toBe(false);
+  });
+
+  it("does not take a record file whose top level is not an object (AC-RC-18)", async () => {
+    mkdirSync(join(deck, ".banger"), { recursive: true });
+    writeFileSync(stateFile(), "[]");
+    const site = fakeSite();
+    const error = await failure(run(site));
+    expect(error).toMatchObject({ exitCode: 2 });
+    expect(error.message).toContain("could not be read");
+    expect(sent(site)).toEqual([]);
+  });
+
+  it("writes under the one saved spelling of the host, and asks which when several fit (AC-RC-20)", async () => {
+    writeDeckState({ "https://Example.test:443": { accounts: { sotarok: { slug: "talk" } } } });
+    const site = fakeSite({ decks: ["sotarok/talk"] });
+    expect(await run(site)).toBe(0);
+    expect(sent(site).map((c) => c.method)).toEqual(["PUT"]);
+    expect(Object.keys(readDeckState().decks)).toEqual(["https://Example.test:443"]);
+
+    writeDeckState({ "https://Example.test": { accounts: { sotarok: { slug: "talk" } } }, "https://example.test:443": { accounts: { sotarok: { slug: "talk" } } } });
+    const error = await failure(run(fakeSite({ decks: ["sotarok/talk"] })));
+    expect(error).toMatchObject({ exitCode: 2 });
+    expect(error.message).toContain("https://Example.test, https://example.test:443");
+    process.env.BANGER_HOST = "https://example.test:443";
+    expect(await run(fakeSite({ decks: ["sotarok/talk"] }))).toBe(0);
+  });
+
+  it("reads and writes files without pending or of the old shape, and keeps unknown keys (AC-RC-21)", async () => {
+    mkdirSync(join(deck, ".banger"), { recursive: true });
+    writeFileSync(
+      stateFile(),
+      JSON.stringify({ decks: { [HOST]: { slug: "talk", url: `${HOST}/sotarok/talk` } }, extra: { a: 1 }, pending: { elsewhere: { key: "k", digest: "d", at: Date.now() } } }),
+    );
+    const site = fakeSite({ decks: ["sotarok/talk"] });
+    expect(await run(site)).toBe(0);
+    const state = readDeckState();
+    expect(state.extra).toEqual({ a: 1 });
+    expect(Object.keys(state.pending)).toEqual(["elsewhere"]);
+    expect(state.decks[HOST].slug).toBe("talk");
+    expect(state.decks[HOST].accounts.sotarok).toMatchObject({ slug: "talk" });
   });
 });

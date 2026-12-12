@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,14 +35,19 @@ afterEach(() => {
 });
 
 /** A site that answers `me` by token (`users`), records every call, and can be made to fail. */
-function fakeSite(users: Record<string, string>, opts: { down?: boolean; displayName?: string } = {}) {
+function fakeSite(
+  users: Record<string, string>,
+  opts: { down?: boolean; displayName?: string; meStatus?: number; revokeStatus?: number; onCall?: (path: string) => void } = {},
+) {
   const calls: { path: string; authorization: string | null; body: string }[] = [];
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
     const authorization = new Headers(init?.headers).get("authorization");
     calls.push({ path, authorization, body: String(init?.body ?? "") });
+    opts.onCall?.(path);
     if (opts.down) throw new TypeError("offline");
-    if (path === "/oauth/revoke") return new Response(null, { status: 200 });
+    if (path === "/oauth/revoke") return new Response(null, { status: opts.revokeStatus ?? 200 });
+    if (path === "/api/v1/me" && opts.meStatus) return Response.json({ error: { code: "unavailable", message: "down" } }, { status: opts.meStatus });
     const username = users[authorization?.replace("Bearer ", "") ?? ""];
     if (!username) return Response.json({ error: { code: "unauthorized", message: "bad token" } }, { status: 401 });
     return Response.json({ username, ...(opts.displayName ? { display_name: opts.displayName } : {}) });
@@ -168,14 +173,14 @@ describe("logout", () => {
     }
   });
 
-  it("says so when there is nothing to log out of, and removes an unreadable file", async () => {
+  it("says so when there is nothing to log out of, and moves an unreadable file aside", async () => {
     await runLogout(["--profile", "x"], { fetchImpl: fakeSite({}).fetchImpl });
     expect(out).toContain(`profile x is not logged in to ${HOST}`);
     mkdirSync(dirname(credentialsPath()), { recursive: true });
     writeFileSync(credentialsPath(), "{nope");
     out = "";
     await runLogout([], { fetchImpl: fakeSite({}).fetchImpl });
-    expect(out).toContain("every profile in it is gone");
+    expect(out).toContain("its tokens were not revoked");
     expect(existsSync(credentialsPath())).toBe(false);
   });
 });
@@ -232,5 +237,152 @@ describe("profiles", () => {
   it("explains an empty list (AC-7)", async () => {
     expect(await runProfiles([])).toBe(0);
     expect(out).toBe("no saved logins; run banger login\n");
+  });
+});
+
+/** Logs in through the browser: the site gives `bgr_oauth` for the code. */
+function browser(site: ReturnType<typeof fakeSite>) {
+  const open = (url: string) => {
+    const authorize = new URL(url);
+    const back = new URL(authorize.searchParams.get("redirect_uri")!);
+    back.search = new URLSearchParams({ code: "c1", state: authorize.searchParams.get("state")! }).toString();
+    void fetch(back);
+  };
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) =>
+    new URL(String(input)).pathname === "/oauth/token" ? Response.json({ access_token: "bgr_oauth" }) : site.fetchImpl(input, init)) as typeof fetch;
+  return { fetchImpl, open };
+}
+
+describe("the token a browser login made (AC-RC-12)", () => {
+  it("is revoked once when asking who it is fails, or the account is refused", async () => {
+    for (const site of [fakeSite({}), fakeSite({ bgr_oauth: "x" }, { meStatus: 503 })]) {
+      await expect(runLogin([], browser(site))).rejects.toMatchObject({ exitCode: 2 });
+      expect(site.revoked()).toEqual(["bgr_oauth"]);
+    }
+    withCredentials({ hosts: { [HOST]: { token: "a", username: "sotarok", via: "token" } } });
+    const other = fakeSite({ bgr_oauth: "banger" });
+    await expect(runLogin([], browser(other))).rejects.toMatchObject({ exitCode: 2 });
+    expect(other.revoked()).toEqual(["bgr_oauth"]);
+  });
+
+  it("is revoked when the credentials file cannot be read, or saving fails", async () => {
+    withCredentials("not an object");
+    const unreadable = fakeSite({ bgr_oauth: "sotarok" });
+    await expect(runLogin([], browser(unreadable))).rejects.toMatchObject({ name: "CredentialsUnreadableError" });
+    expect(unreadable.revoked()).toEqual(["bgr_oauth"]);
+
+    rmSync(dirname(credentialsPath()), { recursive: true });
+    writeFileSync(dirname(credentialsPath()), "a file where the folder should be");
+    const full = fakeSite({ bgr_oauth: "sotarok" });
+    await expect(runLogin([], browser(full))).rejects.toMatchObject({ exitCode: 2 });
+    expect(full.revoked()).toEqual(["bgr_oauth"]);
+  });
+
+  it("is not revoked when it was given with --token", async () => {
+    const site = fakeSite({});
+    await expect(runLogin(["--token", "typed"], { fetchImpl: site.fetchImpl })).rejects.toMatchObject({ exitCode: 2 });
+    withCredentials({ hosts: { [HOST]: { token: "a", username: "sotarok", via: "token" } } });
+    const other = fakeSite({ typed: "banger" });
+    await expect(runLogin(["--token", "typed"], { fetchImpl: other.fetchImpl })).rejects.toMatchObject({ exitCode: 2 });
+    expect(site.revoked()).toEqual([]);
+    expect(other.revoked()).toEqual([]);
+  });
+
+  it("keeps the first error and warns when the revoke fails too", async () => {
+    const site = fakeSite({}, { revokeStatus: 500 });
+    await expect(runLogin([], browser(site))).rejects.toThrow(/did not accept the token/);
+    expect(err).toContain("warning: could not revoke the new token");
+  });
+});
+
+describe("the previous token of the same account (AC-RC-13, AC-RC-23)", () => {
+  const relogin = (stored: unknown, opts: { revokeStatus?: number } = {}) => {
+    withCredentials({ hosts: { [HOST]: stored } });
+    const site = fakeSite({ bgr_oauth: "sotarok", old: "sotarok", other: "banger" }, opts);
+    return { site, done: runLogin([], browser(site)) };
+  };
+
+  it("is revoked after the new one is saved", async () => {
+    const { site, done } = relogin({ token: "old", username: "sotarok", via: "oauth" });
+    expect(await done).toBe(0);
+    expect(site.revoked()).toEqual(["old"]);
+    expect(stored().hosts[HOST].token).toBe("bgr_oauth");
+  });
+
+  it("is kept when it was typed in, has no name, is another account's, is the same string, or another login holds it", async () => {
+    const cases: [string, unknown][] = [
+      ["typed", { token: "old", username: "sotarok", via: "token" }],
+      ["no name", { token: "old", via: "oauth" }],
+      ["same string", { token: "bgr_oauth", username: "sotarok", via: "oauth" }],
+      ["shared", { token: "old", username: "sotarok", via: "oauth", profiles: { ci: { token: "old", via: "token" } } }],
+    ];
+    for (const [name, entry] of cases) {
+      const { site, done } = relogin(entry);
+      expect(await done, name).toBe(0);
+      expect(site.revoked(), name).toEqual([]);
+    }
+    const { site, done } = relogin({ token: "old", username: "banger", via: "oauth" });
+    await expect(done).rejects.toMatchObject({ exitCode: 2 });
+    expect(site.revoked()).toEqual(["bgr_oauth"]);
+  });
+
+  it("still succeeds, with a warning, when it cannot be revoked", async () => {
+    const { done } = relogin({ token: "old", username: "sotarok", via: "oauth" }, { revokeStatus: 500 });
+    expect(await done).toBe(0);
+    expect(err).toContain("warning: could not revoke the previous token");
+    expect(stored().hosts[HOST].token).toBe("bgr_oauth");
+  });
+
+  it("revokes what the login before it saved, when two browser logins follow each other", async () => {
+    expect(await runLogin([], browser(fakeSite({ bgr_oauth: "sotarok" })))).toBe(0);
+    const site = fakeSite({ bgr_second: "sotarok" });
+    const { open } = browser(site);
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) =>
+      new URL(String(input)).pathname === "/oauth/token" ? Response.json({ access_token: "bgr_second" }) : site.fetchImpl(input, init)) as typeof fetch;
+    expect(await runLogin([], { fetchImpl, open })).toBe(0);
+    expect(site.revoked()).toEqual(["bgr_oauth"]);
+    expect(stored().hosts[HOST].token).toBe("bgr_second");
+  });
+});
+
+describe("no lock while talking to the site (AC-RC-16)", () => {
+  it("leaves credentials.json.lock out of the requests", async () => {
+    const lock = `${credentialsPath()}.lock`;
+    const seen: boolean[] = [];
+    const site = fakeSite({ bgr_oauth: "sotarok", old: "sotarok" }, { onCall: (path) => path !== "/oauth/token" && seen.push(existsSync(lock)) });
+    withCredentials({ hosts: { [HOST]: { token: "old", username: "sotarok", via: "oauth" } } });
+    expect(await runLogin([], browser(site))).toBe(0);
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.every((held) => !held)).toBe(true);
+    expect(existsSync(lock)).toBe(false);
+  });
+});
+
+describe("logout of a file that cannot be read (AC-RC-18)", () => {
+  it("moves it aside as it is, with the same mode, and never over an earlier one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-13T01:02:03Z"));
+    try {
+      for (const bad of ["{nope", "[]", "null", '"text"']) {
+        mkdirSync(dirname(credentialsPath()), { recursive: true });
+        writeFileSync(credentialsPath(), bad, { mode: 0o644 });
+        out = "";
+        expect(await runLogout([], { fetchImpl: fakeSite({}).fetchImpl })).toBe(0);
+        expect(existsSync(credentialsPath())).toBe(false);
+        expect(out).toContain("were not revoked");
+        expect(out).toContain("credentials.json.corrupt-20261213T010203Z");
+      }
+      const moved = readdirSync(dirname(credentialsPath())).filter((n) => n.includes(".corrupt-")).sort();
+      expect(moved).toEqual([
+        "credentials.json.corrupt-20261213T010203Z",
+        "credentials.json.corrupt-20261213T010203Z-2",
+        "credentials.json.corrupt-20261213T010203Z-3",
+        "credentials.json.corrupt-20261213T010203Z-4",
+      ]);
+      for (const name of moved) expect(statSync(join(dirname(credentialsPath()), name)).mode & 0o777).toBe(0o600);
+      expect(readFileSync(join(dirname(credentialsPath()), moved[0]), "utf8")).toBe("{nope");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

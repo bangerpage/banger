@@ -1,6 +1,7 @@
 import { basename, dirname, resolve } from "node:path";
-import { knownDeck, readState } from "../commands/publish.js";
+import { knownDeck, readState, recordedEntry } from "../commands/publish.js";
 import { ApiError, PlatformClient, platformHost, resolveToken, selectedProfile, type DeckInfo, type Me, type ResolvedToken } from "./client.js";
+import { nonEmpty, SLUG, webUrl } from "./shapes.js";
 
 export type AccountStatus =
   | { state: "logged_in"; username: string; displayName?: string; avatarUrl?: string }
@@ -25,19 +26,6 @@ export interface StatusProviderOptions {
 export const STATUS_TTL_MS = 30_000;
 export const STATUS_TIMEOUT_MS = 3_000;
 
-const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
-const webUrl = (value: unknown): string | undefined => {
-  if (typeof value !== "string") return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const nonEmpty = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 const positiveInt = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined);
 
 function avatarOf(value: unknown, host: string): string | undefined {
@@ -110,15 +98,24 @@ export function createStatusProvider(opts: StatusProviderOptions): () => Promise
   /** The saved deck record that `account` owns; another account's record is never looked up. */
   const recordOf = (host: string, account: string): { slug: string; url?: string } | null => {
     const state = stateOf();
-    const known = state ? knownDeck(state, host, account) : undefined;
-    return known ? shape(known.slug, known.url) : null;
+    try {
+      const known = state ? knownDeck(state, host, account, env) : undefined;
+      return known ? shape(known.slug, known.url) : null;
+    } catch {
+      // Several saved spellings of the host that cannot be told apart: this display shows no record rather than the publish error.
+      return null;
+    }
   };
 
   /** The `decks[host]` record whoever owns it, only to show its link when the account is not known. */
   const shownRecord = (host: string): { slug: string; url?: string } | null => {
     const state = stateOf();
-    const entry = state && Object.hasOwn(state.decks, host) ? state.decks[host] : undefined;
-    return entry && typeof entry === "object" ? shape(entry.slug, entry.url) : null;
+    try {
+      const entry = state ? recordedEntry(state, host, env) : undefined;
+      return entry ? shape(entry.slug, entry.url) : null;
+    } catch {
+      return null;
+    }
   };
 
   const collect = async (): Promise<PresenterStatus> => {
