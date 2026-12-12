@@ -75,7 +75,6 @@ export function runProcess(command: string, args: string[], opts: ProcOptions): 
     let timedOut = false;
     let aborted = false;
     let settled = false;
-    let closed = false;
     let leftover = false;
     let outputLimit: OutputLimit | null = null;
     let received = 0;
@@ -124,11 +123,12 @@ export function runProcess(command: string, args: string[], opts: ProcOptions): 
       clearTimeout(timer);
       if (killTimer) clearTimeout(killTimer);
       opts.signal?.removeEventListener("abort", onAbort);
-      resolve({ code: outputLimit ? null : code, stdout, stderr: stderr + extra, timedOut, aborted, outputLimit, leftoverProcesses: leftover });
+      resolve({ code: outputLimit ? null : code, stdout, stderr: stderr.slice(-opts.stderrTailChars) + extra, timedOut, aborted, outputLimit, leftoverProcesses: leftover });
     };
 
     // Splits stdout into lines. A line is only held until its newline arrives, and a line past `maxLineBytes` is not held at all.
     let buf = "";
+    let bufBytes = 0;
     let skipped = 0;
     const emit = (line: string) => {
       const bytes = skipped + Buffer.byteLength(line);
@@ -137,22 +137,29 @@ export function runProcess(command: string, args: string[], opts: ProcOptions): 
     };
     const feed = (chunk: string) => {
       const max = opts.lines?.maxLineBytes ?? 0;
-      let rest = chunk;
-      for (let i = rest.indexOf("\n"); i >= 0; i = rest.indexOf("\n")) {
-        emit(buf + rest.slice(0, i));
+      let start = 0;
+      for (let i = chunk.indexOf("\n"); i >= 0; i = chunk.indexOf("\n", start)) {
+        emit(buf + chunk.slice(start, i));
         buf = "";
-        rest = rest.slice(i + 1);
+        bufBytes = 0;
+        start = i + 1;
       }
-      buf += rest;
-      if (buf.length * 3 > max && Buffer.byteLength(buf) > max) {
-        skipped += Buffer.byteLength(buf);
+      if (start < chunk.length) {
+        const rest = start === 0 ? chunk : chunk.slice(start);
+        buf += rest;
+        bufBytes += Buffer.byteLength(rest);
+      }
+      if (bufBytes > max) {
+        skipped += bufBytes;
         buf = "";
+        bufBytes = 0;
       }
     };
     const flush = () => {
       if (buf !== "" || skipped > 0) {
         const last = buf;
         buf = "";
+        bufBytes = 0;
         emit(last);
       }
     };
@@ -176,13 +183,12 @@ export function runProcess(command: string, args: string[], opts: ProcOptions): 
       else stdout += chunk;
     });
     child.stderr?.on("data", (chunk: string) => {
-      stderr = (stderr + chunk).slice(-opts.stderrTailChars);
+      stderr += chunk;
+      // Trimming only past twice the tail keeps this from copying the whole tail on every chunk.
+      if (stderr.length > opts.stderrTailChars * 2) stderr = stderr.slice(-opts.stderrTailChars);
     });
     child.on("error", (error) => finish(null, error.message));
-    child.on("close", () => {
-      closed = true;
-      onClosed();
-    });
+    child.on("close", () => onClosed());
     child.on("exit", (code) => {
       clearTimeout(timer);
       void (async () => {
@@ -190,10 +196,14 @@ export function runProcess(command: string, args: string[], opts: ProcOptions): 
         if (pgid !== undefined && groupAlive(pgid, opts.listGroup)) {
           if (termAt === null) terminate();
           const deadline = (termAt ?? Date.now()) + opts.killGraceMs + settleMs;
-          while (groupAlive(pgid, opts.listGroup) && Date.now() < deadline) await sleep(25);
+          // Each poll past a live kill(2) probe lists processes with ps, so the wait backs off.
+          for (let wait = 25; groupAlive(pgid, opts.listGroup) && Date.now() < deadline; wait = Math.min(wait * 2, 100)) await sleep(wait);
           leftover = groupAlive(pgid, opts.listGroup);
         }
-        if (!closed) await Promise.race([closedPromise, sleep(settleMs)]);
+        let settleTimer: NodeJS.Timeout | undefined;
+        const timeout = new Promise<void>((r) => (settleTimer = setTimeout(r, settleMs)));
+        await Promise.race([closedPromise, timeout]);
+        clearTimeout(settleTimer);
         child.stdout?.destroy();
         child.stderr?.destroy();
         if (opts.lines && !settled) flush();

@@ -1,5 +1,5 @@
 import { userInfo, homedir } from "node:os";
-import { CREDENTIAL_NAMES } from "./agent.js";
+import { CREDENTIAL_NAMES } from "./env-names.js";
 
 export interface ScrubContext {
   secrets: string[];

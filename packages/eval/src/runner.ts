@@ -258,16 +258,14 @@ export async function runOne(
     const rawPath = join(partial, "transcript.raw.jsonl");
     const rawFd = openSync(rawPath, "w");
     const parser = createTranscriptParser();
-    let sinkError: unknown;
-    let sinkFailed = false;
+    let sinkError: { error: unknown } | undefined;
     const onStdoutLine = (line: string) => {
-      if (sinkFailed) return;
+      if (sinkError) return;
       try {
         parser.push(line);
         writeSync(rawFd, `${line === "" ? "" : scrubText(compactTranscriptLine(line), scrub)}\n`);
       } catch (error) {
-        sinkFailed = true;
-        sinkError = error;
+        sinkError = { error };
       }
     };
     let agent: Awaited<ReturnType<AgentRunner>>;
@@ -283,19 +281,17 @@ export async function runOne(
     let facts: TranscriptFacts | null = null;
     let metrics: ReturnType<typeof scoreProcess> | null = null;
     try {
-      if (sinkFailed) throw sinkError;
+      if (sinkError) throw sinkError.error;
       const parsed = parser.finish();
       facts = parsed.facts;
       metrics = scoreProcess(parsed.events, facts, { runDirs: dirs, home: homedir(), configDirs: [configDir.dir] });
 
       const deckFile = join(run.dir, "index.html");
       const deckFound = existsSync(deckFile);
-      let leftover = agent.leftoverProcesses;
       let checkRun: Awaited<ReturnType<Exec>> | null = null;
       if (deckFound) {
         checkRun = await exec("node", [grader.bin, "check", "--json"], { cwd: run.dir, env: grade, timeoutMs: LIMITS.commandMs.check });
         if (signal.aborted || checkRun.aborted) return null;
-        if (checkRun.leftoverProcesses) leftover = true;
       }
       const deck = judgeDeckOutcome({
         deckFound,
@@ -311,17 +307,19 @@ export async function runOne(
       const check = deck.deckOutcome === "ok" && checkRun ? summarizeCheck(JSON.parse(checkRun.stdout) as CheckJson) : null;
 
       let snap: RunResult["snap"] = null;
+      let snapRes: Awaited<ReturnType<Exec>> | null = null;
       const snapDir = join(run.realDir, ".snap");
       if (deck.deckOutcome === "ok") {
         const res = await exec("node", [grader.bin, "snap", "--steps", "all", "--out-dir", snapDir], { cwd: run.dir, env: grade, timeoutMs: LIMITS.commandMs.snap });
+        snapRes = res;
         if (signal.aborted || res.aborted) return null;
-        if (res.leftoverProcesses) leftover = true;
         const files = pngsUnder(snapDir);
         snap = { exitCode: res.code, files: files.length };
         // Exit 1 with pictures means the deck's own ready failures, which `check` already reports.
         if (res.outputLimit != null || res.code === null || res.timedOut || (res.code !== 0 && res.code !== 1) || files.length === 0) extraInvalid.push("snap-failed");
       }
 
+      const leftover = [agent, checkRun, snapRes].some((r) => r?.leftoverProcesses === true);
       if (leftover) extraInvalid.push("process-leftover");
 
       const draft = findDraft(run.dir);

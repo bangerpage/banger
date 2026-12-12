@@ -1,3 +1,4 @@
+import { CREDENTIAL_NAMES } from "./env-names.js";
 import { runProcess, type OutputLimit } from "./proc.js";
 
 export const LIMITS = {
@@ -63,8 +64,6 @@ export function buildClaudeArgs(opts: { model: string; prompt: string }): string
   ];
 }
 
-export const CREDENTIAL_NAMES = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] as const;
-
 const BASE_NAMES = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "LANG", "LANGUAGE", "TZ", "TMPDIR", "XDG_CACHE_HOME"];
 const BASE_PATTERNS = [/^LC_/];
 const NET_NAMES = [
@@ -78,7 +77,7 @@ const NET_NAMES = [
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
 ];
-const NPM_NAMES = new Set(["npm_config_registry", "npm_config_cache", "npm_config_proxy", "npm_config_https_proxy", "npm_config_userconfig"]);
+const NPM_PATTERN = /^npm_config_(registry|cache|proxy|https_proxy|userconfig)$/i;
 const CHROME_NAMES = ["PLAYWRIGHT_BROWSERS_PATH", "BANGER_NO_SANDBOX"];
 
 /** Copies the listed names (and the names matching a pattern) that `base` has; nothing else of `base` comes along. */
@@ -105,17 +104,13 @@ function withRunDir(env: NodeJS.ProcessEnv, base: NodeJS.ProcessEnv, runDir: str
 
 /** npm, `claude --version`, `banger skill install` and the guard probe: no credentials. */
 export function setupEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const env = pick(base, [...BASE_NAMES, ...NET_NAMES], BASE_PATTERNS);
-  for (const [name, value] of Object.entries(base)) {
-    if (value !== undefined && NPM_NAMES.has(name.toLowerCase())) env[name] = value;
-  }
-  return env;
+  return pick(base, [...BASE_NAMES, ...NET_NAMES], [...BASE_PATTERNS, NPM_PATTERN]);
 }
 
 /** `claude -p`: the only stage that gets a credential. */
 export function generateEnv(base: NodeJS.ProcessEnv, runDir: string, configDir: { dir: string; perRun: boolean }): NodeJS.ProcessEnv {
-  const env = pick(base, [...BASE_NAMES, ...NET_NAMES, ...CHROME_NAMES, "CLAUDE_CODE_OAUTH_TOKEN"], BASE_PATTERNS);
-  if ((base.ANTHROPIC_API_KEY ?? "") !== "") env.ANTHROPIC_API_KEY = base.ANTHROPIC_API_KEY;
+  const env = pick(base, [...BASE_NAMES, ...NET_NAMES, ...CHROME_NAMES], BASE_PATTERNS);
+  for (const name of CREDENTIAL_NAMES) if ((base[name] ?? "") !== "") env[name] = base[name];
   withRunDir(env, base, runDir);
   env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
   // A subscription's credentials are tied to its config dir, so it is only moved when an API key does the signing in.
