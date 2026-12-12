@@ -11,8 +11,9 @@ const USAGE = "usage: node scripts/verify-packed.mjs <directory with the core an
 
 export function findTarballs(dir) {
   const found = {};
+  const files = readdirSync(dir);
   for (const name of ["core", "cli"]) {
-    const matches = readdirSync(dir).filter((f) => new RegExp(`^bangerpage-${name}-.+\\.tgz$`).test(f));
+    const matches = files.filter((f) => new RegExp(`^bangerpage-${name}-.+\\.tgz$`).test(f));
     if (matches.length !== 1) throw new Error(`expected exactly one bangerpage-${name}-*.tgz in ${dir}, found ${matches.length}`);
     found[name] = join(dir, matches[0]);
   }
@@ -95,8 +96,7 @@ export function verifyPacked(dir, log) {
     const snap = join(deck, "snap");
     runChecked(banger, ["snap", join(deck, "index.html"), "--out-dir", snap], opts);
     const pngs = existsSync(snap) ? readdirSync(snap).filter((f) => f.endsWith(".png")) : [];
-    const valid = pngs.filter((f) => readFileSync(join(snap, f)).subarray(0, 8).equals(PNG_SIGNATURE));
-    if (valid.length === 0) throw new Error("banger snap wrote no PNG");
+    if (!pngs.some((f) => readFileSync(join(snap, f)).subarray(0, 8).equals(PNG_SIGNATURE))) throw new Error("banger snap wrote no PNG");
     log("ok: banger snap");
   } finally {
     rmSync(tmp, { recursive: true, force: true });

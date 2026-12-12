@@ -28,7 +28,7 @@ export function newSyncId(): string {
 }
 
 export function channelNameFor(origin: string, pathname: string, syncId: string | null): string {
-  return syncId === null ? `bang:${origin}${pathname}` : `bang:${origin}${pathname}?sync=${syncId}`;
+  return `bang:${origin}${pathname}${syncId === null ? "" : `?sync=${syncId}`}`;
 }
 
 /** Keeps the audience window and the presenter window on the same state. Received states are never re-sent. */

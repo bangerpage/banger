@@ -527,11 +527,7 @@ export class BangRoot extends BangElement {
   private swipeStart: { id: number; mouse: boolean; x: number; y: number; at: number } | null = null;
   private swiped = false;
   private readonly onPointerDown = (event: PointerEvent) => {
-    if (this.helpOpen) {
-      this.swipeStart = null;
-      return;
-    }
-    if (!event.isPrimary) {
+    if (this.helpOpen || !event.isPrimary) {
       this.swipeStart = null;
       return;
     }
@@ -648,8 +644,7 @@ export class BangRoot extends BangElement {
       window.addEventListener("pointermove", this.onPointerMove);
       this.addEventListener("dragstart", this.onDragStart);
       if (typeof BroadcastChannel !== "undefined") {
-        this.syncId = syncIdOf(location.search);
-        this.openSync(this.syncId);
+        this.openSync(syncIdOf(location.search));
       }
       if (this.multilingual) document.fonts?.addEventListener("loadingdone", this.onFontsLoaded);
     }
@@ -823,6 +818,7 @@ export class BangRoot extends BangElement {
   }
 
   private openSync(syncId: string | null): void {
+    this.syncId = syncId;
     this.sync?.close();
     const sync = new PresenterSync(syncId);
     sync.onRemote((remote) => {
@@ -833,7 +829,6 @@ export class BangRoot extends BangElement {
   }
 
   private joinSync(id: string): void {
-    this.syncId = id;
     this.openSync(id);
     try {
       const url = new URL(location.href);
