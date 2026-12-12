@@ -16,7 +16,7 @@ import {
   type UploadFile,
 } from "../platform/client.js";
 import { withFileLock, writeFileAtomic } from "../platform/safe-write.js";
-import { isObject } from "../platform/shapes.js";
+import { isObject, nonEmpty, positiveInt } from "../platform/shapes.js";
 import {
   isDeckPdf,
   isPrivateName,
@@ -29,9 +29,22 @@ import {
 import { checkDeck, type CheckResult } from "./check.js";
 
 const USAGE =
-  "usage: banger publish [dir] [--slug <slug>] [--title <title>] [--visibility public|unlisted] [--strict] [--skip-check] [--dry-run] [--profile <name>] [--update]";
+  "usage: banger publish [dir] [--slug <slug>] [--title <title>] [--visibility public|unlisted] [--strict] [--skip-check] [--dry-run] [--profile <name>] [--update] [--base-version <n>]";
 
-export const LIMITS = { html: 2 * 1024 * 1024, file: 10 * 1024 * 1024, total: 50 * 1024 * 1024, files: 200 };
+export const LIMITS = { html: 2 * 1024 * 1024, file: 10 * 1024 * 1024, total: 50 * 1024 * 1024, files: 200, path: 512 };
+
+/** What banger.page accepts as a slug: 1 to 64 lower case letters, digits and hyphens, starting and ending with a letter or digit. */
+export const PUBLISH_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+
+/** Slugs banger.page keeps for its own routes. */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["embed", "og", "v", "versions", "comments", "edit", "settings"]);
+
+/** Why banger.page would not take `slug`, or `undefined` when it would. */
+export function slugProblem(slug: string): string | undefined {
+  if (!PUBLISH_SLUG.test(slug)) return "must be 1 to 64 lower case letters, digits and hyphens, starting and ending with a letter or digit";
+  if (RESERVED_SLUGS.has(slug)) return "is reserved by banger.page";
+  return undefined;
+}
 
 export interface ListedFile {
   path: string;
@@ -146,6 +159,9 @@ export function limitProblems(files: readonly { path: string; size: number }[]):
   const problems: string[] = [];
   if (files.length > LIMITS.files) problems.push(`${files.length} files; at most ${LIMITS.files} can be published`);
   for (const f of files) {
+    const shown = f.path.length > 80 ? `${f.path.slice(0, 77)}...` : f.path;
+    if (f.path.length > LIMITS.path) problems.push(`${shown} has a path of ${f.path.length} characters; at most ${LIMITS.path} are allowed`);
+    if (f.path.includes("\\")) problems.push(`${shown} has a backslash in its path; banger.page does not take it`);
     const limit = f.path === "index.html" ? LIMITS.html : LIMITS.file;
     if (f.size > limit) problems.push(`${f.path} is ${formatSize(f.size)}; the limit is ${formatSize(limit)}`);
   }
@@ -239,12 +255,21 @@ export function knownDeck(
   host: string,
   account: string,
   env: NodeJS.ProcessEnv = process.env,
-): { slug: string; url?: string } | undefined {
+): { slug: string; url?: string; id?: string; version?: number } | undefined {
   const entry = recordedEntry(state, host, env);
   if (!entry) return undefined;
   if (isObject(entry.accounts) && Object.hasOwn(entry.accounts, account)) {
     const record = entry.accounts[account];
-    if (isObject(record) && typeof record.slug === "string") return { slug: record.slug, ...(typeof record.url === "string" ? { url: record.url } : {}) };
+    if (isObject(record) && typeof record.slug === "string") {
+      const id = nonEmpty(record.id);
+      const version = positiveInt(record.version);
+      return {
+        slug: record.slug,
+        ...(typeof record.url === "string" ? { url: record.url } : {}),
+        ...(id !== undefined ? { id } : {}),
+        ...(version !== undefined ? { version } : {}),
+      };
+    }
   }
   if (typeof entry.slug === "string" && typeof entry.url === "string" && deckOwner(entry.url) === account) return { slug: entry.slug, url: entry.url };
   return undefined;
@@ -259,7 +284,7 @@ export function rememberDeck(
   dir: string,
   host: string,
   account: string,
-  record: { slug: string; url?: unknown },
+  record: { slug: string; url?: unknown; clearUrl?: boolean; id?: string; version?: number },
   options: { pending?: { id: string; key: string }; env?: NodeJS.ProcessEnv } = {},
 ): void {
   const env = options.env ?? process.env;
@@ -268,8 +293,19 @@ export function rememberDeck(
     const entry = recordedEntry(state, host, env);
     const accounts = isObject(entry?.accounts) ? entry.accounts : {};
     const previous = Object.hasOwn(accounts, account) ? accounts[account] : undefined;
-    const url = typeof record.url === "string" ? record.url : isObject(previous) && typeof previous.url === "string" ? previous.url : undefined;
-    const mine = { slug: record.slug, ...(url ? { url } : {}) };
+    // A record of another slug is another deck's: its link and id are not carried over to this one.
+    const sameDeck = isObject(previous) && previous.slug === record.slug;
+    const url =
+      typeof record.url === "string"
+        ? record.url
+        : record.clearUrl === true
+          ? undefined
+          : sameDeck && typeof previous.url === "string"
+            ? previous.url
+            : undefined;
+    const id = nonEmpty(record.id) ?? (sameDeck ? nonEmpty(previous.id) : undefined);
+    const version = positiveInt(record.version);
+    const mine = { slug: record.slug, ...(url ? { url } : {}), ...(id !== undefined ? { id } : {}), ...(version !== undefined ? { version } : {}) };
     const next: DeckEntry = {
       ...entry,
       accounts: Object.fromEntries([...Object.entries(accounts).filter(([name]) => name !== account), [account, mine]]),
@@ -277,6 +313,8 @@ export function rememberDeck(
     if (typeof record.url === "string" && (!entry || deckOwner(entry.url) === account)) {
       next.slug = record.slug;
       next.url = record.url;
+    } else if (record.clearUrl === true && entry && typeof entry.url === "string" && deckOwner(entry.url) === account) {
+      delete next.url;
     }
     state.decks[hostKey] = next;
     const { pending } = options;
@@ -324,13 +362,70 @@ function forgetDeck(dir: string, host: string, account: string, slug: string, en
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** What one publish intends, apart from its content: the account's deck on the host. Create or update does not matter; the site's key is per deck. */
-const pendingId = (host: string, account: string, slug: string): string => JSON.stringify([host, account, slug]);
+export const pendingId = (host: string, account: string, slug: string): string => JSON.stringify([host, account, slug]);
 
-/** Identifies what is sent: the files (path and hash, by path), the title, the visibility and --strict. */
-function intentDigest(files: readonly { path: string; sha256: string }[], options: { title?: string; visibility?: string; strict: boolean }): string {
+/**
+ * Identifies what is sent: the files (path and hash, by path), the title, the visibility, --strict and the version the
+ * update builds on. `base_version` is left out when there is none, so a key saved before it existed still matches.
+ */
+export function intentDigest(
+  files: readonly { path: string; sha256: string }[],
+  options: { title?: string; visibility?: string; strict: boolean; base_version?: number },
+): string {
   const sorted = files.map((f): [string, string] => [f.path, f.sha256]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const text = JSON.stringify({ files: sorted, title: options.title ?? null, visibility: options.visibility ?? null, strict: options.strict });
+  const text = JSON.stringify({
+    files: sorted,
+    title: options.title ?? null,
+    visibility: options.visibility ?? null,
+    strict: options.strict,
+    ...(options.base_version !== undefined ? { base_version: options.base_version } : {}),
+  });
   return createHash("sha256").update(text).digest("hex");
+}
+
+/** Whether a saved retry key is well formed and still within its day. */
+function livePending(item: unknown, now: number): boolean {
+  return isObject(item) && typeof item.key === "string" && item.key !== "" && typeof item.at === "number" && item.at <= now && now - item.at <= PENDING_TTL_MS;
+}
+
+/** Whether a live retry key is saved for `id` with this `digest`: the same content was sent before and its answer may have been lost. Reads only. */
+function holdsPending(state: DeckState, id: string, digest: string, now: number): boolean {
+  if (!isObject(state.pending) || !Object.hasOwn(state.pending, id)) return false;
+  const item = state.pending[id];
+  return livePending(item, now) && (item as Record<string, unknown>).digest === digest;
+}
+
+/** Drops the retry key of `id` when the saved one is still `key`. */
+export function dropPending(dir: string, id: string, key: string): void {
+  updateState(dir, (state) => {
+    if (!isObject(state.pending) || !Object.hasOwn(state.pending, id)) return false;
+    const item = state.pending[id];
+    if (!isObject(item) || item.key !== key) return false;
+    const rest = Object.fromEntries(Object.entries(state.pending).filter(([name]) => name !== id));
+    if (Object.keys(rest).length === 0) delete state.pending;
+    else state.pending = rest;
+    return true;
+  });
+}
+
+/**
+ * The version an update to a deck with editors builds on: the one this directory last published, when nobody has
+ * published since (it is the deck's current version), or when the same update was already sent and its answer lost.
+ */
+export function pickBaseVersion(current: number | undefined, recorded: number | undefined, resumes: () => boolean): number | undefined {
+  if (current === undefined || recorded === undefined) return undefined;
+  if (recorded === current) return recorded;
+  return resumes() ? recorded : undefined;
+}
+
+/** What `GET /api/v1/decks/<slug>` says, or `undefined` when it cannot be read; the answer only guides, the site's 409 is what protects. */
+async function peekDeck(client: PlatformClient, slug: string): Promise<unknown> {
+  try {
+    return await client.deck(slug);
+  } catch (error) {
+    if (error instanceof ApiError) return undefined;
+    throw error;
+  }
 }
 
 /**
@@ -341,9 +436,7 @@ function reservePendingKey(dir: string, id: string, digest: string, now: number)
   let key = "";
   updateState(dir, (state) => {
     const table = isObject(state.pending) ? state.pending : {};
-    const live = Object.fromEntries(
-      Object.entries(table).filter(([, item]) => isObject(item) && typeof item.key === "string" && item.key !== "" && typeof item.at === "number" && item.at <= now && now - item.at <= PENDING_TTL_MS),
-    );
+    const live = Object.fromEntries(Object.entries(table).filter(([, item]) => livePending(item, now)));
     const held = Object.hasOwn(live, id) ? (live[id] as Record<string, unknown>) : undefined;
     if (held && held.digest === digest) {
       key = held.key as string;
@@ -396,7 +489,7 @@ function writeLeftOut(listing: DeckListing): void {
 /** Advice from names only: it never changes what is sent. */
 function writeMentions(files: readonly DeckFile[], leftOut: readonly LeftOutFile[]): void {
   const sources: TextSource[] = files
-    .filter((f) => /\.(html|css|js|json)$/i.test(f.path))
+    .filter((f) => /\.(html|css|m?js|json)$/i.test(f.path))
     .map((f) => ({ path: f.path, text: f.body.toString("utf8") }));
   const sendable = files.map((f) => f.path).filter((path) => path !== "index.html" && !isDeckPdf(path));
   const named = mentionedPaths(sources, [...sendable, ...leftOut.map((f) => f.path)]);
@@ -420,14 +513,24 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     "dry-run": { type: "boolean" },
     profile: { type: "string" },
     update: { type: "boolean" },
+    "base-version": { type: "string" },
   });
   if (positionals.length > 1) throw new CliError(2, USAGE);
   const dir = positionals[0] ?? ".";
   if (values.visibility !== undefined && values.visibility !== "public" && values.visibility !== "unlisted") {
     throw new CliError(2, `--visibility must be public or unlisted\n${USAGE}`);
   }
-  if (values.slug !== undefined && slugFrom(values.slug) !== values.slug) {
-    throw new CliError(2, `--slug may use lower case letters, digits and single hyphens: ${values.slug}`);
+  if (values.slug !== undefined) {
+    const problem = slugProblem(values.slug);
+    if (problem) throw new CliError(2, `--slug ${problem}: ${values.slug}`);
+  }
+  let explicitBase: number | undefined;
+  if (values["base-version"] !== undefined) {
+    const text = values["base-version"];
+    explicitBase = /^[1-9][0-9]*$/.test(text) ? Number(text) : undefined;
+    if (explicitBase === undefined || !Number.isSafeInteger(explicitBase)) {
+      throw new CliError(2, `--base-version must be a positive integer: ${text}\n${USAGE}`);
+    }
   }
 
   const host = platformHost();
@@ -461,10 +564,15 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
   if (values["dry-run"] || !target) return 0;
 
   const client = new PlatformClient(host, target.token, fetchImpl);
-  const createSlug = values.slug ?? (slugFrom(basename(resolve(dir))) || undefined);
+  const derived = slugFrom(basename(resolve(dir)));
+  const derivedReserved = RESERVED_SLUGS.has(derived);
+  const dirSlug = derived === "" || derivedReserved ? undefined : derived;
+  const createSlug = values.slug ?? dirSlug;
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
   const profileFlag = target.source.kind === "profile" && target.source.name !== DEFAULT_PROFILE ? ` --profile ${target.source.name}` : "";
   let account: string | undefined;
+  let meId: string | undefined;
+  let baseVersion = explicitBase;
   let knownFrom = "";
   let updating = false;
   let updateSlug = "";
@@ -477,7 +585,9 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
   let sentId: string | undefined;
   try {
     // Which account this is decides update or create, so it is asked every time, before anything is sent: it also finds a bad token early.
-    account = (await client.me()).username;
+    const me = await client.me();
+    account = me.username;
+    meId = nonEmpty(me.id);
     knownFrom = account;
     const state = readState(dir);
     let known = knownDeck(state, host, account);
@@ -491,10 +601,25 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
         knownFrom = saved;
       }
     }
+    if (known?.id !== undefined && meId !== undefined && known.id !== meId) {
+      process.stderr.write(
+        `warning: the record of "${known.slug}" in ${statePath(dir)} was made by another account that had the name @${account} (its id differs); it is not used\n`,
+      );
+      known = undefined;
+      knownFrom = account;
+    }
     if (values.update) {
       updating = true;
-      updateSlug = values.slug ?? known?.slug ?? slugFrom(basename(resolve(dir)));
-      if (!updateSlug) throw new CliError(2, "--update needs --slug: the directory name gives no slug");
+      const found = values.slug ?? known?.slug ?? dirSlug;
+      if (!found) {
+        throw new CliError(
+          2,
+          derivedReserved
+            ? `--update needs --slug: the directory name gives "${derived}", which is reserved by banger.page`
+            : "--update needs --slug: the directory name gives no slug",
+        );
+      }
+      updateSlug = found;
     } else if (known !== undefined && (values.slug === undefined || values.slug === known.slug)) {
       updating = true;
       updateSlug = known.slug;
@@ -514,6 +639,35 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
       }
     }
 
+    if (!updating && explicitBase !== undefined) throw new CliError(2, "--base-version is for updating a deck; this run would create one");
+    const strict = values.strict === true;
+    const digestFor = (base?: number) => intentDigest(files, { title: values.title || undefined, visibility: values.visibility, strict, base_version: base });
+    if (updating && baseVersion === undefined) {
+      const info = await peekDeck(client, updateSlug);
+      if (isObject(info) && info.base_version_required === true) {
+        const current = positiveInt(info.current_version);
+        const recorded = known?.slug === updateSlug ? known.version : undefined;
+        baseVersion = pickBaseVersion(current, recorded, () => holdsPending(state, pendingId(host, account as string, updateSlug), digestFor(recorded), Date.now()));
+        if (baseVersion === undefined) {
+          const head = `${host}: the deck "${updateSlug}" has editors,`;
+          if (current === undefined) {
+            throw new CliError(1, `${head} and ${host} did not say which version is current. Look at it on ${host}, then run again with --base-version <n>`);
+          }
+          const tail = `Look at it on ${host}; to publish over it, run again with --base-version ${current}`;
+          if (recorded === undefined) {
+            throw new CliError(
+              1,
+              `${head} so an update must say which version it builds on. This directory has no record of the version you last published, and the deck is at version ${current} now. ${tail}`,
+            );
+          }
+          throw new CliError(
+            1,
+            `${host}: someone published the deck "${updateSlug}" after you: this directory last published version ${recorded}, and the deck is at version ${current} now. ${tail}`,
+          );
+        }
+      }
+    }
+
     const plan = await client.beginUpload(files.map(({ path, sha256, size }) => ({ path, sha256, size })));
     const byPath = new Map(files.map((f) => [f.path, f]));
     // The whole plan is checked before the first PUT, so a plan that does not match what was offered sends nothing.
@@ -528,7 +682,6 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     process.stdout.write(
       kept === 0 ? `sent ${files.length} files\n` : `sent ${plan.uploads.length} of ${files.length} files (${kept} already on ${host})\n`,
     );
-    const strict = values.strict === true;
     slug = updating ? updateSlug : createSlug;
     let idempotency_key: string;
     if (slug === undefined) {
@@ -537,7 +690,7 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     } else {
       sentId = pendingId(host, account, slug);
       try {
-        idempotency_key = reservePendingKey(dir, sentId, intentDigest(files, { title: values.title || undefined, visibility: values.visibility, strict }), Date.now());
+        idempotency_key = reservePendingKey(dir, sentId, digestFor(baseVersion), Date.now());
         keySaved = true;
       } catch (error) {
         idempotency_key = randomUUID();
@@ -555,6 +708,7 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
         idempotency_key,
         ...(values.title ? { title: values.title } : {}),
         ...(values.visibility ? { visibility: values.visibility } : {}),
+        ...(baseVersion !== undefined ? { base_version: baseVersion } : {}),
       });
     } else {
       result = await client.publish({
@@ -595,6 +749,36 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
         `${error.message}\nthe deck "${updateSlug}" no longer exists under ${describe(knownFrom)}; run banger publish --slug ${updateSlug} to create it again under the same name${removed ? ` (the saved link for ${describe(knownFrom)} was removed)` : ""}`,
       );
     }
+    const currentOf = isObject(error.details) ? positiveInt(error.details.current_version) : undefined;
+    if (error.code === "idempotency_conflict") {
+      if (keySaved && sentId) {
+        try {
+          dropPending(dir, sentId, sentKey);
+        } catch (dropError) {
+          process.stderr.write(`warning: could not update ${statePath(dir)} (${errorText(dropError)})\n`);
+        }
+      }
+      throw new CliError(
+        1,
+        `${host}: ${error.message}\nthe retry key saved in ${statePath(dir)} was used for a different publish, so it was dropped; nothing changed on ${host}. Run the same command again.`,
+      );
+    }
+    if (error.code === "base_version_required") {
+      const now = currentOf === undefined ? "" : `; it is at version ${currentOf} now`;
+      const how = currentOf === undefined ? "then run again with --base-version <n>" : `to publish over it, run again with --base-version ${currentOf}`;
+      throw new CliError(
+        1,
+        `${host}: ${error.message}\nthe deck has editors, so an update must say which version it builds on${now}. Look at it on ${host}; ${how}`,
+      );
+    }
+    if (error.code === "publication_conflict") {
+      if (currentOf === undefined) throw new CliError(1, `${host}: ${error.message}`);
+      const built = baseVersion === undefined ? "" : ` (this run built on version ${baseVersion})`;
+      throw new CliError(
+        1,
+        `${host}: ${error.message}\nthe deck is at version ${currentOf} now${built}. Look at it on ${host}; to publish over it, run again with --base-version ${currentOf}`,
+      );
+    }
     const unknown = sending && (error.status === 0 || error.status >= 500 || error.code === "bad_response" || error.code === "invalid_response");
     if (unknown) {
       const lead = "the result is unknown: ";
@@ -611,9 +795,20 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
   if (!account) throw new Error("the account is resolved before a deck is sent");
   const version = result.version === undefined ? "" : ` (version ${result.version})`;
   // The link comes first: it is what the person needs, and the record is only a convenience for the next run.
-  process.stdout.write(`${updating ? "updated" : "published"}${version}${result.url ? `: ${result.url}` : ""}\n`);
+  const link = result.url
+    ? `: ${result.url}`
+    : result.url_null === true
+      ? `: no share link yet; create one for this unlisted deck in its settings on ${host}`
+      : "";
+  process.stdout.write(`${updating ? "updated" : "published"}${version}${link}\n`);
   try {
-    rememberDeck(dir, host, account, { slug: result.slug, url: result.url }, { pending: sentId ? { id: sentId, key: sentKey } : undefined });
+    rememberDeck(
+      dir,
+      host,
+      account,
+      { slug: result.slug, url: result.url, clearUrl: result.url_null === true, id: meId, version: result.version },
+      { pending: sentId ? { id: sentId, key: sentKey } : undefined },
+    );
   } catch (error) {
     process.stderr.write(
       `warning: ${host} published the deck, but the link could not be saved in ${statePath(dir)} (${errorText(error)}); next time run: banger publish --update --slug ${result.slug}${profileFlag}\n`,

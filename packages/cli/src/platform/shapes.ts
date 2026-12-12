@@ -16,6 +16,8 @@ export const webUrl = (value: unknown): string | undefined => {
 
 export const nonEmpty = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 
+export const positiveInt = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined);
+
 /**
  * The parsers below look only at the fields the CLI reads, and pass any other field through, so an additive change on
  * the site does not break an older CLI.
@@ -36,10 +38,12 @@ export function parseUploadPlan(data: unknown): UploadPlan | undefined {
 export function parseDeckResult(data: unknown): DeckResult | undefined {
   if (!isObject(data) || typeof data.slug !== "string" || !SLUG.test(data.slug)) return undefined;
   const url = webUrl(data.url);
-  const { url: _url, version: _version, runtime_version: _runtime, direct_url: _direct, ...rest } = data;
+  const { url: _url, version: _version, runtime_version: _runtime, direct_url: _direct, url_null: _urlNull, ...rest } = data;
   const result: Record<string, unknown> = { ...rest, slug: data.slug };
   if (url !== undefined) result.url = url;
-  if (typeof data.version === "number" && Number.isInteger(data.version) && data.version >= 1) result.version = data.version;
+  else if (data.url === null) result.url_null = true;
+  const version = positiveInt(data.version);
+  if (version !== undefined) result.version = version;
   if (typeof data.runtime_version === "string") result.runtime_version = data.runtime_version;
   if (typeof data.direct_url === "string") result.direct_url = data.direct_url;
   return result as unknown as DeckResult;

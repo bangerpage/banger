@@ -173,6 +173,30 @@ describe("PlatformClient answers that are not what was asked for (AC-RC-11)", ()
   });
 });
 
+describe("ApiError details (AC-PC-5)", () => {
+  const failing = (error: unknown) =>
+    new PlatformClient("https://example.test", "t", (async () => Response.json({ error }, { status: 409 })) as typeof fetch);
+  const update = (client: PlatformClient) => client.update("a", { upload_id: "u", idempotency_key: "k" }).then(
+      () => {
+        throw new Error("expected a failure");
+      },
+      (e: unknown) => e as ApiError,
+    );
+  it("carries the details of the answer", async () => {
+    const error = await update(failing({ code: "publication_conflict", message: "m", details: { current_version: 7 } }));
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 409, code: "publication_conflict", message: "m", details: { current_version: 7 } });
+  });
+  it("has no details when the answer has none", async () => {
+    expect((await update(failing({ code: "publication_conflict", message: "m" }))).details).toBeUndefined();
+  });
+  it("keeps details of any shape without failing", async () => {
+    const error = await update(failing({ code: "publication_conflict", message: "m", details: "oops" }));
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.details).toBe("oops");
+  });
+});
+
 describe("profiles in the credentials file", () => {
   const HOST = "https://example.test";
   let base: string;

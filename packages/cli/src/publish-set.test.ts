@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { stopFileName } from "./capture.js";
 import { CliError } from "./errors.js";
-import { isAccepted, isDeckPdf, isPrivateName, isSnapOutput, judgeEntry, leftOutReason, mentionedPaths, parseBangerignore, readIgnoreRules, selectFile } from "./publish-set.js";
+import { ACCEPTED, isAccepted, isDeckPdf, isPrivateName, isSnapOutput, judgeEntry, leftOutReason, mentionedPaths, parseBangerignore, readIgnoreRules, selectFile } from "./publish-set.js";
 import { pageFileName } from "./workbench.js";
 
 describe("isAccepted (AC-PUB-14)", () => {
@@ -13,6 +13,13 @@ describe("isAccepted (AC-PUB-14)", () => {
     expect(isAccepted("a/b.WOFF2")).toBe(true);
     expect(isAccepted("a.html")).toBe(false);
     expect(isAccepted("constructor")).toBe(false);
+  });
+
+  it("accepts .mjs in any case, and the accepted set is the platform's table without html (AC-PC-3)", () => {
+    expect(isAccepted("a.mjs")).toBe(true);
+    expect(isAccepted("b/C.MJS")).toBe(true);
+    const platform = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".woff2", ".mp4", ".webm", ".json", ".css", ".js", ".mjs", ".pdf"];
+    expect([...ACCEPTED].sort()).toEqual(platform.sort());
   });
 
   it("treats dotfiles and node_modules as private", () => {

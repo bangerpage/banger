@@ -5,7 +5,7 @@ import { DIFF_FILE_PATTERN, parseStopFile, SHEET_FILE_PATTERN } from "./snap-nam
 
 /** The kinds of file banger.page accepts besides index.html; it decides their type from the extension. */
 export const ACCEPTED: ReadonlySet<string> = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".woff2", ".mp4", ".webm", ".json", ".css", ".js", ".pdf",
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".woff2", ".mp4", ".webm", ".json", ".css", ".js", ".mjs", ".pdf",
 ]);
 
 export type EntryVerdict = "publishable" | "private" | "not-a-file" | "not-accepted";
