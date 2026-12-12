@@ -217,4 +217,15 @@ describe("createStatusProvider", () => {
     expect((await provider(site)()).deck).toMatchObject({ state: "published" });
     expect(site.calls).toEqual(["/api/v1/me", "/api/v1/decks/my-talk"]);
   });
+
+  it("shows a record saved under an older spelling of the host, and none when several fit (AC-RC-20)", async () => {
+    login();
+    mkdirSync(join(root, "deck", ".banger"), { recursive: true });
+    const write = (decks: unknown) => writeFileSync(join(root, "deck", ".banger", "deck.json"), JSON.stringify({ decks }));
+    write({ "https://Example.test:443": { accounts: { alice: goodRecord } } });
+    expect((await provider(fakeSite())()).deck).toMatchObject({ state: "published" });
+    write({ "https://Example.test": { accounts: { alice: goodRecord } }, "https://example.test:443": { accounts: { alice: goodRecord } } });
+    expect((await provider(fakeSite())()).deck).toEqual({ state: "none" });
+    expect((await provider(fakeSite({ me: () => json(401, {}) }))()).deck).toEqual({ state: "none" });
+  });
 });

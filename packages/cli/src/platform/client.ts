@@ -1,27 +1,63 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { CliError } from "../errors.js";
+import { CliError, cannotWrite } from "../errors.js";
+import { withFileLock, writeFileAtomic } from "./safe-write.js";
+import { isObject, parseDeckResult, parseMe, parseUploadPlan } from "./shapes.js";
 
 export const DEFAULT_HOST = "https://banger.page";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
+/** `BANGER_HOST` as written (trimmed, without a trailing `/`); it picks between saved keys that differ only in spelling. */
+function rawHost(env: NodeJS.ProcessEnv): string {
+  return (env.BANGER_HOST?.trim() || DEFAULT_HOST).replace(/\/+$/, "");
+}
+
 /**
- * The banger.page origin to talk to: `BANGER_HOST` (for staging and tests) or banger.page. It must be an https URL, or
- * http on this machine, since the token goes with every request; anything else is `CliError(2)`.
+ * The banger.page origin to talk to: `BANGER_HOST` (for staging and tests) or banger.page, spelled one way (lower case,
+ * no default port, no trailing `/`) so every spelling shares one saved login and deck record. It must be an https URL,
+ * or http on this machine, since the token goes with every request; anything else is `CliError(2)`.
  */
 export function platformHost(env: NodeJS.ProcessEnv = process.env): string {
-  const host = (env.BANGER_HOST?.trim() || DEFAULT_HOST).replace(/\/+$/, "");
+  const raw = rawHost(env);
   let url: URL;
   try {
-    url = new URL(host);
+    url = new URL(raw);
   } catch {
-    throw new CliError(2, `BANGER_HOST is not a URL: ${host}`);
+    throw new CliError(2, "BANGER_HOST is not a URL");
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new CliError(2, "BANGER_HOST must not contain a user name, a password, a query or a fragment");
   }
   const secure = url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname));
-  if (!secure) throw new CliError(2, `BANGER_HOST must be an https URL (http only for this machine): ${host}`);
-  return host;
+  if (!secure) throw new CliError(2, "BANGER_HOST must be an https URL (http only for this machine)");
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+}
+
+/** What a saved key spells, written the way `platformHost` writes it; `undefined` for a key that is not a plain http(s) URL. */
+function normalizedKey(key: string): string | undefined {
+  try {
+    const url = new URL(key);
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || url.search || url.hash) return undefined;
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Which of the saved `keys` holds the record of `host`: the key equal to `host`, else the only key that spells the same
+ * origin, else (several) the one equal to what `BANGER_HOST` says as written. `undefined` when none is saved. Saved keys are
+ * never rewritten, so a CLI that spelled the key differently keeps finding its record.
+ */
+export function findHostKey(keys: readonly string[], host: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (keys.includes(host)) return host;
+  const same = keys.filter((key) => normalizedKey(key) === host);
+  if (same.length <= 1) return same[0];
+  const raw = rawHost(env);
+  if (same.includes(raw)) return raw;
+  throw new CliError(2, `more than one saved record is for ${host}: ${same.join(", ")}; set BANGER_HOST to exactly one of them, written as it is saved`);
 }
 
 export function credentialsPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -64,22 +100,23 @@ interface Credentials {
   [key: string]: unknown;
 }
 
-export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+export { isObject };
 
 function readCredentials(env: NodeJS.ProcessEnv): Credentials {
   const file = credentialsPath(env);
   if (!existsSync(file)) return { hosts: {} };
   try {
     const data: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (!isObject(data)) return { hosts: {} };
+    if (!isObject(data)) throw new CredentialsUnreadableError(file);
     return { ...data, hosts: isObject(data.hosts) ? (data.hosts as Record<string, HostEntry>) : {} };
   } catch {
     throw new CredentialsUnreadableError(file);
   }
 }
 
-function entryOf(credentials: Credentials, host: string): HostEntry {
-  const entry = Object.hasOwn(credentials.hosts, host) ? credentials.hosts[host] : undefined;
+function entryOf(credentials: Credentials, host: string, env: NodeJS.ProcessEnv): HostEntry {
+  const key = findHostKey(Object.keys(credentials.hosts), host, env);
+  const entry = key !== undefined && Object.hasOwn(credentials.hosts, key) ? credentials.hosts[key] : undefined;
   return isObject(entry) ? entry : {};
 }
 
@@ -122,70 +159,117 @@ export function selectedProfile(flag: string | undefined, env: NodeJS.ProcessEnv
 
 export class CredentialsUnreadableError extends CliError {
   constructor(readonly file: string) {
-    super(2, `${file} could not be read; run banger logout to remove it, then log in again`);
+    super(2, `${file} could not be read; run banger logout to move it aside, then log in again`);
     this.name = "CredentialsUnreadableError";
   }
 }
 
-/** Deletes the credentials file, for `banger logout` when it cannot be read. */
-export function removeCredentials(env: NodeJS.ProcessEnv = process.env): void {
-  rmSync(credentialsPath(env), { force: true });
+const utcStamp = (date: Date): string => date.toISOString().replace(/\.\d+Z$/, "Z").replace(/[-:]/g, "");
+
+/**
+ * Moves a credentials file that cannot be read aside (`credentials.json.corrupt-<UTC time>`), for `banger logout`. The file
+ * is read again under the lock: when it reads fine by now (another login replaced it) or is gone, nothing moves and the
+ * result is `undefined`. Otherwise the result is where it went.
+ */
+export function quarantineCredentials(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const file = credentialsPath(env);
+  if (!existsSync(file)) return undefined;
+  return withFileLock(file, () => {
+    try {
+      readCredentials(env);
+      return undefined;
+    } catch (error) {
+      if (!(error instanceof CredentialsUnreadableError)) throw error;
+    }
+    const base = `${file}.corrupt-${utcStamp(new Date())}`;
+    let dest = base;
+    for (let n = 2; existsSync(dest); n++) dest = `${base}-${n}`;
+    try {
+      renameSync(file, dest);
+      chmodSync(dest, 0o600);
+    } catch (error) {
+      throw cannotWrite(file, error);
+    }
+    return dest;
+  });
 }
 
 function writeCredentials(credentials: Credentials, env: NodeJS.ProcessEnv): void {
-  const file = credentialsPath(env);
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  // Written next to the file and renamed over it, so a crash mid-write cannot leave half a file.
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(credentials, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(temp, 0o600);
-  renameSync(temp, file);
+  writeFileAtomic(credentialsPath(env), `${JSON.stringify(credentials, null, 2)}\n`, 0o600);
 }
 
+export type SavedSlot = { replaced: StoredAccount | undefined; replacedSharedElsewhere: boolean };
+
+/**
+ * Saves a login. The file is read, changed and written while `<file>.lock` is held. `guard` sees the slot being replaced as
+ * it is under the lock and may throw to refuse; nothing is written then. The result says what was replaced, so the caller can
+ * revoke it, and whether another login of the same host held the same token string.
+ */
 export function saveToken(
   host: string,
   token: string,
   username: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
-  options: { profile?: string; via?: TokenVia } = {},
-): void {
-  const { profile, via } = options;
+  options: { profile?: string; via?: TokenVia; guard?: (existing: StoredAccount | undefined) => void } = {},
+): SavedSlot {
+  const { profile, via, guard } = options;
   if (profile !== undefined) assertProfileName(profile);
-  const credentials = readCredentials(env);
-  const entry = { ...entryOf(credentials, host) };
-  const account = { token, ...(username ? { username } : {}), ...(via ? { via } : {}) };
-  if (isDefaultSlot(profile)) {
-    delete entry.username;
-    delete entry.via;
-    Object.assign(entry, account);
-  } else {
-    entry.profiles = { ...profilesOf(entry), [profile as string]: account };
+  const file = credentialsPath(env);
+  try {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  } catch (error) {
+    throw cannotWrite(dirname(file), error);
   }
-  credentials.hosts[host] = entry;
-  writeCredentials(credentials, env);
+  return withFileLock(file, () => {
+    const credentials = readCredentials(env);
+    const key = findHostKey(Object.keys(credentials.hosts), host, env) ?? host;
+    const found = Object.hasOwn(credentials.hosts, key) ? credentials.hosts[key] : undefined;
+    const entry = { ...(isObject(found) ? found : {}) };
+    const replaced = slotOf(entry, profile) ?? undefined;
+    guard?.(replaced);
+    const replacedSharedElsewhere = replaced !== undefined && sharedElsewhere(entry, profile);
+    const account = { token, ...(username ? { username } : {}), ...(via ? { via } : {}) };
+    if (isDefaultSlot(profile)) {
+      delete entry.username;
+      delete entry.via;
+      Object.assign(entry, account);
+    } else {
+      entry.profiles = { ...profilesOf(entry), [profile as string]: account };
+    }
+    credentials.hosts[key] = entry;
+    writeCredentials(credentials, env);
+    return { replaced, replacedSharedElsewhere };
+  });
 }
 
 /** Forgets the login of `profile` (the default one when omitted) for `host`. Returns whether one was stored. */
 export function forgetToken(host: string, env: NodeJS.ProcessEnv = process.env, profile?: string): boolean {
-  const credentials = readCredentials(env);
-  const entry = { ...entryOf(credentials, host) };
-  if (!slotOf(entry, profile)) return false;
-  if (isDefaultSlot(profile)) {
-    delete entry.token;
-    delete entry.username;
-    delete entry.via;
-  } else {
-    const profiles = { ...profilesOf(entry) };
-    delete profiles[profile as string];
-    if (Object.keys(profiles).length === 0) delete entry.profiles;
-    else entry.profiles = profiles;
-  }
-  const remaining = validAccount(entry) !== null || Object.values(profilesOf(entry)).some((p) => validAccount(p) !== null);
-  if (remaining) credentials.hosts[host] = entry;
-  else delete credentials.hosts[host];
-  if (Object.keys(credentials.hosts).length === 0) rmSync(credentialsPath(env), { force: true });
-  else writeCredentials(credentials, env);
-  return true;
+  const file = credentialsPath(env);
+  if (!existsSync(file)) return false;
+  return withFileLock(file, () => {
+    const credentials = readCredentials(env);
+    const key = findHostKey(Object.keys(credentials.hosts), host, env);
+    if (key === undefined) return false;
+    const found = credentials.hosts[key];
+    const entry = { ...(isObject(found) ? found : {}) };
+    if (!slotOf(entry, profile)) return false;
+    if (isDefaultSlot(profile)) {
+      delete entry.token;
+      delete entry.username;
+      delete entry.via;
+    } else {
+      const profiles = { ...profilesOf(entry) };
+      delete profiles[profile as string];
+      if (Object.keys(profiles).length === 0) delete entry.profiles;
+      else entry.profiles = profiles;
+    }
+    const remaining = validAccount(entry) !== null || Object.values(profilesOf(entry)).some((p) => validAccount(p) !== null);
+    if (remaining) credentials.hosts[key] = entry;
+    else delete credentials.hosts[key];
+    if (Object.keys(credentials.hosts).length === 0) rmSync(file, { force: true });
+    else writeCredentials(credentials, env);
+    return true;
+  });
 }
 
 /**
@@ -198,13 +282,13 @@ export function resolveToken(host: string, profile: string | undefined, env: Nod
   const fromEnv = env.BANGER_TOKEN?.trim();
   if (profile === undefined) {
     if (fromEnv) return { token: fromEnv, source: { kind: "env" } };
-    const account = slotOf(entryOf(readCredentials(env), host), undefined);
+    const account = slotOf(entryOf(readCredentials(env), host, env), undefined);
     return account ? { ...account, source: { kind: "profile", name: DEFAULT_PROFILE } } : null;
   }
   if (fromEnv) {
     throw new CliError(2, `profile ${profile} is chosen and BANGER_TOKEN is set too, so it is unclear which to use; unset one of them`);
   }
-  const account = slotOf(entryOf(readCredentials(env), host), profile);
+  const account = slotOf(entryOf(readCredentials(env), host, env), profile);
   if (!account) throw new CliError(2, `profile ${profile} is not logged in to ${host}; run banger login --profile ${profile} --token <token>`);
   return { ...account, source: { kind: "profile", name: profile } };
 }
@@ -251,7 +335,7 @@ export async function revokeToken(host: string, token: string, fetchImpl: typeof
 
 /** The login stored for `host` and `profile` (the default one when omitted), ignoring `BANGER_TOKEN`. */
 export function storedAccount(host: string, profile: string | undefined, env: NodeJS.ProcessEnv = process.env): StoredAccount | null {
-  return slotOf(entryOf(readCredentials(env), host), profile);
+  return slotOf(entryOf(readCredentials(env), host, env), profile);
 }
 
 /** The token stored for `host` by `banger login`, ignoring `BANGER_TOKEN`. */
@@ -295,9 +379,8 @@ export function listProfiles(env: NodeJS.ProcessEnv = process.env): ProfileRow[]
   return rows;
 }
 
-/** Whether another login on `host` holds the same token string as `profile`; revoking it would break that one too. */
-export function tokenHeldElsewhere(host: string, profile: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
-  const entry = entryOf(readCredentials(env), host);
+/** Whether another login in `entry` holds the same token string as `profile`; revoking it would break that one too. */
+function sharedElsewhere(entry: HostEntry, profile: string | undefined): boolean {
   const own = slotOf(entry, profile)?.token.trim();
   if (!own) return false;
   const profiles = profilesOf(entry);
@@ -306,6 +389,11 @@ export function tokenHeldElsewhere(host: string, profile: string | undefined, en
     .map(([, raw]) => raw);
   if (!isDefaultSlot(profile)) others.push(entry);
   return others.some((raw) => validAccount(raw)?.token.trim() === own);
+}
+
+/** Whether another login on `host` holds the same token string as `profile`; revoking it would break that one too. */
+export function tokenHeldElsewhere(host: string, profile: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  return sharedElsewhere(entryOf(readCredentials(env), host, env), profile);
 }
 
 /** A dead network would otherwise leave publish, login and the presenter status waiting forever. */
@@ -336,7 +424,7 @@ export interface UploadPlan {
 }
 
 export interface DeckResult {
-  url: string;
+  url?: string;
   slug: string;
   version?: number;
   runtime_version?: string;
@@ -368,7 +456,7 @@ export class PlatformClient {
   ) {}
 
   me(): Promise<Me> {
-    return this.call<Me>("GET", "/api/v1/me");
+    return this.call<Me>("GET", "/api/v1/me", undefined, parseMe);
   }
 
   deck(slug: string): Promise<DeckInfo> {
@@ -376,7 +464,7 @@ export class PlatformClient {
   }
 
   beginUpload(files: UploadFile[]): Promise<UploadPlan> {
-    return this.call<UploadPlan>("POST", "/api/v1/uploads", { files });
+    return this.call<UploadPlan>("POST", "/api/v1/uploads", { files }, parseUploadPlan);
   }
 
   async putBlob(url: string, body: Uint8Array, method = "PUT"): Promise<void> {
@@ -389,14 +477,14 @@ export class PlatformClient {
   }
 
   publish(body: { upload_id: string; slug?: string; title?: string; visibility?: string; strict?: boolean; idempotency_key: string }): Promise<DeckResult> {
-    return this.call<DeckResult>("POST", "/api/v1/decks", body);
+    return this.call<DeckResult>("POST", "/api/v1/decks", body, parseDeckResult);
   }
 
   update(slug: string, body: { upload_id: string; title?: string; visibility?: string; strict?: boolean; idempotency_key: string }): Promise<DeckResult> {
-    return this.call<DeckResult>("PUT", `/api/v1/decks/${encodeURIComponent(slug)}`, body);
+    return this.call<DeckResult>("PUT", `/api/v1/decks/${encodeURIComponent(slug)}`, body, parseDeckResult);
   }
 
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async call<T>(method: string, path: string, body?: unknown, parse?: (data: unknown) => T | undefined): Promise<T> {
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.host}${path}`, {
@@ -413,11 +501,18 @@ export class PlatformClient {
       throw new ApiError(0, "network", `could not reach ${this.host}: ${(error as Error).message}`);
     }
     if (!response.ok) throw await apiError(response);
+    let data: unknown;
     try {
-      return (await response.json()) as T;
+      data = await response.json();
     } catch (error) {
       throw new ApiError(response.status, "invalid_response", `${this.host} sent a response that is not JSON: ${(error as Error).message}`);
     }
+    if (!parse) return data as T;
+    const parsed = parse(data);
+    if (parsed === undefined) {
+      throw new ApiError(response.status, "bad_response", `${this.host} answered ${method} ${path} with a body that is missing or has a wrong field`);
+    }
+    return parsed;
   }
 }
 
