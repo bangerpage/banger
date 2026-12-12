@@ -1,6 +1,6 @@
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { CliError, cannotWrite } from "./errors.js";
+import { CliError, cannotWrite, errnoOf } from "./errors.js";
 
 /** One folder's worth of output: the new files, written under `from`, and the folder they replace files in. */
 export interface StagedSet {
@@ -32,7 +32,7 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return errnoOf(error) !== "ESRCH";
   }
 }
 
@@ -40,7 +40,7 @@ async function readEntries(dir: string) {
   try {
     return await readdir(dir, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (errnoOf(error) === "ENOENT") return [];
     throw error;
   }
 }
@@ -73,6 +73,11 @@ export async function withOutputStage<T>(outDir: string, fn: (stage: OutputStage
   } finally {
     if (!keep) await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** The set for one language's folder (`sub` is "" for a deck without languages, which writes straight into `outDir`). */
+export function stagedSet(stage: OutputStage, outDir: string, sub: string, owns: (name: string) => boolean): StagedSet {
+  return { from: sub ? join(stage.dir, sub) : stage.dir, to: sub ? join(outDir, sub) : outDir, owns };
 }
 
 /** Writes `name` into the set's stage folder. A failure names the final path, not the stage's. */

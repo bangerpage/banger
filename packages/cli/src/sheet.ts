@@ -11,7 +11,7 @@ import {
   withStateDeadline,
 } from "./capture.js";
 import type { StopInfo } from "./core-package.js";
-import { commitStaged, stageFile, withOutputStage, type StagedSet } from "./output-set.js";
+import { commitStaged, stagedSet, stageFile, withOutputStage, type StagedSet } from "./output-set.js";
 import { composeGrid, pageFileName, SHEET_FILE_PATTERN, withWorkbench, type GridCell } from "./workbench.js";
 
 export const SHEET_CELLS_PER_PAGE = 20;
@@ -112,12 +112,7 @@ export async function snapSheet(file: string, opts: SheetOptions): Promise<numbe
     await withWorkbench(async (wb) => {
       await forEachLanguage(file, opts.lang, { scale: 1 }, async (session, run) => {
         const sub = run.tag !== "" ? run.language : "";
-        const dir = sub ? join(opts.outDir, sub) : opts.outDir;
-        const set: StagedSet = {
-          from: sub ? join(stage.dir, sub) : stage.dir,
-          to: dir,
-          owns: (name) => SHEET_FILE_PATTERN.test(name),
-        };
+        const set = stagedSet(stage, opts.outDir, sub, (name) => SHEET_FILE_PATTERN.test(name));
         sets.push(set);
         let page = 0;
         const writePage = async (cells: GridCell[], stops: number[]) => {
@@ -126,7 +121,7 @@ export async function snapSheet(file: string, opts: SheetOptions): Promise<numbe
           await stageFile(set, name, png);
           const range = stopRange(stops);
           const label = range.includes("-") ? `stops ${range}` : `stop ${range}`;
-          wrote.push(`wrote ${join(dir, name)} (${label}, ${cells.length} cells)\n`);
+          wrote.push(`wrote ${join(set.to, name)} (${label}, ${cells.length} cells)\n`);
         };
         let cells: GridCell[] = [];
         let stops: number[] = [];

@@ -57,7 +57,6 @@ export const STATE_TIMEOUT_MS = 60_000;
 /** Stops plus steps (the sum of `steps + 1`) the CLI renders at most. */
 export const MAX_STATES = 10_000;
 
-
 /**
  * Runtimes from before `ReadyReport.notes` have no classification, so their font messages are told apart by wording
  * (`fontsSettled` and `loadFonts` in core's base-style.ts). The CLI uses this only when a report has no `notes`; it

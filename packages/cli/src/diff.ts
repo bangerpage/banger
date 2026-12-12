@@ -17,7 +17,7 @@ import {
 } from "./capture.js";
 import type { StopInfo } from "./core-package.js";
 import { CliError } from "./errors.js";
-import { commitStaged, stageFile, withOutputStage, type StagedSet } from "./output-set.js";
+import { commitStaged, stagedSet, stageFile, withOutputStage, type StagedSet } from "./output-set.js";
 import { chunk, renderShots, truncateLabel, LABEL_FRAME_MAX } from "./sheet.js";
 import {
   compareImages,
@@ -519,19 +519,14 @@ async function compareDecks(file: string, baseline: Exclude<Baseline, { kind: "g
         }
 
         await confirmChanges(wb, changedPairs, file, baseline, language.language, tolerance);
-        const dir = language.tag !== "" ? join(opts.outDir, language.language) : opts.outDir;
-        const set: StagedSet = {
-          from: language.tag !== "" ? join(stage.dir, language.language) : stage.dir,
-          to: dir,
-          owns: (name) => DIFF_FILE_PATTERN.test(name),
-        };
+        const set = stagedSet(stage, opts.outDir, language.tag !== "" ? language.language : "", (name) => DIFF_FILE_PATTERN.test(name));
         sets.push(set);
         let page = 0;
         for (const group of chunk(changedPairs, DIFF_ROWS_PER_PAGE)) {
           const png = await composeGrid(wb, diffCells(group), 3);
           const name = pageFileName("diff", ++page);
           await stageFile(set, name, png);
-          const target = join(dir, name);
+          const target = join(set.to, name);
           images.push(target);
           pages.push({ path: target, stops: group.map((pair) => pair.afterId.index) });
         }

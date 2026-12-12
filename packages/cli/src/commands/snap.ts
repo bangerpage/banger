@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { checkLangOption, deckFile, parseArgsStrict } from "../args.js";
 import { captureState, expandStates, forEachLanguage, formatReadyFailure, parseStopFile, stopFileName } from "../capture.js";
 import { CliError } from "../errors.js";
-import { commitStaged, stageFile, withOutputStage, writeFileAtomic, type OutputStage, type StagedSet } from "../output-set.js";
+import { commitStaged, stagedSet, stageFile, withOutputStage, writeFileAtomic, type OutputStage, type StagedSet } from "../output-set.js";
 import { snapDiff } from "../diff.js";
 import { snapSheet } from "../sheet.js";
 
@@ -77,10 +77,7 @@ export async function runSnap(argv: string[]): Promise<number> {
   }
 
   const failures = new Set<string>();
-  const forEachRun = async (
-    stage: OutputStage | undefined,
-    sets: StagedSet[],
-  ): Promise<void> => {
+  const forEachRun = async (stage: OutputStage | undefined, sets: StagedSet[]): Promise<void> => {
     await forEachLanguage(file, values.lang, { scale }, async (session, run) => {
       let only;
       if (stop !== undefined) {
@@ -92,18 +89,14 @@ export async function runSnap(argv: string[]): Promise<number> {
       }
       const states = expandStates(session.path, selection, only);
       const sub = run.tag !== "" ? run.language : "";
-      const set: StagedSet | undefined = stage && {
-        from: sub ? join(stage.dir, sub) : stage.dir,
-        to: sub ? join(outDir, sub) : outDir,
-        owns: (name) => parseStopFile(name) !== null,
-      };
+      const set = stage && stagedSet(stage, outDir, sub, (name) => parseStopFile(name) !== null);
       if (set) sets.push(set);
       for (const ref of states) {
         const report = await session.goto(ref);
         for (const failure of report.failed) failures.add(`${run.tag}${formatReadyFailure(failure)}`);
         const png = await captureState(session, ref);
         if (set) await stageFile(set, stopFileName(ref.stop, ref.step), png);
-        else await writeFileAtomic((values.out as string | undefined) || join(sub ? join(outDir, sub) : outDir, stopFileName(ref.stop, ref.step)), png);
+        else await writeFileAtomic(values.out || join(sub ? join(outDir, sub) : outDir, stopFileName(ref.stop, ref.step)), png);
       }
       return undefined;
     });
