@@ -150,7 +150,7 @@ describe("languages", () => {
   });
 
   it("AC-I18N-5 the presenter window and the audience window switch together", async () => {
-    const d = await page(DECK, { query: "lang=ja", init: `window.__langMessages = []; new BroadcastChannel("bang:" + location.origin + location.pathname).addEventListener("message", (e) => { if (e.data && e.data.type === "lang") window.__langMessages.push(e.data.lang); });` });
+    const d = await page(DECK, { query: "lang=ja" });
     const popupPromise = d.context.waitForEvent("page");
     await d.page.keyboard.press("p");
     const popup = await popupPromise;
@@ -158,6 +158,15 @@ describe("languages", () => {
     await popup.waitForFunction(() => !!document.querySelector("bang-root")?.shadowRoot?.querySelector(".presenter"));
     const head = () => popup.evaluate(() => document.querySelector("bang-root")!.shadowRoot!.querySelector(".presenter-head")!.textContent!);
     expect(await head()).toContain("ja");
+    // The audience window moves to the pair's channel (named by ?sync=) when it opens the presenter.
+    const id = new URL(d.page.url()).searchParams.get("sync");
+    expect(id).toMatch(/^[0-9a-f]{16}$/);
+    await d.page.evaluate((syncId) => {
+      (window as any).__langMessages = [];
+      new BroadcastChannel(`bang:${location.origin}${location.pathname}?sync=${syncId}`).addEventListener("message", (e) => {
+        if (e.data && e.data.type === "lang") (window as any).__langMessages.push(e.data.lang);
+      });
+    }, id);
     await pressL(popup);
     await d.page.waitForFunction(() => (document.querySelector("bang-root") as any).getLanguage() === "en");
     expect(new URL(d.page.url()).searchParams.get("lang")).toBe("en");

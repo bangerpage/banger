@@ -8,6 +8,10 @@
 - `bang-stop` gains `motion` (`smooth`, `swift`, `none`): it changes only how the camera arrives at that stop, and `none` cuts. The fade of steps and of the focus spotlight stays as `bang-root`'s `motion` sets it, and the `m` key choice and a system's reduced-motion setting still win.
 - `data-step` elements gain `data-effect` (`rise`, `slide-left`, `slide-right`, `pop`): the element moves while it fades in, and export, snap, check and PDF show the finished pose. `ready()` warns about an unknown value, a `data-effect` without `data-step`, and a `bang-pen` target or a stop `focus` that is, or sits inside, an element with `data-effect`.
 - When a deck opens, the steps that the first stop hides disappear at once instead of fading out (and, with `data-effect`, sliding away) in front of the audience. This mattered most when the runtime loaded late from the CDN.
+- Elements that have not appeared yet (`data-step`, and `bang-list` items held back by `step`) no longer take Tab focus, screen-reader reading or selection in a live or presenter view. Their look and the room they take are unchanged, and export, snap, check and PDF are unchanged.
+- An `inert` you write on a `bang-frame` stays when the frame is shown. Write it in the HTML before the runtime loads; one added or removed later is not noticed.
+- The shortcut help (`?`) takes focus as a modal dialog, keeps Tab inside it, hands focus back when it closes, and no longer lets keys, swipes or flicks move the talk behind it.
+- `p` adds `?sync=<id>` to the address, so two pairs of audience and presenter windows in one browser no longer move each other. Windows without an id still follow each other, and `p` inside a deck published on banger.page works as before.
 - The labels of frames side by side always end at the same size. Before, a frame that resized or got its web font late could leave its label at a different size from its neighbours' until the next refit.
 
 ### Skill

@@ -149,6 +149,9 @@ A `bang-frame` written directly inside another `bang-frame` is a child: it sits 
 Write the children after the parent's own content (and before a `bang-free[overlay]`).
 Nesting is beta: how a parent lays out its own content may still change in a minor release.
 
+The runtime sets `inert` on every frame the camera is not showing (and on all of them in the overview) and clears it on the shown frame and its parents and children.
+An `inert` you write on a `bang-frame` is kept: write it in the HTML, before the runtime loads. An `inert` added or removed later is not noticed.
+
 | Attribute | Values | Default | Description |
 | --- | --- | --- | --- |
 | `at` | string | `0,0` | Grid position as "col,row" (integers from 0). In a child frame, counted in the parent's cells (the grid its `span` makes). |

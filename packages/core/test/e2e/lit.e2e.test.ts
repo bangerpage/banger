@@ -171,7 +171,7 @@ describe("data-lit", () => {
 
   it("AC-LIT-7 transitions follow the motion preference", async () => {
     const body = deck(frame(`<bang-text id="t" data-lit="1">x</bang-text>`));
-    const duration = (p: Page) => p.evaluate(() => getComputedStyle(document.querySelector("#t")!).transitionDuration);
+    const duration = (p: Page) => p.evaluate(() => getComputedStyle(document.querySelector("#t")!).transitionDuration.split(", ")[0]);
     expect(await duration(await open(body, { query: "mode=export" }))).toBe("0s");
     expect(await duration(await open(body.replace("<bang-root>", '<bang-root motion="none">'), { query: "" }))).toBe("0s");
     expect(await duration(await open(body, { query: "", reducedMotion: "reduce" }))).toBe("0s");

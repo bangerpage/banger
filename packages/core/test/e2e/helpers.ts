@@ -82,25 +82,19 @@ export interface OpenOptions {
   routes?: (page: Page) => Promise<unknown>;
 }
 
-/** Opens a fixture (or a `virtual` page) without waiting for `load`, so pending font requests do not block it. */
-export async function openDeck(
-  browser: Browser,
+/** Opens a fixture (or a `virtual` page) in an existing context, without waiting for `load`, so pending font requests do not block it. */
+export async function openDeckIn(
+  context: BrowserContext,
   server: CoreServer,
   fixture: string,
   opts: OpenOptions = {},
-): Promise<Deck> {
-  const context = await browser.newContext({
-    viewport: opts.viewport ?? { width: 1920, height: 1080 },
-    reducedMotion: opts.reducedMotion,
-    hasTouch: opts.touch,
-  });
+  sink: { warnings: string[]; errors: string[] } = { warnings: [], errors: [] },
+): Promise<Page> {
   const page = await context.newPage();
-  const warnings: string[] = [];
-  const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "warning") warnings.push(message.text());
+    if (message.type() === "warning") sink.warnings.push(message.text());
   });
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => sink.errors.push(error.message));
   if (opts.init) await page.addInitScript(opts.init);
   await opts.routes?.(page);
   await page.goto(`${server.origin}/${fixture}${opts.query ? `?${opts.query}` : ""}${opts.hash ?? ""}`, {
@@ -116,5 +110,22 @@ export async function openDeck(
     { polling: 20 },
   );
   await page.waitForTimeout(50);
-  return { page, context, warnings, errors };
+  return page;
+}
+
+/** Opens a fixture (or a `virtual` page) in a new context. */
+export async function openDeck(
+  browser: Browser,
+  server: CoreServer,
+  fixture: string,
+  opts: OpenOptions = {},
+): Promise<Deck> {
+  const context = await browser.newContext({
+    viewport: opts.viewport ?? { width: 1920, height: 1080 },
+    reducedMotion: opts.reducedMotion,
+    hasTouch: opts.touch,
+  });
+  const sink = { warnings: [] as string[], errors: [] as string[] };
+  const page = await openDeckIn(context, server, fixture, opts, sink);
+  return { page, context, warnings: sink.warnings, errors: sink.errors };
 }

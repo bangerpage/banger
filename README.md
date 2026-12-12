@@ -68,7 +68,7 @@ For a fuller deck, open `examples/showcase/index.html` (the one in the pictures 
 | Home / End | First / last stop |
 | `o` or Esc | Overview of the whole canvas |
 | Click a frame in the overview | Go to that frame |
-| `p` | Presenter window with speaker notes, kept in sync with the audience window |
+| `p` | Presenter window with speaker notes, kept in sync with the audience window (the pair stays apart from other windows of the same deck through `?sync=` in the address) |
 | `f` | Full screen |
 | `l` | Next language, in a deck with `languages` |
 | `m` | Camera motion for this viewing: smooth, swift, none in turn |
