@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,6 +17,9 @@ let server: Server;
 let host = "";
 let offered: Offered[] = [];
 let uploadCalls = 0;
+
+/** A 1x1 PNG that the loopback server serves as an external image. */
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 
 function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve) => {
@@ -35,6 +38,10 @@ beforeAll(async () => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(data === undefined ? undefined : JSON.stringify(data));
     };
+    if (path === "/pic.png") {
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(PIXEL);
+    }
     if (path === "/api/v1/me") return send(200, { username: "tester" });
     if (path === "/api/v1/uploads") {
       uploadCalls += 1;
@@ -95,5 +102,29 @@ describe("banger publish", () => {
     expect(uploadCalls).toBe(1);
     expect(offered.map((f) => f.path)).toEqual(listed(dry.stdout));
     expect(offered.map((f) => sizeText(f.size))).toEqual(rows(dry.stdout).map((r) => r.size));
+  });
+
+  it("does not stop --strict for a readable external image: banger check says nothing about it (AC-PC-17)", async () => {
+    const dir = join(work, "external-image");
+    await mkdir(dir, { recursive: true });
+    const html = (await readFile(fixture("basic.html"), "utf8")).replace(
+      "<bang-text>Banger の基本デッキ</bang-text>",
+      `<bang-text>Banger の基本デッキ</bang-text><img src="${host}/pic.png" alt="" width="1" height="1">`,
+    );
+    await writeFile(join(dir, "index.html"), html);
+    const env = {
+      BANGER_HOST: host,
+      BANGER_TOKEN: "bgr_test",
+      XDG_CONFIG_HOME: join(work, "config"),
+      BANGER_NO_UPDATE_CHECK: "1",
+    };
+    const check = await runBin(["check", "index.html"], { cwd: dir, env });
+    expect(check.code, check.stderr).toBe(0);
+    expect(check.stdout).toContain("no problems");
+
+    const before = uploadCalls;
+    const published = await runBin(["publish", dir, "--strict", "--slug", "deck"], { env });
+    expect(published.code, published.stderr).toBe(0);
+    expect(uploadCalls).toBe(before + 1);
   });
 });
