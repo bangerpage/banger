@@ -1,5 +1,3 @@
-import { readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
 import type { Page } from "playwright-core";
 import { BrowserNotFoundError, BrowserSandboxError, installHint, launchBrowser } from "./browser.js";
 import { CliError } from "./errors.js";
@@ -209,25 +207,6 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 export function readPngSize(buffer: Buffer): { width: number; height: number } | null {
   if (buffer.length < 24 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
-}
-
-/** Deletes the files directly in `dir` whose names match `pattern`; a missing `dir` is empty. */
-export async function clearPageFiles(dir: string, pattern: RegExp): Promise<string[]> {
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-  const removed: string[] = [];
-  for (const entry of entries) {
-    if (entry.isFile() && pattern.test(entry.name)) {
-      await rm(join(dir, entry.name));
-      removed.push(entry.name);
-    }
-  }
-  return removed;
 }
 
 export function pageFileName(kind: "sheet" | "diff", n: number): string {

@@ -29,14 +29,33 @@ export function installSkill(opts: InstallSkillOptions): "installed" | "updated"
     }
     if (!opts.force) throw new CliError(2, `${opts.dest} already exists and was not written by banger; pass --force to replace it`);
   }
-  // Copied next to the destination first, so a failed copy leaves the earlier install in place.
+  // Copied next to the destination first, and the earlier install moved aside rather than deleted, so a failed
+  // replacement leaves the earlier install in place.
   const staged = `${opts.dest}.banger-${process.pid}.tmp`;
+  const backup = `${opts.dest}.banger-${process.pid}.old`;
   try {
     rmSync(staged, { recursive: true, force: true });
+    rmSync(backup, { recursive: true, force: true });
     cpSync(opts.source, staged, { recursive: true });
     writeFileSync(join(staged, MARKER), `${opts.version}\n`);
-    if (exists) rmSync(opts.dest, { recursive: true, force: true });
-    renameSync(staged, opts.dest);
+    if (exists) renameSync(opts.dest, backup);
+    try {
+      renameSync(staged, opts.dest);
+    } catch (error) {
+      if (exists) {
+        try {
+          renameSync(backup, opts.dest);
+        } catch {
+          throw cannotWrite(opts.dest, `${error instanceof Error ? error.message : String(error)}; the earlier install is in ${backup}`);
+        }
+      }
+      throw error;
+    }
+    try {
+      rmSync(backup, { recursive: true, force: true });
+    } catch {
+      // The new install is in place; a leftover backup is only clutter.
+    }
   } catch (error) {
     rmSync(staged, { recursive: true, force: true });
     if (error instanceof CliError) throw error;

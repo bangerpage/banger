@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -39,5 +39,31 @@ describe("theme e2e", () => {
     const second = await snapPixel(work);
     expect(second.color).toBe("#FFFFFF");
     expect(second.stderr).toContain("warning: theme: ink #AAAAAA on paper #FFFFFF");
+  });
+
+  it("AC-CAP-21 a fontFiles entry that does not exist is a warning that fails check, not a note", async () => {
+    const dir = join(work, "font-files");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, "basic.html");
+    const themePath = join(dir, "theme.json");
+    await copyFile(fixture("basic.html"), file);
+    expect((await runBin(["theme", "init", themePath, "--from", "midnight"])).code).toBe(0);
+    const theme = JSON.parse(await readFile(themePath, "utf8")) as Record<string, unknown>;
+    await writeFile(
+      themePath,
+      JSON.stringify({ ...theme, fontDisplay: '"Missing Sans", sans-serif', fontFiles: [{ family: "Missing Sans", src: "fonts/missing.woff2" }] }),
+    );
+    expect((await runBin(["theme", "apply", themePath, file])).code).toBe(0);
+
+    const text = await runBin(["check", file]);
+    expect(text.code).toBe(1);
+    expect(text.stdout).toContain('warning: theme: the font file "fonts/missing.woff2" could not be loaded; the font stack falls back');
+    expect(text.stdout).not.toMatch(/^note:/m);
+    const json = await runBin(["check", file, "--json"]);
+    const result = JSON.parse(json.stdout) as { ok: boolean; warnings: string[]; notes: string[] };
+    expect(json.code).toBe(1);
+    expect(result.ok).toBe(false);
+    expect(result.warnings.some((w) => w.includes("fonts/missing.woff2"))).toBe(true);
+    expect(result.notes).toEqual([]);
   });
 });

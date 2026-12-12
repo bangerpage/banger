@@ -1,10 +1,10 @@
-import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, resolve } from "node:path";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import type { BrowserLaunchers } from "../browser.js";
-import { expandStates, forEachLanguage, formatReadyFailure, type StepSelection } from "../capture.js";
+import { expandStates, forEachLanguage, formatReadyFailure, withStateDeadline, type StepSelection } from "../capture.js";
 import type { ReadyFailure } from "../core-package.js";
-import { CliError, cannotWrite } from "../errors.js";
+import { CliError } from "../errors.js";
+import { writeFileAtomic } from "../output-set.js";
 
 /**
  * Writes the deck as a PDF with one 1920x1080 CSS px page per state; text stays vector.
@@ -52,25 +52,46 @@ export async function exportPdfs(
     steps?: StepSelection;
     launchers?: BrowserLaunchers;
     onWarning?: (message: string) => void;
+    stateTimeoutMs?: number;
   } = {},
 ): Promise<PdfOutcome[]> {
   const outcomes: PdfOutcome[] = [];
-  await forEachLanguage(file, opts.lang, { launchers: opts.launchers, onWarning: opts.onWarning }, async (session, run) => {
+  const captureOptions = { launchers: opts.launchers, onWarning: opts.onWarning, stateTimeoutMs: opts.stateTimeoutMs };
+  try {
+    await exportLanguages(file, opts, captureOptions, outcomes);
+  } catch (error) {
+    const written = outcomes.flatMap((outcome) => (outcome.path ? [outcome.path] : []));
+    if (error instanceof CliError && written.length > 0) {
+      throw new CliError(error.exitCode, `${error.message}\nalready written: ${written.join(", ")}`);
+    }
+    throw error;
+  }
+  return outcomes;
+}
+
+async function exportLanguages(
+  file: string,
+  opts: { lang?: string; out?: string; steps?: StepSelection },
+  captureOptions: Parameters<typeof forEachLanguage>[2],
+  outcomes: PdfOutcome[],
+): Promise<void> {
+  await forEachLanguage(file, opts.lang, captureOptions, async (session, run) => {
     const failures = new Map<string, ReadyFailure>();
-    const pages: Buffer[] = [];
+    // Each page is merged as soon as it is rendered, so only one page's PDF is held at a time.
+    const merged = await PDFDocument.create();
     for (const ref of expandStates(session.path, opts.steps ?? "last")) {
       const report = await session.goto(ref);
       for (const failure of report.failed) failures.set(formatReadyFailure(failure), failure);
-      pages.push(await session.page.pdf({ width: "1920px", height: "1080px", printBackground: true, pageRanges: "1" }));
+      const buffer = await withStateDeadline(session, ref, () =>
+        session.page.pdf({ width: "1920px", height: "1080px", printBackground: true, pageRanges: "1" }),
+      );
+      if (failures.size > 0) continue;
+      const doc = await PDFDocument.load(buffer);
+      for (const copied of await merged.copyPages(doc, doc.getPageIndices())) merged.addPage(copied);
     }
     if (failures.size > 0) {
       outcomes.push({ language: run.language, failures: [...failures.keys()] });
       return;
-    }
-    const merged = await PDFDocument.create();
-    for (const page of pages) {
-      const doc = await PDFDocument.load(page);
-      for (const copied of await merged.copyPages(doc, doc.getPageIndices())) merged.addPage(copied);
     }
     merged.setTitle(session.title);
     if (run.language !== "") merged.setLanguage(run.language);
@@ -78,13 +99,7 @@ export async function exportPdfs(
       ? resolve(opts.out)
       : defaultPdfPath(file, opts.lang !== undefined && run.language !== "" ? run.language : undefined);
     const bytes = await merged.save();
-    try {
-      await mkdir(dirname(out), { recursive: true });
-      await writeFile(out, bytes);
-    } catch (error) {
-      throw cannotWrite(out, error);
-    }
+    await writeFileAtomic(out, bytes);
     outcomes.push({ language: run.language, path: out, failures: [] });
   });
-  return outcomes;
 }

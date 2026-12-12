@@ -1,8 +1,8 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { checkLangOption, deckFile, parseArgsStrict } from "../args.js";
-import { captureState, clearStopFiles, expandStates, forEachLanguage, formatReadyFailure, stopFileName } from "../capture.js";
-import { CliError, cannotWrite } from "../errors.js";
+import { captureState, expandStates, forEachLanguage, formatReadyFailure, parseStopFile, stopFileName } from "../capture.js";
+import { CliError } from "../errors.js";
+import { commitStaged, stageFile, withOutputStage, writeFileAtomic, type OutputStage, type StagedSet } from "../output-set.js";
 import { snapDiff } from "../diff.js";
 import { snapSheet } from "../sheet.js";
 
@@ -77,33 +77,46 @@ export async function runSnap(argv: string[]): Promise<number> {
   }
 
   const failures = new Set<string>();
-  await forEachLanguage(file, values.lang, { scale }, async (session, run) => {
-    let only;
-    if (stop !== undefined) {
-      const info = session.path[stop];
-      if (!info) throw new CliError(2, `--stop ${stop} is out of range (the deck has ${session.path.length} stops)`);
-      const step = stepArg === "last" ? info.steps : stepArg;
-      if (step > info.steps) throw new CliError(2, `--step ${step} is out of range (stop ${stop} has ${info.steps} steps)`);
-      only = { stop, step };
-    }
-    const states = expandStates(session.path, selection, only);
-    const single = only !== undefined;
-    const dir = run.tag !== "" ? join(outDir, run.language) : outDir;
-    if (!single) await clearStopFiles(dir);
-    for (const ref of states) {
-      const report = await session.goto(ref);
-      for (const failure of report.failed) failures.add(`${run.tag}${formatReadyFailure(failure)}`);
-      const png = await captureState(session, ref);
-      const target = (single && values.out) || join(dir, stopFileName(ref.stop, ref.step));
-      try {
-        await mkdir(dirname(target), { recursive: true });
-        await writeFile(target, png);
-      } catch (error) {
-        throw cannotWrite(target, error);
+  const forEachRun = async (
+    stage: OutputStage | undefined,
+    sets: StagedSet[],
+  ): Promise<void> => {
+    await forEachLanguage(file, values.lang, { scale }, async (session, run) => {
+      let only;
+      if (stop !== undefined) {
+        const info = session.path[stop];
+        if (!info) throw new CliError(2, `--stop ${stop} is out of range (the deck has ${session.path.length} stops)`);
+        const step = stepArg === "last" ? info.steps : stepArg;
+        if (step > info.steps) throw new CliError(2, `--step ${step} is out of range (stop ${stop} has ${info.steps} steps)`);
+        only = { stop, step };
       }
-    }
-    return undefined;
-  });
+      const states = expandStates(session.path, selection, only);
+      const sub = run.tag !== "" ? run.language : "";
+      const set: StagedSet | undefined = stage && {
+        from: sub ? join(stage.dir, sub) : stage.dir,
+        to: sub ? join(outDir, sub) : outDir,
+        owns: (name) => parseStopFile(name) !== null,
+      };
+      if (set) sets.push(set);
+      for (const ref of states) {
+        const report = await session.goto(ref);
+        for (const failure of report.failed) failures.add(`${run.tag}${formatReadyFailure(failure)}`);
+        const png = await captureState(session, ref);
+        if (set) await stageFile(set, stopFileName(ref.stop, ref.step), png);
+        else await writeFileAtomic((values.out as string | undefined) || join(sub ? join(outDir, sub) : outDir, stopFileName(ref.stop, ref.step)), png);
+      }
+      return undefined;
+    });
+  };
+  if (stop !== undefined) {
+    await forEachRun(undefined, []);
+  } else {
+    await withOutputStage(outDir, async (stage) => {
+      const sets: StagedSet[] = [];
+      await forEachRun(stage, sets);
+      await commitStaged(sets);
+    });
+  }
   for (const line of failures) process.stderr.write(`${line}\n`);
   return failures.size > 0 ? 1 : 0;
 }

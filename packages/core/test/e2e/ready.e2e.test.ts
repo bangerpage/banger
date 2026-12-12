@@ -25,7 +25,7 @@ async function open(fixture: string, opts: Parameters<typeof openDeck>[3] = {}) 
 
 const ready = (page: Page, opts: object = {}) =>
   page.evaluate(
-    (o) => (document.querySelector("bang-root") as any).ready(o) as Promise<{ ok: boolean; failed: any[]; warnings: string[] }>,
+    (o) => (document.querySelector("bang-root") as any).ready(o) as Promise<{ ok: boolean; failed: any[]; warnings: string[]; notes: string[] }>,
     opts,
   );
 
@@ -89,6 +89,8 @@ describe("ready", () => {
     });
     const timedOut = await ready(slow.page, { fontsTimeoutMs: 500 });
     expect(timedOut.warnings).toContain("fonts stylesheet timed out; system fonts are used");
+    // AC-CAP-19: an environment failure is a note, and still one of the warnings.
+    expect(timedOut.notes).toContain("fonts stylesheet timed out; system fonts are used");
   });
 
   it("AC-EXP-7c turns a failed font file into a warning without throwing", async () => {
@@ -97,6 +99,9 @@ describe("ready", () => {
     });
     const report = await ready(page, { fontsTimeoutMs: 15000 });
     expect(report.warnings.some((w) => w.startsWith("font load failed: "))).toBe(true);
+    // AC-CAP-19: every note is also a warning, with the same text.
+    expect(report.notes.some((w) => w.startsWith("font load failed: "))).toBe(true);
+    for (const note of report.notes) expect(report.warnings).toContain(note);
   });
 
   it("AC-WARN-1 reports the runtime's console warnings, unknown tags, overlapping frames and overflowing frames", async () => {

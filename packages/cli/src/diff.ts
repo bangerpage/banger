@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
@@ -8,17 +8,18 @@ import {
   expandStates,
   forEachLanguage,
   formatReadyFailure,
-  STOP_FILE_PATTERN,
+  padIndex,
+  parseStopFile,
   withCapture,
   type LanguageRun,
   type StepSelection,
   type StopRef,
 } from "./capture.js";
 import type { StopInfo } from "./core-package.js";
-import { CliError, cannotWrite } from "./errors.js";
+import { CliError } from "./errors.js";
+import { commitStaged, stageFile, withOutputStage, type StagedSet } from "./output-set.js";
 import { chunk, renderShots, truncateLabel, LABEL_FRAME_MAX } from "./sheet.js";
 import {
-  clearPageFiles,
   compareImages,
   composeGrid,
   DIFF_FILE_PATTERN,
@@ -69,7 +70,6 @@ export interface StateId {
 }
 
 const OVERVIEW_KEY = "\0overview";
-const pad3 = (n: number) => String(n).padStart(3, "0");
 
 /**
  * Identifies each state. By `"frame"` a stop is its frame id plus how many stops of that frame came before it (a
@@ -106,7 +106,7 @@ export function stateIds(
         step: ref.step,
       };
     }
-    return { key: JSON.stringify(["#", ref.stop, stepPart]), display: `stop-${pad3(ref.stop)}${suffix}`, frame, index: ref.stop, step: ref.step };
+    return { key: JSON.stringify(["#", ref.stop, stepPart]), display: `stop-${padIndex(ref.stop)}${suffix}`, frame, index: ref.stop, step: ref.step };
   });
 }
 
@@ -128,7 +128,7 @@ export function folderIds(
     const stepPart = selection === "all" ? file.step : null;
     return {
       key: JSON.stringify(["#", file.stop, stepPart]),
-      display: `stop-${pad3(file.stop)}${stepPart === null ? "" : `@${stepPart}`}`,
+      display: `stop-${padIndex(file.stop)}${stepPart === null ? "" : `@${stepPart}`}`,
       frame: undefined,
       index: file.stop,
       step: file.step,
@@ -307,9 +307,8 @@ async function listStopFiles(dir: string): Promise<SnapFolder["files"]> {
   }
   const files: SnapFolder["files"] = [];
   for (const entry of entries) {
-    if (!entry.isFile() || !STOP_FILE_PATTERN.test(entry.name)) continue;
-    const match = /^stop-(\d{3})-step-(\d{3})\.png$/.exec(entry.name)!;
-    files.push({ stop: Number(match[1]), step: Number(match[2]), path: join(dir, entry.name) });
+    const ref = entry.isFile() ? parseStopFile(entry.name) : null;
+    if (ref) files.push({ ...ref, path: join(dir, entry.name) });
   }
   return files.sort((a, b) => a.stop - b.stop || a.step - b.step);
 }
@@ -392,152 +391,153 @@ async function compareDecks(file: string, baseline: Exclude<Baseline, { kind: "g
     current.push({ run: language, languages: session.languages, ids, pngs });
   });
 
-  await withWorkbench(async (wb) => {
-    for (const entry of current) {
-      const { run: language, ids } = entry;
-      tags[language.language] = language.tag;
-      const languageField = language.language !== "" ? { language: language.language } : {};
-      const addedItem = (id: StateId): DiffItem => ({
-        ...languageField,
-        key: id.display,
-        status: "added",
-        frame: id.frame,
-        after: { index: id.index, step: id.step },
-      });
-      const noBaseline = () => {
-        missing.push(language.language);
-        process.stderr.write(
-          `error: ${language.tag}the baseline has no language ${language.language}; every stop is reported as added, so nothing was compared\n`,
-        );
-        for (const id of ids) items.push(addedItem(id));
-      };
-      const changedPairs: ChangedPair[] = [];
-      const finish = (paired: Array<[StateId, StateId, DiffItem]>, added: StateId[], removed: StateId[]) => {
-        const byAfter = new Map(paired.map(([, a, item]) => [a.key, item]));
-        const addedKeys = new Set(added.map((a) => a.key));
-        for (const id of ids) {
-          const item = byAfter.get(id.key);
-          if (item) items.push(item);
-          else if (addedKeys.has(id.key)) items.push(addedItem(id));
-        }
-        for (const id of removed) {
-          items.push({
-            ...languageField,
-            key: id.display,
-            status: "removed",
-            ...(id.frame === undefined ? {} : { frame: id.frame }),
-            before: { index: id.index, step: id.step },
-          });
-        }
-      };
-      const compare = async (beforeId: StateId, afterId: StateId, before: Buffer): Promise<DiffItem> => {
-        const after = entry.pngs.get(afterId.key)!;
-        const diff = await compareImages(wb, before, after, { tolerance, minCluster: DIFF_MIN_CLUSTER });
-        const changed = diff.differing > 0 && diff.bbox !== null;
-        const item: DiffItem = {
+  await withOutputStage(opts.outDir, async (stage) => {
+    const sets: StagedSet[] = [];
+    await withWorkbench(async (wb) => {
+      for (const entry of current) {
+        const { run: language, ids } = entry;
+        tags[language.language] = language.tag;
+        const languageField = language.language !== "" ? { language: language.language } : {};
+        const addedItem = (id: StateId): DiffItem => ({
           ...languageField,
-          key: afterId.display,
-          status: changed ? "changed" : "unchanged",
-          frame: afterId.frame,
-          before: { index: beforeId.index, step: beforeId.step },
-          after: { index: afterId.index, step: afterId.step },
-          diffPixels: changed ? diff.differing : 0,
-          diffRatio: changed ? diff.differing / diff.total : 0,
-          ...(changed ? { bbox: diff.bbox! } : {}),
+          key: id.display,
+          status: "added",
+          frame: id.frame,
+          after: { index: id.index, step: id.step },
+        });
+        const noBaseline = () => {
+          missing.push(language.language);
+          process.stderr.write(
+            `error: ${language.tag}the baseline has no language ${language.language}; every stop is reported as added, so nothing was compared\n`,
+          );
+          for (const id of ids) items.push(addedItem(id));
         };
-        if (changed) {
-          changedPairs.push({
-            item,
-            before,
-            after,
-            beforeId,
-            afterId,
-            frame: afterId.frame ?? "overview",
-            ratio: diff.differing / diff.total,
-            bbox: diff.bbox!,
-          });
-        }
-        return item;
-      };
+        const changedPairs: ChangedPair[] = [];
+        const finish = (paired: Array<[StateId, StateId, DiffItem]>, added: StateId[], removed: StateId[]) => {
+          const byAfter = new Map(paired.map(([, a, item]) => [a.key, item]));
+          const addedKeys = new Set(added.map((a) => a.key));
+          for (const id of ids) {
+            const item = byAfter.get(id.key);
+            if (item) items.push(item);
+            else if (addedKeys.has(id.key)) items.push(addedItem(id));
+          }
+          for (const id of removed) {
+            items.push({
+              ...languageField,
+              key: id.display,
+              status: "removed",
+              ...(id.frame === undefined ? {} : { frame: id.frame }),
+              before: { index: id.index, step: id.step },
+            });
+          }
+        };
+        const compare = async (beforeId: StateId, afterId: StateId, before: Buffer): Promise<DiffItem> => {
+          const after = entry.pngs.get(afterId.key)!;
+          const diff = await compareImages(wb, before, after, { tolerance, minCluster: DIFF_MIN_CLUSTER });
+          const changed = diff.differing > 0 && diff.bbox !== null;
+          const item: DiffItem = {
+            ...languageField,
+            key: afterId.display,
+            status: changed ? "changed" : "unchanged",
+            frame: afterId.frame,
+            before: { index: beforeId.index, step: beforeId.step },
+            after: { index: afterId.index, step: afterId.step },
+            diffPixels: changed ? diff.differing : 0,
+            diffRatio: changed ? diff.differing / diff.total : 0,
+            ...(changed ? { bbox: diff.bbox! } : {}),
+          };
+          if (changed) {
+            changedPairs.push({
+              item,
+              before,
+              after,
+              beforeId,
+              afterId,
+              frame: afterId.frame ?? "overview",
+              ratio: diff.differing / diff.total,
+              bbox: diff.bbox!,
+            });
+          }
+          return item;
+        };
 
-      if (baseline.kind === "html") {
-        await withCapture(
-          baseline.file,
-          { lang: language.language || undefined, runtimeVersionCheck: false, onWarning: () => {} },
-          async (session) => {
-            if (language.language !== "" && session.language.toLowerCase() !== language.language.toLowerCase()) {
-              noBaseline();
-              return;
-            }
-            const beforeIds = stateIds(session.path, expandStates(session.path, opts.selection), opts.selection, "frame");
-            const { paired, added, removed } = pairStates(beforeIds, ids);
-            const results: Array<[StateId, StateId, DiffItem]> = [];
-            const baselineFailures = new Set<string>();
-            for (const [b, a] of paired) {
-              const report = await session.goto({ stop: b.index, step: b.step });
-              for (const failure of report.failed) baselineFailures.add(formatReadyFailure(failure));
-              const png = await captureState(session, { stop: b.index, step: b.step });
-              results.push([b, a, await compare(b, a, png)]);
-            }
-            baselineFailed += baselineFailures.size;
-            if (baselineFailures.size > 0) {
+        if (baseline.kind === "html") {
+          await withCapture(
+            baseline.file,
+            { lang: language.language || undefined, runtimeVersionCheck: false, onWarning: () => {} },
+            async (session) => {
+              if (language.language !== "" && session.language.toLowerCase() !== language.language.toLowerCase()) {
+                noBaseline();
+                return;
+              }
+              const beforeIds = stateIds(session.path, expandStates(session.path, opts.selection), opts.selection, "frame");
+              const { paired, added, removed } = pairStates(beforeIds, ids);
+              const results: Array<[StateId, StateId, DiffItem]> = [];
+              const baselineFailures = new Set<string>();
+              for (const [b, a] of paired) {
+                const report = await session.goto({ stop: b.index, step: b.step });
+                for (const failure of report.failed) baselineFailures.add(formatReadyFailure(failure));
+                const png = await captureState(session, { stop: b.index, step: b.step });
+                results.push([b, a, await compare(b, a, png)]);
+              }
+              baselineFailed += baselineFailures.size;
+              if (baselineFailures.size > 0) {
+                process.stderr.write(
+                  `warning: ${language.tag}the baseline had ${baselineFailures.size} ready failure(s); changed may be overstated\n`,
+                );
+              }
+              finish(results, added, removed);
+            },
+          );
+        } else {
+          const flatAllowed = language.tag === "" || language.language === entry.languages[0];
+          const folder = await loadSnapFolder(baseline.dir, language.language, flatAllowed);
+          if (folder === null) {
+            noBaseline();
+          } else {
+            if (folder.shadowedFlat) {
               process.stderr.write(
-                `warning: ${language.tag}the baseline had ${baselineFailures.size} ready failure(s); changed may be overstated\n`,
+                `warning: ${language.tag}${baseline.dir} has stop PNGs both in ${language.language}/ and directly; comparing against ${language.language}/\n`,
               );
+            }
+            const { paired, added, removed } = pairStates(folderIds(folder.files, opts.selection), ids);
+            const results: Array<[StateId, StateId, DiffItem]> = [];
+            for (const [b, a] of paired) {
+              const before = await readFile(b.path);
+              const size = readPngSize(before);
+              if (size === null) throw new CliError(2, `${b.path} is not a PNG`);
+              if (size.width !== FRAME_SIZE.width || size.height !== FRAME_SIZE.height) {
+                throw new CliError(
+                  1,
+                  `${b.path} is ${size.width}x${size.height}; --diff compares ${FRAME_SIZE.width}x${FRAME_SIZE.height} images (was it taken with --scale 2?)`,
+                );
+              }
+              results.push([b, a, await compare(b, a, before)]);
             }
             finish(results, added, removed);
-          },
-        );
-      } else {
-        const flatAllowed = language.tag === "" || language.language === entry.languages[0];
-        const folder = await loadSnapFolder(baseline.dir, language.language, flatAllowed);
-        if (folder === null) {
-          noBaseline();
-        } else {
-          if (folder.shadowedFlat) {
-            process.stderr.write(
-              `warning: ${language.tag}${baseline.dir} has stop PNGs both in ${language.language}/ and directly; comparing against ${language.language}/\n`,
-            );
           }
-          const { paired, added, removed } = pairStates(folderIds(folder.files, opts.selection), ids);
-          const results: Array<[StateId, StateId, DiffItem]> = [];
-          for (const [b, a] of paired) {
-            const before = await readFile(b.path);
-            const size = readPngSize(before);
-            if (size === null) throw new CliError(2, `${b.path} is not a PNG`);
-            if (size.width !== FRAME_SIZE.width || size.height !== FRAME_SIZE.height) {
-              throw new CliError(
-                1,
-                `${b.path} is ${size.width}x${size.height}; --diff compares ${FRAME_SIZE.width}x${FRAME_SIZE.height} images (was it taken with --scale 2?)`,
-              );
-            }
-            results.push([b, a, await compare(b, a, before)]);
-          }
-          finish(results, added, removed);
         }
-      }
 
-      await confirmChanges(wb, changedPairs, file, baseline, language.language, tolerance);
-      const dir = language.tag !== "" ? join(opts.outDir, language.language) : opts.outDir;
-      try {
-        await clearPageFiles(dir, DIFF_FILE_PATTERN);
-      } catch (error) {
-        throw cannotWrite(dir, error);
-      }
-      let page = 0;
-      for (const group of chunk(changedPairs, DIFF_ROWS_PER_PAGE)) {
-        const png = await composeGrid(wb, diffCells(group), 3);
-        const target = join(dir, pageFileName("diff", ++page));
-        try {
-          await mkdir(dirname(target), { recursive: true });
-          await writeFile(target, png);
-        } catch (error) {
-          throw cannotWrite(target, error);
+        await confirmChanges(wb, changedPairs, file, baseline, language.language, tolerance);
+        const dir = language.tag !== "" ? join(opts.outDir, language.language) : opts.outDir;
+        const set: StagedSet = {
+          from: language.tag !== "" ? join(stage.dir, language.language) : stage.dir,
+          to: dir,
+          owns: (name) => DIFF_FILE_PATTERN.test(name),
+        };
+        sets.push(set);
+        let page = 0;
+        for (const group of chunk(changedPairs, DIFF_ROWS_PER_PAGE)) {
+          const png = await composeGrid(wb, diffCells(group), 3);
+          const name = pageFileName("diff", ++page);
+          await stageFile(set, name, png);
+          const target = join(dir, name);
+          images.push(target);
+          pages.push({ path: target, stops: group.map((pair) => pair.afterId.index) });
         }
-        images.push(target);
-        pages.push({ path: target, stops: group.map((pair) => pair.afterId.index) });
       }
-    }
+    });
+    await commitStaged(sets);
   });
 
   const report: DiffReport = {

@@ -243,6 +243,34 @@ describe("loadSnapFolder (AC-DIFF-8)", () => {
     await expect(loadSnapFolder(empty, "", false)).rejects.toThrow("no stop-NNN-step-MMM.png files");
     await expect(loadSnapFolder(empty, "en", true)).rejects.toMatchObject({ exitCode: 2 });
   });
+
+  it("AC-CAP-11 reads stops across 999 and 1000 in numeric order and shows stop-1000", async () => {
+    const dir = fresh();
+    for (const name of ["stop-1000-step-000.png", "stop-999-step-000.png", "stop-001-step-1000.png", "stop-999-step-001.png"]) {
+      png(dir, name);
+    }
+    const folder = await loadSnapFolder(dir, "", false);
+    expect(folder!.files.map((f) => [f.stop, f.step])).toEqual([
+      [1, 1000],
+      [999, 0],
+      [999, 1],
+      [1000, 0],
+    ]);
+    const ids = folderIds(folder!.files, "last");
+    expect(ids.map((id) => [id.index, id.display])).toEqual([
+      [1, "stop-001"],
+      [999, "stop-999"],
+      [1000, "stop-1000"],
+    ]);
+  });
+
+  it("AC-CAP-10 ignores names stopFileName would not produce", async () => {
+    const dir = fresh();
+    png(dir, "stop-000-step-000.png");
+    for (const name of ["stop-0001-step-001.png", "stop-1-step-1.png", "stop-001-step-001.png.bak"]) png(dir, name);
+    mkdirSync(join(dir, "stop-002-step-000.png"));
+    expect((await loadSnapFolder(dir, "", false))!.files.map((f) => f.stop)).toEqual([0]);
+  });
 });
 
 describe("withGitDeck (AC-DIFF-4)", () => {

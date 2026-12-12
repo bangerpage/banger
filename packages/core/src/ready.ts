@@ -1,5 +1,5 @@
 import { recordedWarnings } from "./attrs.js";
-import { fontsSettled, loadFonts } from "./base-style.js";
+import { fontsSettled, isFontNote, loadFonts } from "./base-style.js";
 import { READY_TIMEOUT_MS, selectorOf } from "./element.js";
 import { freeWarnings } from "./free-check.js";
 import { inLanguage } from "./language.js";
@@ -31,6 +31,12 @@ export interface ReadyReport {
   failed: ReadyFailure[];
   warnings: string[];
   diagnostics?: Diagnostic[];
+  /**
+   * The `warnings` that say a font fell back for a reason outside the deck (a stylesheet that failed or timed out, fonts
+   * that did not load in time), not a mistake in it. A runtime that returns this field always returns an array, empty
+   * when there are none; when it is absent the runtime predates it.
+   */
+  notes?: string[];
 }
 
 export interface ReadyItem {
@@ -97,5 +103,5 @@ export async function collectReady(
   (await loadFonts(collectText(root), fontsTimeoutMs)).forEach((w) => warnings.add(w));
   freeWarnings(root).forEach((w) => warnings.add(w));
   recordedWarnings().forEach((w) => warnings.add(w));
-  return { ok: failed.length === 0, failed, warnings: [...warnings] };
+  return { ok: failed.length === 0, failed, warnings: [...warnings], notes: [...warnings].filter(isFontNote) };
 }
