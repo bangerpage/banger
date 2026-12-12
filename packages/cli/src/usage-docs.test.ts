@@ -92,3 +92,18 @@ describe("docs mention .bangerignore (AC-PUB-12)", () => {
     expect(text).toContain(".bangerignore");
   });
 });
+
+describe("docs mention recovering a publish and the moved credentials file (AC-RC-22)", () => {
+  const docs: Array<[string, string]> = [
+    ["README.md", read("../../../README.md")],
+    ["README.ja.md", read("../../../README.ja.md")],
+    [`CHANGELOG.md ${PUBLISH_FILES_VERSION}`, section(read("../../../CHANGELOG.md"), PUBLISH_FILES_VERSION)],
+  ];
+  it.each(docs)("%s", (_name, text) => {
+    expect(text).toContain("credentials.json.corrupt-");
+    expect(text).toContain("pending");
+  });
+  it("skill/SKILL.md", () => {
+    expect(read("../../../skill/SKILL.md")).toContain("同じコマンドをもう一度実行する");
+  });
+});
