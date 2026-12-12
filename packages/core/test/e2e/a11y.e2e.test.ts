@@ -230,6 +230,21 @@ const HELP_DECK = `<bang-root theme="light" languages="en ja">
   <bang-path><bang-stop frame="a" steps="1"></bang-stop><bang-stop frame="b"></bang-stop><bang-stop frame="c"></bang-stop></bang-path>
 </bang-root>`;
 
+type Gesture = { pointerType?: "touch" | "mouse"; from: [number, number]; to?: [number, number]; ms?: number };
+
+async function syntheticGesture(page: Page, o: Gesture): Promise<void> {
+  await page.evaluate(
+    async ({ pointerType = "touch", from, to = from, ms = 0 }) => {
+      const fire = (type: string, [x, y]: [number, number]) =>
+        window.dispatchEvent(new PointerEvent(type, { pointerId: 7, isPrimary: true, pointerType, clientX: x, clientY: y, bubbles: true, composed: true }));
+      fire("pointerdown", from);
+      if (ms) await new Promise((r) => setTimeout(r, ms));
+      fire("pointerup", to);
+    },
+    o,
+  );
+}
+
 async function openHelpDeck(opts: OpenOptions = {}) {
   const d = await openVirtual(HELP_DECK, { query: "lang=en", ...opts });
   return d;
@@ -338,26 +353,15 @@ describe("shortcut help", () => {
 
   it("AC-A11Y-15 swipes, edge taps and mouse flicks send nothing while the help is open", async () => {
     const { page } = await openHelpDeck({ touch: true });
-    const gesture = (g: { pointerType?: "touch" | "mouse"; from: [number, number]; to?: [number, number]; ms?: number }) =>
-      page.evaluate(
-        async ({ pointerType = "touch", from, to = from, ms = 0 }) => {
-          const fire = (type: string, [x, y]: [number, number]) =>
-            window.dispatchEvent(new PointerEvent(type, { pointerId: 7, isPrimary: true, pointerType, clientX: x, clientY: y, bubbles: true, composed: true }));
-          fire("pointerdown", from);
-          if (ms) await new Promise((r) => setTimeout(r, ms));
-          fire("pointerup", to);
-        },
-        g,
-      );
     const gestures = [
       { from: [1000, 540], to: [500, 540], ms: 80 },
       { from: [1800, 540] },
       { pointerType: "mouse" as const, from: [1000, 540], to: [400, 540], ms: 40 },
-    ] as Parameters<typeof gesture>[0][];
+    ] as Gesture[];
     await page.keyboard.press("?");
     await page.waitForTimeout(100);
     for (const g of gestures) {
-      await gesture(g);
+      await syntheticGesture(page, g);
       await page.waitForTimeout(150);
       expect(await state(page)).toEqual({ stop: 0, step: 0 });
     }
@@ -365,7 +369,7 @@ describe("shortcut help", () => {
     await page.waitForTimeout(100);
     for (const g of gestures) {
       const before = await state(page);
-      await gesture(g);
+      await syntheticGesture(page, g);
       await page.waitForTimeout(500);
       expect(await state(page)).not.toEqual(before);
     }

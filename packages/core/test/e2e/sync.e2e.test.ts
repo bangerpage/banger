@@ -39,6 +39,8 @@ const langOf = (p: Page) => p.evaluate(() => (document.querySelector("bang-root"
 const syncOf = (p: Page) => new URL(p.url()).searchParams.get("sync");
 const settle = (p: Page) => p.waitForTimeout(400);
 
+const contextPages = (context: BrowserContext): number => context.pages().length;
+
 async function openPresenterOf(context: BrowserContext, page: Page): Promise<Page> {
   const popupPromise = context.waitForEvent("page");
   await page.keyboard.press("p");
@@ -107,13 +109,13 @@ describe("sync groups", () => {
     await openPresenterOf(context, a);
     const b = await openDeckIn(context, server, FIXTURE);
     await openPresenterOf(context, b);
-    expect(context.pages()).toHaveLength(4);
+    expect(contextPages(context)).toBe(4);
     await a.bringToFront();
     await a.keyboard.press("p");
     await b.bringToFront();
     await b.keyboard.press("p");
     await settle(a);
-    expect(context.pages()).toHaveLength(4);
+    expect(contextPages(context)).toBe(4);
   });
 
   it("AC-SYNC-5 the presenter's Next moves only its pair; help and overview stay in their window", async () => {
