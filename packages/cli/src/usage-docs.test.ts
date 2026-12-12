@@ -93,6 +93,43 @@ describe("docs mention .bangerignore (AC-PUB-12)", () => {
   });
 });
 
+describe("docs mention the platform contract of publish (AC-PC-19)", () => {
+  const readme = read("../../../README.md");
+  const readmeJa = read("../../../README.ja.md");
+  const skill = read("../../../skill/SKILL.md");
+  const publishing = read("../../../skill/reference/publishing.md");
+  const changelog = section(read("../../../CHANGELOG.md"), PUBLISH_FILES_VERSION);
+  const withBaseVersion: Array<[string, string]> = [
+    ["USAGE", USAGE],
+    ["README.md", readme],
+    ["README.ja.md", readmeJa],
+    ["skill/SKILL.md", skill],
+    ["skill/reference/publishing.md", publishing],
+    [`CHANGELOG.md ${PUBLISH_FILES_VERSION}`, changelog],
+  ];
+  it.each(withBaseVersion)("%s mentions --base-version", (_name, text) => {
+    expect(text).toContain("--base-version");
+  });
+  it.each([
+    ["README.md", readme],
+    ["publishing.md", publishing],
+    ["CHANGELOG.md", changelog],
+  ])("%s mentions .mjs", (_name, text) => {
+    expect(text).toContain(".mjs");
+  });
+  it.each([
+    ["README.md", readme],
+    ["README.ja.md", readmeJa],
+    ["publishing.md", publishing],
+  ])("%s says what --strict, an update and HTML cover", (_name, text) => {
+    expect(text).toContain("deck.pdf");
+    expect(text).toContain("banger check");
+    expect(text).toContain("index.html");
+    expect(text).toContain("--strict");
+    expect(text).toContain(".banger/deck.json");
+  });
+});
+
 describe("docs mention recovering a publish and the moved credentials file (AC-RC-22)", () => {
   const docs: Array<[string, string]> = [
     ["README.md", read("../../../README.md")],
