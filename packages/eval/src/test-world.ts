@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentInput, AgentRunner } from "./agent.js";
+import type { AgentInput, AgentOutput, AgentRunner } from "./agent.js";
 import type { Exec } from "./rundir.js";
 import type { RunnerDeps } from "./runner.js";
 
@@ -30,12 +30,24 @@ export const GOOD = lines(INIT, bashCall("a", "banger --version"), bashResult("a
 
 export const DRAFT = "# t\n\n### What worked as expected\n\nit worked\n\n### What needed investigation\n\nnothing\n\n### What went beyond Banger's frame\n\nnothing\n";
 
+/** Hands `text` to `input.onStdoutLine` one line at a time, as the real runner does; the empty piece after a last newline is not a line. */
+export function emitLines(input: AgentInput, text: string): void {
+  const pieces = text.split("\n");
+  if (pieces.at(-1) === "") pieces.pop();
+  for (const piece of pieces) input.onStdoutLine(piece);
+}
+
+export function agentOutput(over: Partial<AgentOutput> = {}): AgentOutput {
+  return { stderr: "", exitCode: 0, timedOut: false, aborted: false, durationSec: 3, outputLimit: null, leftoverProcesses: false, ...over };
+}
+
 export interface World {
   root: string;
   repo: string;
   pkg: string;
   config: string;
-  calls: { command: string; args: string[]; cwd: string }[];
+  calls: { command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv }[];
+  agentStdout: string;
   agentCalls: AgentInput[];
   signals: EventEmitter;
   state: { acquired: number; released: number };
@@ -63,6 +75,7 @@ export function makeWorld(env: NodeJS.ProcessEnv = {}): World {
     pkg,
     config,
     calls: [],
+    agentStdout: GOOD,
     agentCalls: [],
     signals: new EventEmitter(),
     state: { acquired: 0, released: 0 },
@@ -73,7 +86,7 @@ export function makeWorld(env: NodeJS.ProcessEnv = {}): World {
     },
   };
   const exec: Exec = async (command, args, opts) => {
-    w.calls.push({ command, args, cwd: opts.cwd });
+    w.calls.push({ command, args, cwd: opts.cwd, env: opts.env });
     const b = w.behavior;
     if (command === "claude") return b.claude ?? ok("2.1.332");
     if (command === "npm" && args[0] === "view") return ok(b.view ?? "0.3.1-rc.2\n");
@@ -115,7 +128,8 @@ export function makeWorld(env: NodeJS.ProcessEnv = {}): World {
     writeFileSync(join(input.runDir, "index.html"), "<bang-root>hello</bang-root>");
     mkdirSync(join(input.runDir, ".tmp/banger-feedback-x"), { recursive: true });
     writeFileSync(join(input.runDir, ".tmp/banger-feedback-x/feedback.md"), DRAFT);
-    return { stdout: GOOD, stderr: "", exitCode: 0, timedOut: false, aborted: false, durationSec: 3 };
+    emitLines(input, w.agentStdout);
+    return agentOutput();
   };
   w.deps = {
     exec,

@@ -18,6 +18,8 @@ export const realExec: Exec = (command, args, opts) =>
     env: opts.env,
     timeoutMs: opts.timeoutMs,
     killGraceMs: LIMITS.killGraceMs,
+    stdoutLimitBytes: LIMITS.output.execStdoutBytes,
+    stderrTailChars: LIMITS.output.stderrTailChars,
     ...(opts.signal ? { signal: opts.signal } : {}),
     ...(opts.input !== undefined ? { input: opts.input } : {}),
   });

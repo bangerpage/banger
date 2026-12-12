@@ -18,6 +18,15 @@ describe("scrubText", () => {
     expect(out).toBe("key [redacted] and [redacted] and [redacted] and [redacted]");
   });
 
+  it("hides a credential by its name and a URL with userinfo whatever its name is", () => {
+    const c = scrubContextFrom(
+      { ANTHROPIC_API_KEY: "plain-api-value", CLAUDE_CODE_OAUTH_TOKEN: "plain-oauth-value", HTTPS_PROXY: "http://user:secretpass@proxy.example:8080", SAMPLE_SERVICE_CRED: "ordinary-value-here", NO_AUTH_URL: "http://proxy.example:8080" },
+      [],
+    );
+    const out = scrubText("a plain-api-value b plain-oauth-value c http://user:secretpass@proxy.example:8080 d ordinary-value-here e http://proxy.example:8080", c);
+    expect(out).toBe("a [redacted] b [redacted] c [redacted] d ordinary-value-here e http://proxy.example:8080");
+  });
+
   it("replaces both forms of the run dir without leaving /private behind, and the home path", () => {
     const out = scrubText("a /private/var/folders/ab/T/banger-eval-X/index.html b /var/folders/ab/T/banger-eval-X/x c /Users/someone/.zshrc", ctx());
     expect(out).toBe("a <run>/index.html b <run>/x c ~/.zshrc");

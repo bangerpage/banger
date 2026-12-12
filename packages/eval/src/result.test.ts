@@ -45,9 +45,21 @@ const facts = (over: Partial<TranscriptFacts> = {}): TranscriptFacts => ({
   assistantLines: 3,
   ...over,
 });
-const agent = (over: Partial<AgentOutput> = {}): AgentOutput => ({ stdout: "", stderr: "", exitCode: 0, timedOut: false, aborted: false, durationSec: 12, ...over });
+const agent = (over: Partial<AgentOutput> = {}): AgentOutput => ({ stderr: "", exitCode: 0, timedOut: false, aborted: false, durationSec: 12, outputLimit: null, leftoverProcesses: false, ...over });
 const validity = (over: Partial<Parameters<typeof judgeValidity>[0]> = {}) =>
   judgeValidity({ agent: agent(), facts: facts(), extraInvalid: [], cliVersion: "0.3.1-rc.1", metrics: metrics(), ...over });
+
+describe("output limit", () => {
+  it("is its own reason and does not also read as agent-failed", () => {
+    const v = validity({ agent: agent({ outputLimit: { limitBytes: 10, droppedBytes: 5 } }), facts: facts({ result: null }) });
+    expect(v.invalidReasons).toEqual(["output-limit"]);
+  });
+
+  it("does not parse a check output that was cut off", () => {
+    const check = { exitCode: 0, timedOut: false, stdout: JSON.stringify({ warnings: [], failed: [] }), stderr: "", outputLimited: true };
+    expect(judgeDeckOutcome({ deckFound: true, check })).toMatchObject({ deckOutcome: null, invalidReason: "check-failed", detail: "check output exceeded the limit" });
+  });
+});
 
 describe("check summary", () => {
   const json: CheckJson = {
@@ -194,6 +206,14 @@ describe("buildResult", () => {
     expectations: null,
     validity: validity(),
     extraInvalid: [],
+    leftoverProcesses: false,
+  });
+
+  it("is written to result.json with leftoverProcesses", () => {
+    const limit = { limitBytes: 10, droppedBytes: 5 };
+    const r = buildResult({ ...base(), agent: agent({ outputLimit: limit }), leftoverProcesses: true });
+    expect(r).toMatchObject({ schema: 1, leftoverProcesses: true, agent: { outputLimit: limit } });
+    expect(buildResult(base())).toMatchObject({ leftoverProcesses: false, agent: { outputLimit: null } });
   });
 
   it("lays out the identifying fields, the sorted visible lists and cost", () => {

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { extname, join } from "node:path";
-import { buildAgentEnv, LIMITS, type AgentRunner } from "./agent.js";
+import { gradeEnv, generateEnv, LIMITS, setupEnv, type AgentRunner } from "./agent.js";
 import { findDraft, parseSelfReport } from "./draft.js";
 import { EvalError } from "./errors.js";
 import type { RunOptions } from "./options.js";
@@ -20,7 +20,7 @@ import { cliInstallSpec, commandFailure, configDirFor, prepareRunDir, readInstal
 import { compactTranscriptLine, scrubContextFrom, scrubText, type ScrubContext } from "./scrub.js";
 import { claudeProjectSlug } from "./slug.js";
 import { fullPrompt, loadTasks, taskHash, type LoadedTask } from "./task.js";
-import { parseTranscript, scoreProcess } from "./transcript.js";
+import { createTranscriptParser, scoreProcess, type TranscriptFacts } from "./transcript.js";
 
 export interface SignalSource {
   on(event: "SIGINT", fn: () => void): unknown;
@@ -53,11 +53,11 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 /** Thrown to unwind `runEval` when SIGINT arrives between steps. */
 class Interrupted extends Error {}
 
-async function resolveCli(value: string, exec: Exec, env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
+async function resolveCli(value: string, exec: Exec, childEnv: NodeJS.ProcessEnv, scrubEnv: NodeJS.ProcessEnv, cwd: string): Promise<string> {
   if (value.endsWith(".tgz") || EXACT_VERSION.test(value)) return value;
-  const res = await exec("npm", ["view", `@bangerpage/cli@${value}`, "version"], { cwd, env, timeoutMs: LIMITS.commandMs.npmView });
+  const res = await exec("npm", ["view", `@bangerpage/cli@${value}`, "version"], { cwd, env: childEnv, timeoutMs: LIMITS.commandMs.npmView });
   if (res.aborted) throw new Interrupted();
-  if (res.code !== 0) throw commandFailure("npm view", res, env, []);
+  if (res.code !== 0) throw commandFailure("npm view", res, scrubEnv, []);
   const version = res.stdout.trim().split("\n").pop()?.trim() ?? "";
   if (!EXACT_VERSION.test(version)) throw new EvalError(2, `npm view @bangerpage/cli@${value} did not give one version: ${res.stdout.trim().slice(0, 80)}`);
   return version;
@@ -77,22 +77,23 @@ export async function runEval(opts: RunOptions, deps: RunnerDeps): Promise<{ lab
     release = deps.lock.acquire();
     const tasks = loadTasks(join(deps.pkgRoot, "tasks"), opts.task);
     const exec: Exec = (c, a, o) => deps.exec(c, a, { ...o, signal: controller.signal });
-    const here = { cwd: deps.pkgRoot, env: deps.env };
+    const setup = setupEnv(deps.env);
+    const here = { cwd: deps.pkgRoot, env: setup };
 
     const version = await exec("claude", ["--version"], { ...here, timeoutMs: LIMITS.commandMs.claudeVersion });
     if (controller.signal.aborted) throw new Interrupted();
     if (version.code !== 0) throw new EvalError(2, "claude is not available: `claude --version` failed");
 
-    const cliResolved = await resolveCli(opts.cli, exec, deps.env, deps.pkgRoot);
+    const cliResolved = await resolveCli(opts.cli, exec, setup, deps.env, deps.pkgRoot);
     deps.log(`cli: ${describeCli(cliResolved)}`);
-    const graderResolved = opts.graderCli === undefined ? cliResolved : await resolveCli(opts.graderCli, exec, deps.env, deps.pkgRoot);
+    const graderResolved = opts.graderCli === undefined ? cliResolved : await resolveCli(opts.graderCli, exec, setup, deps.env, deps.pkgRoot);
 
     // A separate copy for the final check and snap, so a change of the builder's version does not change how decks are counted.
     graderDir = mkdtempSync(join(tmpdir(), "banger-eval-grader-"));
     writeFileSync(join(graderDir, "package.json"), `${JSON.stringify({ name: "banger-eval-grader", private: true })}\n`);
     const install = await exec("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", cliInstallSpec(graderResolved)], {
       cwd: graderDir,
-      env: deps.env,
+      env: setup,
       timeoutMs: LIMITS.commandMs.npmInstall,
     });
     if (install.aborted) throw new Interrupted();
@@ -145,22 +146,29 @@ const TEXT_EXT = new Set([".html", ".svg", ".css", ".js", ".json", ".md"]);
 const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
 const TOP_SKIP = new Set(["node_modules", "source", "package.json", "package-lock.json"]);
 
-/** Copies what the AI made: an allowlist of extensions, text scrubbed, nothing hidden, no symlinks. */
-function copyDeck(from: string, to: string, ctx: ScrubContext, top = true): void {
+/**
+ * Copies what the AI made: an allowlist of extensions, nothing hidden, no symlinks. Text is scrubbed into `sharedTo`;
+ * images cannot be scrubbed, so they go to `localTo` under the same relative path.
+ */
+function copyDeck(from: string, sharedTo: string, localTo: string, ctx: ScrubContext, top = true): void {
   for (const entry of readdirSync(from)) {
     if (entry.startsWith(".") || (top && TOP_SKIP.has(entry))) continue;
     const path = join(from, entry);
     const stat = lstatSync(path);
     if (stat.isSymbolicLink()) continue;
     if (stat.isDirectory()) {
-      copyDeck(path, join(to, entry), ctx, false);
+      copyDeck(path, join(sharedTo, entry), join(localTo, entry), ctx, false);
       continue;
     }
     const ext = extname(entry).toLowerCase();
     if (!stat.isFile() || (!TEXT_EXT.has(ext) && !IMAGE_EXT.has(ext))) continue;
-    mkdirSync(to, { recursive: true });
-    if (TEXT_EXT.has(ext)) writeFileSync(join(to, entry), scrubText(readFileSync(path, "utf8"), ctx));
-    else copyFileSync(path, join(to, entry));
+    if (TEXT_EXT.has(ext)) {
+      mkdirSync(sharedTo, { recursive: true });
+      writeFileSync(join(sharedTo, entry), scrubText(readFileSync(path, "utf8"), ctx));
+    } else {
+      mkdirSync(localTo, { recursive: true });
+      copyFileSync(path, join(localTo, entry));
+    }
   }
 }
 
@@ -188,7 +196,7 @@ export async function runOne(
   try {
     mkdirSync(partial, { recursive: true });
     try {
-      runDir = await prepareRunDir({ task, cli: opts.cliResolved, skill: opts.skill, repoRoot: deps.repoRoot, guardSource: deps.guardSource, exec, head: deps.head, env: deps.env });
+      runDir = await prepareRunDir({ task, cli: opts.cliResolved, skill: opts.skill, repoRoot: deps.repoRoot, guardSource: deps.guardSource, exec, head: deps.head, env: deps.env, setupEnv: setupEnv(deps.env) });
     } catch (error) {
       if (signal.aborted) return null;
       throw error;
@@ -198,6 +206,8 @@ export async function runOne(
     const dirs = [run.dir, run.realDir];
     const scrub = scrubContextFrom(deps.env, dirs);
     configDir = configDirFor(deps.env, run.realDir);
+    const generate = generateEnv(deps.env, run.realDir, configDir);
+    const grade = gradeEnv(deps.env, run.realDir);
     const prompt = fullPrompt(task.def);
     const base = {
       label: opts.label,
@@ -239,39 +249,63 @@ export async function runOne(
           expectations: null,
           validity: { valid: false, invalidReasons: earlyInvalid, limitHit: null },
           extraInvalid: earlyInvalid,
+          leftoverProcesses: false,
         }),
       );
     }
 
-    const env = buildAgentEnv(deps.env, run.realDir, configDir);
-    const agent = await deps.agent({ runDir: run.realDir, prompt, model: opts.model, env, signal });
+    // Written while the agent runs, so a failure in the steps below still leaves the transcript.
+    const rawPath = join(partial, "transcript.raw.jsonl");
+    const rawFd = openSync(rawPath, "w");
+    const parser = createTranscriptParser();
+    let sinkError: unknown;
+    let sinkFailed = false;
+    const onStdoutLine = (line: string) => {
+      if (sinkFailed) return;
+      try {
+        parser.push(line);
+        writeSync(rawFd, `${line === "" ? "" : scrubText(compactTranscriptLine(line), scrub)}\n`);
+      } catch (error) {
+        sinkFailed = true;
+        sinkError = error;
+      }
+    };
+    let agent: Awaited<ReturnType<AgentRunner>>;
+    try {
+      agent = await deps.agent({ runDir: run.realDir, prompt, model: opts.model, env: generate, signal, onStdoutLine });
+    } finally {
+      closeSync(rawFd);
+    }
     if (agent.aborted || signal.aborted) return null;
-    const scrubbed = agent.stdout
-      .split("\n")
-      .map((line) => (line === "" ? line : scrubText(compactTranscriptLine(line), scrub)))
-      .join("\n");
-    // Written before scoring so a failure in the steps below still leaves the transcript.
-    writeFileSync(join(partial, "transcript.raw.jsonl"), scrubbed);
 
     let staged: RunResult | undefined;
     let failure: unknown;
-    let facts: ReturnType<typeof parseTranscript>["facts"] | null = null;
+    let facts: TranscriptFacts | null = null;
     let metrics: ReturnType<typeof scoreProcess> | null = null;
     try {
-      const parsed = parseTranscript(agent.stdout);
+      if (sinkFailed) throw sinkError;
+      const parsed = parser.finish();
       facts = parsed.facts;
       metrics = scoreProcess(parsed.events, facts, { runDirs: dirs, home: homedir(), configDirs: [configDir.dir] });
 
       const deckFile = join(run.dir, "index.html");
       const deckFound = existsSync(deckFile);
+      let leftover = agent.leftoverProcesses;
       let checkRun: Awaited<ReturnType<Exec>> | null = null;
       if (deckFound) {
-        checkRun = await exec("node", [grader.bin, "check", "--json"], { cwd: run.dir, env, timeoutMs: LIMITS.commandMs.check });
+        checkRun = await exec("node", [grader.bin, "check", "--json"], { cwd: run.dir, env: grade, timeoutMs: LIMITS.commandMs.check });
         if (signal.aborted || checkRun.aborted) return null;
+        if (checkRun.leftoverProcesses) leftover = true;
       }
       const deck = judgeDeckOutcome({
         deckFound,
-        check: checkRun && { exitCode: checkRun.code, timedOut: checkRun.timedOut === true, stdout: checkRun.stdout, stderr: checkRun.stderr },
+        check: checkRun && {
+          exitCode: checkRun.code,
+          timedOut: checkRun.timedOut === true,
+          stdout: checkRun.stdout,
+          stderr: checkRun.stderr,
+          outputLimited: checkRun.outputLimit != null,
+        },
       });
       const extraInvalid: string[] = deck.invalidReason ? [deck.invalidReason] : [];
       const check = deck.deckOutcome === "ok" && checkRun ? summarizeCheck(JSON.parse(checkRun.stdout) as CheckJson) : null;
@@ -279,27 +313,30 @@ export async function runOne(
       let snap: RunResult["snap"] = null;
       const snapDir = join(run.realDir, ".snap");
       if (deck.deckOutcome === "ok") {
-        const res = await exec("node", [grader.bin, "snap", "--steps", "all", "--out-dir", snapDir], { cwd: run.dir, env, timeoutMs: LIMITS.commandMs.snap });
+        const res = await exec("node", [grader.bin, "snap", "--steps", "all", "--out-dir", snapDir], { cwd: run.dir, env: grade, timeoutMs: LIMITS.commandMs.snap });
         if (signal.aborted || res.aborted) return null;
+        if (res.leftoverProcesses) leftover = true;
         const files = pngsUnder(snapDir);
         snap = { exitCode: res.code, files: files.length };
         // Exit 1 with pictures means the deck's own ready failures, which `check` already reports.
-        if (res.code === null || res.timedOut || (res.code !== 0 && res.code !== 1) || files.length === 0) extraInvalid.push("snap-failed");
+        if (res.outputLimit != null || res.code === null || res.timedOut || (res.code !== 0 && res.code !== 1) || files.length === 0) extraInvalid.push("snap-failed");
       }
+
+      if (leftover) extraInvalid.push("process-leftover");
 
       const draft = findDraft(run.dir);
       const selfReport = parseSelfReport(draft?.text ?? null);
       const html = deckFound ? readFileSync(deckFile, "utf8") : null;
       const expectations = expectationsFor(task.def, deck.deckOutcome === "ok" ? html : null, check?.stops ?? null);
       const validity = judgeValidity({ agent, facts, extraInvalid, cliVersion: run.cliVersion, metrics });
-      staged = buildResult({ ...base, agent, facts, metrics, deck, check, snap, selfReport, expectations, validity, extraInvalid });
+      staged = buildResult({ ...base, agent, facts, metrics, deck, check, snap, selfReport, expectations, validity, extraInvalid, leftoverProcesses: leftover });
 
       if (draft) writeFileSync(join(partial, "draft.md"), scrubText(draft.text, scrub));
       for (const rel of pngsUnder(snapDir)) {
-        mkdirSync(join(partial, "snap", ...rel.split("/").slice(0, -1)), { recursive: true });
-        copyFileSync(join(snapDir, rel), join(partial, "snap", rel));
+        mkdirSync(join(partial, "local", "snap", ...rel.split("/").slice(0, -1)), { recursive: true });
+        copyFileSync(join(snapDir, rel), join(partial, "local", "snap", rel));
       }
-      copyDeck(run.dir, join(partial, "deck"), scrub);
+      copyDeck(run.dir, join(partial, "deck"), join(partial, "local", "deck"), scrub);
       renameSync(join(partial, "transcript.raw.jsonl"), join(partial, "transcript.jsonl"));
     } catch (error) {
       failure = error;
@@ -319,6 +356,7 @@ export async function runOne(
       expectations: null,
       validity: { valid: false, invalidReasons: ["harness-error"], limitHit: null },
       extraInvalid: ["harness-error"],
+      leftoverProcesses: agent.leftoverProcesses,
     });
     result.harnessError = scrubText(message, scrub);
     return commit(result);

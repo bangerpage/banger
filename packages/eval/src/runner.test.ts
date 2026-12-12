@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AgentOutput, AgentRunner } from "./agent.js";
+import { runClaude, type AgentOutput, type AgentRunner } from "./agent.js";
+import { groupAlive } from "./proc.js";
 import { EvalError } from "./errors.js";
 import type { RunOptions } from "./options.js";
 import type { RunResult } from "./result.js";
@@ -10,7 +11,7 @@ import type { Exec } from "./rundir.js";
 import { loadResultSet } from "./compare.js";
 import { runEval } from "./runner.js";
 import { claudeProjectSlug } from "./slug.js";
-import { BANGER_LINE, bashCall, bashResult, DRAFT, GOOD, INIT, lines, makeWorld, ok, RESULT, type Behavior, type World } from "./test-world.js";
+import { agentOutput, BANGER_LINE, bashCall, bashResult, DRAFT, emitLines, GOOD, GOOD_CHECK, INIT, lines, makeWorld, ok, RESULT, type Behavior, type World } from "./test-world.js";
 
 let world: World;
 const fresh = (env?: NodeJS.ProcessEnv): void => {
@@ -32,10 +33,7 @@ const options = (over: Partial<RunOptions> = {}): RunOptions => ({
 const readResult = (label = "L", id = "t-1"): RunResult => JSON.parse(readFileSync(join(world.pkg, "results", label, id, "result.json"), "utf8"));
 const only = async (b: Behavior, agentStdout?: string) => {
   world.behavior = b;
-  if (agentStdout !== undefined) {
-    const inner = world.deps.agent;
-    world.setAgent(async (i) => ({ ...(await inner(i)), stdout: agentStdout }));
-  }
+  if (agentStdout !== undefined) world.agentStdout = agentStdout;
   const out = await runEval(options(), world.deps);
   return out.results[0]!;
 };
@@ -51,9 +49,9 @@ describe("a full run", () => {
     const out = await runEval(options(), world.deps);
     expect(out.interrupted).toBe(false);
     const dir = join(world.pkg, "results/L/t-1");
-    expect(readdirSync(dir).sort()).toEqual(["deck", "draft.md", "result.json", "snap", "transcript.jsonl"]);
+    expect(readdirSync(dir).sort()).toEqual(["deck", "draft.md", "local", "result.json", "transcript.jsonl"]);
     expect(readdirSync(join(world.pkg, "results/L"))).toEqual(["t-1"]);
-    expect(readdirSync(join(dir, "snap"))).toHaveLength(2);
+    expect(readdirSync(join(dir, "local/snap"))).toHaveLength(2);
     expect(readFileSync(join(dir, "deck/index.html"), "utf8")).toContain("hello");
     const r = readResult();
     expect(r).toMatchObject({
@@ -134,12 +132,13 @@ describe("what is saved", () => {
       { type: "user", message: { content: [{ type: "image", source: { type: "base64", data: "Z".repeat(500) } }] } },
       RESULT,
     );
+    world.agentStdout = stdout;
     const inner = world.deps.agent;
     world.setAgent(async (i) => {
       const out = await inner(i);
       writeFileSync(join(i.runDir, "index.html"), `<bang-root>hello ${home}/x sk-ant-0123456789abcdefghijklmnop</bang-root>`);
       writeFileSync(join(i.runDir, ".tmp/banger-feedback-x/feedback.md"), `${DRAFT}\nmail me@example.com`);
-      return { ...out, stdout };
+      return out;
     });
     await runEval(options(), world.deps);
     const dir = join(world.pkg, "results/L/t-1");
@@ -168,8 +167,8 @@ describe("what is saved", () => {
     });
     await runEval(options(), world.deps);
     const deck = join(world.pkg, "results/L/t-1/deck");
-    expect(readdirSync(deck).sort()).toEqual(["index.html", "logo.png", "style.css"]);
-    expect([...readFileSync(join(deck, "logo.png"))]).toEqual([0x89, 0x50, 0x4e, 0x47, 0, 255]);
+    expect(readdirSync(deck).sort()).toEqual(["index.html", "style.css"]);
+    expect([...readFileSync(join(world.pkg, "results/L/t-1/local/deck/logo.png"))]).toEqual([0x89, 0x50, 0x4e, 0x47, 0, 255]);
     expect(readFileSync(join(deck, "style.css"), "utf8")).toBe("a{} /* <run> */");
   });
 });
@@ -178,7 +177,8 @@ describe("outcomes", () => {
   it("keeps a missing deck and an unrenderable deck as valid runs", async () => {
     world.setAgent(async (i) => {
       world.agentCalls.push(i);
-      return { stdout: GOOD, stderr: "", exitCode: 0, timedOut: false, aborted: false, durationSec: 1 };
+      emitLines(i, GOOD);
+      return agentOutput({ durationSec: 1 });
     });
     expect(await only({})).toMatchObject({ valid: true, deckOutcome: "no-deck", check: null, snap: null });
 
@@ -217,10 +217,13 @@ describe("outcomes", () => {
   });
 
   it("marks an agent time-out and a run without a result line", async () => {
-    world.setAgent(async () => ({ stdout: lines(INIT), stderr: "", exitCode: null, timedOut: true, aborted: false, durationSec: 1 }));
+    world.setAgent(async (i) => {
+      emitLines(i, lines(INIT));
+      return agentOutput({ exitCode: null, timedOut: true, durationSec: 1 });
+    });
     expect((await only({})).invalidReasons).toEqual(["agent-timeout"]);
     fresh();
-    world.setAgent(async () => ({ stdout: "", stderr: "Not logged in", exitCode: 1, timedOut: false, aborted: false, durationSec: 1 }));
+    world.setAgent(async () => agentOutput({ stderr: "Not logged in", exitCode: 1, durationSec: 1 }));
     expect((await only({})).invalidReasons).toEqual(["agent-failed"]);
   });
 
@@ -257,8 +260,7 @@ describe("outcomes", () => {
   it("turns an exception while scoring into a harness-error run, keeps the raw transcript and goes on", async () => {
     fresh({ ANTHROPIC_API_KEY: "sk-ant-0123456789abcdefghijklmnop" });
     world.behavior = { check: ok(JSON.stringify({ ok: true, stops: 1, warnings: [], failed: [] })) };
-    const inner = world.deps.agent;
-    world.setAgent(async (i) => ({ ...(await inner(i)), stdout: `${GOOD}${JSON.stringify({ type: "user", note: "sk-ant-0123456789abcdefghijklmnop" })}\n` }));
+    world.agentStdout = `${GOOD}${JSON.stringify({ type: "user", note: "sk-ant-0123456789abcdefghijklmnop" })}\n`;
     const out = await runEval(options({ n: 2 }), world.deps);
     expect(readFileSync(join(world.pkg, "results/L/t-1/transcript.raw.jsonl"), "utf8")).not.toContain("sk-ant-0123");
     expect(out.results.map((r) => r.invalidReasons)).toEqual([["harness-error"], ["harness-error"]]);
@@ -273,7 +275,7 @@ describe("interruption and the environment", () => {
     new Promise<AgentOutput>((resolve) => {
       world.agentCalls.push(input);
       writeFileSync(join(input.runDir, "marker"), "x");
-      input.signal.addEventListener("abort", () => resolve({ stdout: "", stderr: "", exitCode: null, timedOut: false, aborted: true, durationSec: 0 }));
+      input.signal.addEventListener("abort", () => resolve(agentOutput({ exitCode: null, aborted: true, durationSec: 0 })));
       setTimeout(() => world.signals.emit("SIGINT"), 50);
     });
 
@@ -363,5 +365,160 @@ describe("interruption and the environment", () => {
     await runEval(options(), world.deps);
     expect(readdirSync(join(world.config, "projects"))).toEqual(["keep-me"]);
     expect(slugs.length).toBeGreaterThan(0);
+  });
+});
+
+describe("stage environments in a run", () => {
+  it("gives each child only its stage's environment, and keeps unlisted secrets out of all of them", async () => {
+    fresh({ ANTHROPIC_API_KEY: "sk-ant-0123456789abcdefghijklmnop", SAMPLE_SERVICE_KEY: "svc-key-value-1", SAMPLE_SERVICE_CRED: "svc-cred-value-1", NODE_OPTIONS: "--no-warnings", HOME: "/home/x" });
+    await runEval(options(), world.deps);
+    expect(world.calls.length).toBeGreaterThan(6);
+    for (const c of world.calls) {
+      const label = `${c.command} ${c.args.join(" ")}`;
+      for (const name of ["SAMPLE_SERVICE_KEY", "SAMPLE_SERVICE_CRED", "NODE_OPTIONS", "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"]) expect(c.env[name], `${label} ${name}`).toBeUndefined();
+      const graded = c.args[1] === "check" || c.args[1] === "snap";
+      expect(c.env.BANGER_HOST !== undefined, label).toBe(graded);
+      expect(c.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, label).toBeUndefined();
+    }
+    expect(world.calls.some((c) => c.args[1] === "check")).toBe(true);
+    expect(world.calls.some((c) => c.args[1] === "snap")).toBe(true);
+    const agentEnv = world.agentCalls[0]!.env;
+    expect(agentEnv).toMatchObject({ ANTHROPIC_API_KEY: "sk-ant-0123456789abcdefghijklmnop", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
+    for (const name of ["SAMPLE_SERVICE_KEY", "SAMPLE_SERVICE_CRED", "NODE_OPTIONS"]) expect(agentEnv[name], name).toBeUndefined();
+  });
+});
+
+describe("a real runClaude with a fake claude", () => {
+  const SECRET = "sk-ant-0123456789abcdefghijklmnop";
+  const fakeClaude = (body: string): void => {
+    const bin = join(world.root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const file = join(bin, "claude");
+    writeFileSync(file, `#!/bin/sh\n${body}\n`);
+    chmodSync(file, 0o755);
+    world.deps.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
+    world.deps.env.HOME = world.root;
+    world.deps.agent = runClaude;
+  };
+  const AUTH = `[ -n "$HOME" ] && [ -n "$CLAUDE_CONFIG_DIR" ] || { echo "not logged in" >&2; exit 1; }
+src=none; [ -n "$ANTHROPIC_API_KEY" ] && src=ANTHROPIC_API_KEY
+printf '{"type":"system","subtype":"init","model":"claude-sonnet-5-5","claude_code_version":"2.1.332","apiKeySource":"%s","skills":["banger"],"mcp_servers":[],"tools":["Bash"]}\\n' "$src"`;
+  const RESULT_LINE = `printf '%s\\n' '${JSON.stringify(RESULT)}'`;
+
+  it("authenticates in the subscription mode with the real HOME and the parent config dir", async () => {
+    fakeClaude(`${AUTH}\n${RESULT_LINE}`);
+    const r = (await runEval(options(), world.deps)).results[0]!;
+    expect(r).toMatchObject({ valid: true, auth: "none" });
+  });
+
+  it("authenticates in the API key mode with a per-run config dir", async () => {
+    fresh({ ANTHROPIC_API_KEY: SECRET });
+    fakeClaude(`${AUTH}\n${RESULT_LINE}`);
+    const r = (await runEval(options(), world.deps)).results[0]!;
+    expect(r).toMatchObject({ valid: true, auth: "ANTHROPIC_API_KEY" });
+    expect(JSON.stringify(r)).not.toContain(SECRET);
+  });
+
+  it("fails the run when HOME is missing from what claude is given", async () => {
+    fakeClaude(`${AUTH}\n${RESULT_LINE}`);
+    delete world.deps.env.HOME;
+    const r = (await runEval(options(), world.deps)).results[0]!;
+    expect(r.invalidReasons).toEqual(["agent-failed"]);
+  });
+
+  it("hides a secret that arrives split across two writes", async () => {
+    fresh({ ANTHROPIC_API_KEY: SECRET });
+    fakeClaude(`${AUTH}
+printf '{"type":"user","note":"sk-ant-0123456789'
+sleep 0.3
+printf 'abcdefghijklmnop"}\\n'
+${RESULT_LINE}`);
+    await runEval(options(), world.deps);
+    const saved = readFileSync(join(world.pkg, "results/L/t-1/transcript.jsonl"), "utf8");
+    expect(saved).toContain("[redacted]");
+    expect(saved).not.toContain("sk-ant-0123");
+    expect(saved).not.toContain("abcdefghijklmnop");
+  });
+
+  it("leaves no child behind after SIGINT, and removes the run dir and the partial", async () => {
+    const pidFile = join(world.root, "leader.pid");
+    fakeClaude(`echo $$ > "${pidFile}"\nsleep 600 &\nwait`);
+    setTimeout(function poll() {
+      if (existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() !== "") world.signals.emit("SIGINT");
+      else setTimeout(poll, 20);
+    }, 20);
+    const out = await runEval(options(), world.deps);
+    expect(out.interrupted).toBe(true);
+    const pgid = Number.parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+    const end = Date.now() + 5000;
+    while (groupAlive(pgid) && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
+    expect(groupAlive(pgid)).toBe(false);
+    expect(readdirSync(join(world.pkg, "results/L"))).toEqual([]);
+  });
+});
+
+describe("limits and leftovers in a run", () => {
+  it("makes a run that hit the output limit invalid for that reason only, and keeps the transcript", async () => {
+    const inner = world.deps.agent;
+    const limit = { limitBytes: 100, droppedBytes: 7 };
+    world.setAgent(async (i) => ({ ...(await inner(i)), outputLimit: limit }));
+    const r = (await runEval(options(), world.deps)).results[0]!;
+    expect(r.invalidReasons).toEqual(["output-limit"]);
+    expect(readResult().agent.outputLimit).toEqual(limit);
+    expect(existsSync(join(world.pkg, "results/L/t-1/transcript.jsonl"))).toBe(true);
+  });
+
+  it("records a process group left by the agent, and one left by check or snap", async () => {
+    const inner = world.deps.agent;
+    world.setAgent(async (i) => ({ ...(await inner(i)), leftoverProcesses: true }));
+    expect(await only({})).toMatchObject({ valid: false, invalidReasons: ["process-leftover"], leftoverProcesses: true });
+    expect(readResult().leftoverProcesses).toBe(true);
+
+    fresh();
+    expect(await only({ check: { ...ok(GOOD_CHECK), leftoverProcesses: true } })).toMatchObject({ invalidReasons: ["process-leftover"], leftoverProcesses: true });
+    fresh();
+    expect(await only({ snap: { ...ok(), leftoverProcesses: true } })).toMatchObject({ invalidReasons: ["process-leftover"], leftoverProcesses: true });
+  });
+
+  it("does not parse a check output that hit the limit, and does not crash the run", async () => {
+    const r = await only({ check: { code: null, stdout: '{"ok":tr', stderr: "", outputLimit: { limitBytes: 8, droppedBytes: 3 } } });
+    expect(r).toMatchObject({ valid: false, invalidReasons: ["check-failed"], deckOutcome: null, checkError: "check output exceeded the limit" });
+  });
+
+  it("writes schema 1 with no limit and no leftover for a normal run", async () => {
+    await runEval(options(), world.deps);
+    expect(readResult()).toMatchObject({ schema: 1, leftoverProcesses: false, agent: { outputLimit: null } });
+  });
+});
+
+describe("shared and local layers", () => {
+  it("keeps images only under local/ and never writes the unlisted environment anywhere", async () => {
+    fresh({ SAMPLE_SERVICE_KEY: "svc-key-value-1", SAMPLE_SERVICE_CRED: "svc-cred-value-1", NODE_OPTIONS: "--no-warnings" });
+    const inner = world.deps.agent;
+    world.setAgent(async (i) => {
+      const out = await inner(i);
+      const dump = JSON.stringify(i.env);
+      writeFileSync(join(i.runDir, "index.html"), `<bang-root>hello ${dump.replaceAll("\"", "'")}</bang-root>`);
+      writeFileSync(join(i.runDir, "logo.png"), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 255]), Buffer.from(dump)]));
+      i.onStdoutLine(JSON.stringify({ type: "user", note: dump }));
+      return out;
+    });
+    await runEval(options(), world.deps);
+    const dir = join(world.pkg, "results/L/t-1");
+    const all = (root: string, rel = ""): string[] =>
+      readdirSync(join(root, rel)).flatMap((n) => (statSync(join(root, rel, n)).isDirectory() ? all(root, `${rel}${n}/`) : [`${rel}${n}`]));
+    const files = all(dir);
+    const shared = files.filter((f) => !f.startsWith("local/"));
+    expect(shared.filter((f) => /\.(png|jpe?g|webp|gif)$/.test(f))).toEqual([]);
+    expect(files).toContain("local/deck/logo.png");
+    expect(files.filter((f) => f.startsWith("local/snap/")).length).toBe(2);
+    expect([...readFileSync(join(dir, "local/deck/logo.png")).subarray(0, 6)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0, 255]);
+    for (const secret of ["svc-key-value-1", "svc-cred-value-1", "--no-warnings"]) {
+      const forms = [secret, Buffer.from(secret).toString("base64"), encodeURIComponent(secret)];
+      for (const f of files) {
+        const bytes = readFileSync(join(dir, f)).toString("latin1");
+        for (const form of forms) expect(bytes.includes(form), `${f} ${form}`).toBe(false);
+      }
+    }
   });
 });

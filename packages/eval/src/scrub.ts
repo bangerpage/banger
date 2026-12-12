@@ -1,4 +1,5 @@
 import { userInfo, homedir } from "node:os";
+import { CREDENTIAL_NAMES } from "./agent.js";
 
 export interface ScrubContext {
   secrets: string[];
@@ -20,6 +21,8 @@ const TOKEN_PATTERNS = [
 // The lookbehind and lookahead keep `@bangerpage/core@0.3.1-rc.1` (preceded by `/`, or a version) from reading as an address.
 const EMAIL = /(?<![\w@/.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w@/-])/g;
 
+const URL_USERINFO = /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -30,7 +33,12 @@ function replaceAllLiteral(text: string, from: string, to: string): string {
 
 export function scrubContextFrom(env: NodeJS.ProcessEnv, runDirs: string[]): ScrubContext {
   const secrets = Object.entries(env)
-    .filter(([name, value]) => /(KEY|TOKEN|SECRET|PASSWORD)/i.test(name) && typeof value === "string" && value.length >= 8)
+    .filter(
+      ([name, value]) =>
+        typeof value === "string" &&
+        value.length >= 8 &&
+        (/(KEY|TOKEN|SECRET|PASSWORD)/i.test(name) || (CREDENTIAL_NAMES as readonly string[]).includes(name) || URL_USERINFO.test(value)),
+    )
     .map(([, value]) => value as string);
   let osUser = "";
   try {
