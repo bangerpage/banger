@@ -15,12 +15,18 @@ afterAll(() => rm(work, { recursive: true, force: true }));
 
 const exists = (path: string) => stat(path).then(() => true, () => false);
 
-/** A transformed copy of a fixture in its own directory. */
+// Local fonts only. The Google Fonts files behind one URL are not byte-identical from one fetch to the next (the same
+// face comes back under two different PostScript names), so two separate snaps of the same deck, or a snap against a
+// folder baseline, differ by glyph rasterization on web fonts alone. A folder baseline cannot be rendered again to rule that out.
+const LOCAL_FONTS = ":root,bang-root{--bang-font-sans:sans-serif !important;--bang-font-display:sans-serif !important;--bang-font-mono:monospace !important}";
+const withLocalFonts = (html: string) => html.replace("</head>", `<style>${LOCAL_FONTS}</style></head>`);
+
+/** A transformed copy of a fixture in its own directory, rendered with local fonts. */
 async function deckCopy(name: string, transform: (html: string) => string = (html) => html, source = "basic.html"): Promise<string> {
   const dir = join(work, name);
   await mkdir(dir, { recursive: true });
   const file = join(dir, "deck.html");
-  await writeFile(file, transform(await readFile(fixture(source), "utf8")));
+  await writeFile(file, withLocalFonts(transform(await readFile(fixture(source), "utf8"))));
   return file;
 }
 
@@ -33,13 +39,10 @@ const statuses = (items: DiffItem[]) => items.map((item) => `${item.after?.index
 const changedStops = (report: DiffReport) => report.items.filter((i) => i.status === "changed").map((i) => i.after!.index);
 const oneChar = (html: string) => html.replace("キャンバスを動く", "キャンバスを動こ");
 const period = (html: string) => html.replace("Banger の基本デッキ", "Banger の基本デッキ。");
-// Local fonts only: a web font that arrives late in one of two separate snaps reads as a change on every text stop,
-// and a folder baseline cannot be rendered again to rule that out.
-const LOCAL_FONTS = ":root,bang-root{--bang-font-sans:sans-serif !important;--bang-font-display:sans-serif !important;--bang-font-mono:monospace !important}";
 const textColor = (color: string) => (html: string) =>
-  html.replace("</head>", `<style>${LOCAL_FONTS}bang-text,bang-title,bang-list{color:${color} !important}</style></head>`);
+  html.replace("</head>", `<style>bang-text,bang-title,bang-list{color:${color} !important}</style></head>`);
 const paper = (color: string) => (html: string) =>
-  html.replace("</head>", `<style>${LOCAL_FONTS}:root,bang-root{--bang-color-paper:${color} !important}</style></head>`);
+  html.replace("</head>", `<style>:root,bang-root{--bang-color-paper:${color} !important}</style></head>`);
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, stdio: "pipe" }).toString();
 
