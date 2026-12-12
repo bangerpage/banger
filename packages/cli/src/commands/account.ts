@@ -10,13 +10,14 @@ import {
   listProfiles,
   PlatformClient,
   platformHost,
-  removeCredentials,
+  quarantineCredentials,
   resolveToken,
   revokeToken,
   saveToken,
   selectedProfile,
   storedAccount,
   tokenHeldElsewhere,
+  type SavedSlot,
   type TokenVia,
 } from "../platform/client.js";
 
@@ -60,36 +61,60 @@ export async function runLogin(argv: string[], deps: LoginDeps = {}): Promise<nu
     }
   }
 
+  // From here to the saved login, a failure must not leave behind the token the browser just made.
+  const issued = via === "oauth" ? token : undefined;
   let username: string;
+  let slot: SavedSlot;
   try {
-    username = (await new PlatformClient(host, token, fetchImpl).me()).username;
+    try {
+      username = (await new PlatformClient(host, token, fetchImpl).me()).username;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) throw new CliError(2, `${host} did not accept the token`);
+      if (error instanceof ApiError) throw new CliError(2, `could not log in to ${host}: ${error.message}`);
+      throw error;
+    }
+    const name = username;
+    slot = saveToken(host, token, name, process.env, {
+      profile,
+      via,
+      // Judged on the login as it is under the lock, so two logins at once do not both pass on a stale read.
+      guard: (existing) => {
+        if (!existing?.username || existing.username === name) return;
+        const where = profile === undefined ? "the default login" : `profile ${profile}`;
+        const prefix = `${where} on ${host} is logged in as @${existing.username}`;
+        if (existing.via === undefined) {
+          throw new CliError(
+            2,
+            `${prefix}; to log in as @${name} without losing it, run banger login --profile <name>; banger logout revokes the saved token on the site, which breaks it everywhere it is shared (CI, other machines)`,
+          );
+        }
+        const flag = profile === undefined ? "" : ` --profile ${profile}`;
+        throw new CliError(2, `${prefix}; run banger logout${flag} first to log in as @${name}`);
+      },
+    });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) throw new CliError(2, `${host} did not accept the token`);
-    if (error instanceof ApiError) throw new CliError(2, `could not log in to ${host}: ${error.message}`);
+    if (issued !== undefined) {
+      await revokeToken(host, issued, fetchImpl).catch((revokeError: Error) => {
+        process.stderr.write(`warning: could not revoke the new token on ${host} (${revokeError.message}); remove it on the settings page\n`);
+      });
+    }
     throw error;
   }
 
-  const existing = storedAccount(host, profile);
-  if (existing?.username && existing.username !== username) {
-    if (via === "oauth") {
-      await revokeToken(host, token, fetchImpl).catch((error: Error) => {
-        process.stderr.write(`warning: could not revoke the new token on ${host} (${error.message}); remove it on the settings page\n`);
-      });
-    }
-    const slot = profile === undefined ? "the default login" : `profile ${profile}`;
-    const prefix = `${slot} on ${host} is logged in as @${existing.username}`;
-    if (existing.via === undefined) {
-      throw new CliError(
-        2,
-        `${prefix}; to log in as @${username} without losing it, run banger login --profile <name>; banger logout revokes the saved token on the site, which breaks it everywhere it is shared (CI, other machines)`,
-      );
-    }
-    const flag = profile === undefined ? "" : ` --profile ${profile}`;
-    throw new CliError(2, `${prefix}; run banger logout${flag} first to log in as @${username}`);
-  }
-
-  saveToken(host, token, username, process.env, { profile, via });
   process.stdout.write(`logged in to ${host} as ${username}${profile === undefined ? "" : ` (profile ${profile})`}\n`);
+
+  // The old token is revoked only after the new one is saved, and only when it was made by a browser login of this same account
+  // and no other saved login holds the same string.
+  const { replaced, replacedSharedElsewhere } = slot;
+  const stale =
+    replaced?.via === "oauth" && replaced.username !== undefined && replaced.username === username && replaced.token !== token && !replacedSharedElsewhere
+      ? replaced.token
+      : undefined;
+  if (stale !== undefined) {
+    await revokeToken(host, stale, fetchImpl).catch((error: Error) => {
+      process.stderr.write(`warning: could not revoke the previous token on ${host} (${error.message}); remove it on the settings page\n`);
+    });
+  }
   return 0;
 }
 
@@ -108,14 +133,23 @@ export async function runLogout(argv: string[], deps: Pick<LoginDeps, "fetchImpl
   const host = platformHost();
   const suffix = profile === undefined ? "" : ` (profile ${profile})`;
   let account: ReturnType<typeof storedAccount>;
-  try {
-    account = storedAccount(host, profile);
-  } catch (error) {
-    if (!(error instanceof CredentialsUnreadableError)) throw error;
-    // Its tokens cannot be read to revoke them; removing the file is the way back to banger login.
-    removeCredentials();
-    process.stdout.write(`removed ${error.file}, which could not be read; every profile in it is gone; revoke their tokens on the settings page\n`);
-    return 0;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      account = storedAccount(host, profile);
+      break;
+    } catch (error) {
+      if (!(error instanceof CredentialsUnreadableError)) throw error;
+      // Its tokens cannot be read to revoke them, so the file is kept aside, not deleted: the tokens are still in it.
+      const moved = quarantineCredentials();
+      if (moved !== undefined) {
+        process.stdout.write(
+          `moved ${error.file}, which could not be read, to ${moved}; every login in it is logged out here, but its tokens were not revoked and are still in that file; revoke them on the settings page, or delete the file when you no longer need it\n`,
+        );
+        return 0;
+      }
+      // It reads fine by now (another login replaced it): go on with it, once more.
+      if (attempt >= 2) throw error;
+    }
   }
   if (!account) {
     process.stdout.write(profile === undefined ? `not logged in to ${host}\n` : `profile ${profile} is not logged in to ${host}\n`);
