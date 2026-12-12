@@ -586,7 +586,8 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
   try {
     // Which account this is decides update or create, so it is asked every time, before anything is sent: it also finds a bad token early.
     const me = await client.me();
-    account = me.username;
+    const username = me.username;
+    account = username;
     meId = nonEmpty(me.id);
     knownFrom = account;
     const state = readState(dir);
@@ -647,7 +648,7 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
       if (isObject(info) && info.base_version_required === true) {
         const current = positiveInt(info.current_version);
         const recorded = known?.slug === updateSlug ? known.version : undefined;
-        baseVersion = pickBaseVersion(current, recorded, () => holdsPending(state, pendingId(host, account as string, updateSlug), digestFor(recorded), Date.now()));
+        baseVersion = pickBaseVersion(current, recorded, () => holdsPending(state, pendingId(host, username, updateSlug), digestFor(recorded), Date.now()));
         if (baseVersion === undefined) {
           const head = `${host}: the deck "${updateSlug}" has editors,`;
           if (current === undefined) {
