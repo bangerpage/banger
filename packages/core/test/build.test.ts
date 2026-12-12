@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { sortManifest } from "../scripts/build.mjs";
 import { collectBundledPackages, writeThirdPartyLicenses } from "../scripts/third-party-licenses.mjs";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -143,5 +144,19 @@ describe("build", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("sortManifest", () => {
+  it("AC-16 orders modules by path so the output does not depend on the input order", () => {
+    const a = { schemaVersion: "1.0.0", modules: [{ path: "src/b.ts" }, { path: "src/a.ts" }, { path: "src/C.ts" }] };
+    const b = { schemaVersion: "1.0.0", modules: [{ path: "src/C.ts" }, { path: "src/a.ts" }, { path: "src/b.ts" }] };
+    expect(JSON.stringify(sortManifest(a))).toBe(JSON.stringify(sortManifest(b)));
+    expect(sortManifest(a).modules.map((m: { path: string }) => m.path)).toEqual(["src/C.ts", "src/a.ts", "src/b.ts"]);
+  });
+
+  it("AC-16 returns a manifest without modules as it is", () => {
+    const manifest = { schemaVersion: "1.0.0" };
+    expect(sortManifest(manifest)).toBe(manifest);
   });
 });

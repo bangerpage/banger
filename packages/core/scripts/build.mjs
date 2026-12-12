@@ -11,6 +11,15 @@ const pkgVersion = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"
 /** Writes `custom-elements.json`; `check` reads it at run time and it ships in the tarball. */
 export function generateManifest() {
   execFileSync("pnpm", ["exec", "cem", "analyze"], { cwd: pkgRoot, stdio: "inherit" });
+  const file = join(pkgRoot, "custom-elements.json");
+  writeFileSync(file, `${JSON.stringify(sortManifest(JSON.parse(readFileSync(file, "utf8"))), null, 2)}\n`);
+}
+
+/** `cem analyze` orders `modules` differently from run to run; a fixed order keeps the tarball reproducible. */
+export function sortManifest(manifest) {
+  if (!Array.isArray(manifest.modules)) return manifest;
+  const modules = [...manifest.modules].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return { ...manifest, modules };
 }
 
 export async function buildEntry() {

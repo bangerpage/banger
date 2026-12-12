@@ -272,6 +272,10 @@ CLI と examples は `packages/*/dist` を読み込むので、pull した後は
 2. その commit を push し、`ci` が通るのを待ちます。
 3. その commit に `v<version>` の tag を付けて push します。リリースの workflow は、tag と 2 つの版が一致するかを確かめ、すべての確認をもう一度実行してから、npm の trusted publishing で core、cli の順に公開し (リポジトリに npm の token は置かない)、GitHub の release を作ります。
 
+公開の前に、`verify` job が `build` の作った 2 つの tarball を空のディレクトリに Node 22 で導入し、その導入物から `banger --version`・`banger init`・`banger check`・`banger snap` を実行します。どれかが落ちれば何も公開しません。同じ確認は `node scripts/verify-packed.mjs <2 つの tarball を置いたディレクトリ>` で手元でも実行できます (Node 22 以上、npm、Chrome か Chromium が要ります)。
+
+`publish` は、公開の前に package ごとに npm へ問い合わせます。npm に無い版は公開し、npm に同じ tarball (`sha512` の integrity が同じ) である版は飛ばします。それ以外は、何も公開せずに job を止め、理由をログに出します。npm に別の tarball である版がある場合と、npm に問い合わせられなかった場合 (回線断・5xx・401/403・429) です。止まったリリースをやり直すときは、Actions の画面でその run を開き、「Re-run failed jobs」を選びます。最初の attempt の tarball (保持 7 日) をそのまま使う想定で、すでに npm にある package は飛ばし、足りない方だけを公開します。「Re-run all jobs」は build からやり直します。build は再現できるようにしてあります (同じコミットからは同じ tarball になります) が、Node や pnpm の patch 版が変わると tarball のバイト列が変わることがあり、そのときは integrity の不一致で止まります。最初の attempt の tarball が見つからない、新しい tarball を上げられない (7 日が過ぎたときなど)、または integrity の不一致で止まる場合は、版を上げて tag を切り直します。
+
 版に prerelease の部分がある版 (`0.2.0-rc.1`) は、npm の dist-tag `next` で公開し、GitHub でも prerelease の印を付けます。`npm install @bangerpage/cli` は最後の正式版を入れたままです。試すときは `npx @bangerpage/cli@next` を使うか、deck のランタイムを `@bangerpage/core@0.2.0-rc.1` に固定します。
 
 trusted publishing は、パッケージごとに npmjs.com で一度だけ設定します。パッケージの設定で、GitHub のリポジトリ `bangerpage/banger` と workflow `release.yml` を trusted publisher として登録します。
