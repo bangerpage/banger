@@ -57,6 +57,7 @@ export function groupAlive(pgid: number, list: GroupLister = psGroupMembers): bo
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const REAP_FLOOR_MS = 1000;
 
 /**
  * Runs a command without a shell. A timeout, an abort or too much output ends the whole process group (SIGTERM, then
@@ -195,7 +196,9 @@ export function runProcess(command: string, args: string[], opts: ProcOptions): 
         const pgid = child.pid;
         if (pgid !== undefined && groupAlive(pgid, opts.listGroup)) {
           if (termAt === null) terminate();
-          const deadline = (termAt ?? Date.now()) + opts.killGraceMs + settleMs;
+          // A killed group still needs the kernel to reap it; on a loaded host that can take longer than a short
+          // configured grace, so the wait after SIGKILL has a floor.
+          const deadline = (termAt ?? Date.now()) + opts.killGraceMs + Math.max(settleMs, REAP_FLOOR_MS);
           // Each poll past a live kill(2) probe lists processes with ps, so the wait backs off.
           for (let wait = 25; groupAlive(pgid, opts.listGroup) && Date.now() < deadline; wait = Math.min(wait * 2, 100)) await sleep(wait);
           leftover = groupAlive(pgid, opts.listGroup);
