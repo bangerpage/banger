@@ -35,7 +35,7 @@ import {
 import { ensureBaseStyle, ensureLanguageStyle, ensureThemeFontFiles, ensureThemeFonts } from "./base-style.js";
 import { BangElement, defineOnce, selectorOf, type StepAware } from "./element.js";
 import { canonicalLanguage, inLanguage, nextLanguage, parseLanguages, resolveLanguage } from "./language.js";
-import { openPresenter, PresenterSync, renderPresenter } from "./presenter.js";
+import { newSyncId, openPresenter, PresenterSync, renderPresenter, syncIdOf } from "./presenter.js";
 import { parsePresenterStatus, type PresenterStatus } from "./presenter-status.js";
 import { collectReady, type ReadyReport } from "./ready.js";
 import {
@@ -152,6 +152,14 @@ function isActivatable(target: EventTarget | null): boolean {
 /** The host is skipped: a shadow DOM collapses the event target to it, and it must not exempt every tap. */
 function isTapExempt(path: EventTarget[], host: Element): boolean {
   return path.some((n) => n instanceof Element && n !== host && n.matches(TAP_EXEMPT));
+}
+
+/** The focused element, looking through open shadow roots; null when focus sits on the page itself. */
+function deepActiveElement(): HTMLElement | null {
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  if (!(active instanceof HTMLElement) || active === document.body || active === document.documentElement) return null;
+  return active;
 }
 
 function isEditable(target: EventTarget | null): boolean {
@@ -286,6 +294,9 @@ export class BangRoot extends BangElement {
         display: grid;
         place-items: center;
         background: color-mix(in srgb, var(--bang-color-ink) 40%, transparent);
+      }
+      .help-panel:focus-visible {
+        outline: none;
       }
       .help-panel {
         padding: 32px 40px;
@@ -490,6 +501,11 @@ export class BangRoot extends BangElement {
   private reducedMotion = false;
   private initialized = false;
   private sync: PresenterSync | null = null;
+  /** The sync group this window belongs to (`?sync=` in the address); null joins the shared group of every window on this page. */
+  private syncId: string | null = null;
+  /** Whether the author wrote `inert` on a frame, read once: later reads would see the value this runtime wrote. */
+  private authorInert = new WeakMap<Element, boolean>();
+  private helpOpener: HTMLElement | null = null;
   private languageList: string[] = [];
   private currentLanguage = "";
   private get multilingual(): boolean {
@@ -511,6 +527,10 @@ export class BangRoot extends BangElement {
   private swipeStart: { id: number; mouse: boolean; x: number; y: number; at: number } | null = null;
   private swiped = false;
   private readonly onPointerDown = (event: PointerEvent) => {
+    if (this.helpOpen) {
+      this.swipeStart = null;
+      return;
+    }
     if (!event.isPrimary) {
       this.swipeStart = null;
       return;
@@ -521,6 +541,10 @@ export class BangRoot extends BangElement {
   };
   /** A touch swipe to the left or right, or a quick long mouse flick in any direction (up or left is next, as on a phone). */
   private readonly onPointerUp = (event: PointerEvent) => {
+    if (this.helpOpen) {
+      this.swipeStart = null;
+      return;
+    }
     const start = this.swipeStart;
     if (!start || start.id !== event.pointerId) return;
     this.swipeStart = null;
@@ -624,11 +648,8 @@ export class BangRoot extends BangElement {
       window.addEventListener("pointermove", this.onPointerMove);
       this.addEventListener("dragstart", this.onDragStart);
       if (typeof BroadcastChannel !== "undefined") {
-        this.sync = new PresenterSync();
-        this.sync.onRemote((remote) => {
-          void this.commit(clamp(remote, this.path), { animate: true, source: "remote", overview: false });
-        });
-        this.sync.onRemoteLanguage((lang) => this.setLanguage(lang, false));
+        this.syncId = syncIdOf(location.search);
+        this.openSync(this.syncId);
       }
       if (this.multilingual) document.fonts?.addEventListener("loadingdone", this.onFontsLoaded);
     }
@@ -801,16 +822,73 @@ export class BangRoot extends BangElement {
     </button>`;
   }
 
+  private openSync(syncId: string | null): void {
+    this.sync?.close();
+    const sync = new PresenterSync(syncId);
+    sync.onRemote((remote) => {
+      void this.commit(clamp(remote, this.path), { animate: true, source: "remote", overview: false });
+    });
+    sync.onRemoteLanguage((lang) => this.setLanguage(lang, false));
+    this.sync = sync;
+  }
+
+  private joinSync(id: string): void {
+    this.syncId = id;
+    this.openSync(id);
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set("sync", id);
+      history.replaceState(null, "", url.href);
+    } catch {
+      // Without the address the window just cannot rejoin after a reload.
+    }
+  }
+
+  /** Embedded (banger.page's frame) the window name and address stay as they were: the host page keys its presenter request on them and picks the presenter page's address itself. */
+  private openPresenterWindow(): void {
+    const topLevel = window.top === window;
+    const id = topLevel ? (this.syncId ?? newSyncId()) : null;
+    if (!openPresenter(id)) {
+      this.showStatus("Presenter view could not be opened (popup blocked or unsupported).");
+      return;
+    }
+    if (id !== null && id !== this.syncId) this.joinSync(id);
+  }
+
   private readonly openHelp = () => {
+    if (this.helpOpen) return;
     this.hintShown = false;
+    this.helpOpener = deepActiveElement();
     this.helpOpen = true;
+    void this.updateComplete.then(() => this.focusHelpPanel());
   };
+
+  private focusHelpPanel(): void {
+    this.renderRoot.querySelector<HTMLElement>(".help-panel")?.focus({ preventScroll: true });
+  }
+
+  private closeHelp(): void {
+    this.helpOpen = false;
+    const opener = this.helpOpener;
+    this.helpOpener = null;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }
+
+  private handleHelpKey(event: KeyboardEvent): void {
+    if (event.key === "Escape" || event.key === "?") {
+      event.preventDefault();
+      this.closeHelp();
+    } else if (event.key === "Tab") {
+      event.preventDefault();
+      this.focusHelpPanel();
+    }
+  }
 
   private renderHelp() {
     if (!this.helpOpen) return nothing;
-    return html`<div class="help" @click=${() => (this.helpOpen = false)}>
-      <div class="help-panel" role="dialog" aria-label="Keyboard shortcuts">
-        <h2>Keyboard shortcuts</h2>
+    return html`<div class="help" @click=${() => this.closeHelp()}>
+      <div class="help-panel" role="dialog" aria-modal="true" aria-labelledby="bang-help-title" tabindex="-1">
+        <h2 id="bang-help-title">Keyboard shortcuts</h2>
         <dl>
           ${helpKeys(this.multilingual).map(([keys, action]) => html`<dt>${keys}</dt><dd>${action}</dd>`)}
         </dl>
@@ -1036,6 +1114,7 @@ export class BangRoot extends BangElement {
     }[] = [];
     const keyOf = new Map<Element, string>();
     frameEls.forEach((el, i) => {
+      if (!this.authorInert.has(el)) this.authorInert.set(el, el.hasAttribute("inert"));
       let id = el.id;
       if (id && seen.has(id)) {
         warnOnce(`dupframe|${id}`, `[banger] duplicate bang-frame id "${id}"; the first one is used`);
@@ -1366,7 +1445,7 @@ export class BangRoot extends BangElement {
     const shown = this.inOverview || !stop || stop.kind === "overview" ? null : stop.frame;
     const shownEntry = shown ? this.frames.find((f) => f.id === shown) : undefined;
     for (const f of this.frames) {
-      f.el.inert = !(shownEntry && (f.el.contains(shownEntry.el) || shownEntry.el.contains(f.el)));
+      f.el.inert = this.authorInert.get(f.el) === true || !(shownEntry && (f.el.contains(shownEntry.el) || shownEntry.el.contains(f.el)));
     }
   }
 
@@ -1539,15 +1618,14 @@ export class BangRoot extends BangElement {
 
   private handleKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+    if (this.helpOpen) {
+      this.handleHelpKey(event);
+      return;
+    }
     const origin = event.composedPath()[0] ?? event.target;
     if (isEditable(origin)) return;
     if ((event.key === "Enter" || event.key === " ") && isActivatable(origin)) return;
     const last = this.path.stops.length - 1;
-    if (this.helpOpen && (event.key === "Escape" || event.key === "?")) {
-      event.preventDefault();
-      this.helpOpen = false;
-      return;
-    }
     let action: (() => unknown) | null = null;
     switch (event.key) {
       case "?":
@@ -1580,9 +1658,7 @@ export class BangRoot extends BangElement {
         break;
       case "p":
         if (this.mode === "presenter") break;
-        action = () => {
-          if (!openPresenter()) this.showStatus("Presenter view could not be opened (popup blocked or unsupported).");
-        };
+        action = () => this.openPresenterWindow();
         break;
       case "l":
         if (!this.multilingual) break;

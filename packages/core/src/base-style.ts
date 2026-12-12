@@ -22,9 +22,9 @@ export const FADED_OPACITY = 0.5;
 
 export const baseCss = `
 html, body { margin: 0; overflow: hidden; background: var(--bang-color-paper, #F6F5F1); }
-[data-step], [data-lit], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms); }
+[data-step], [data-lit], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms), visibility var(--bang-duration-fast, 200ms); }
 /* data-effect gives a hidden step a pose that eases back as it shows. The pose is set only in the live view: export, snap and check measure hidden elements too, and the element is invisible there anyway. One duration token times opacity and pose, so motion="none", reduced motion and export stop both. */
-[data-effect]:not(bang-pen)[data-step] { transition: opacity var(--bang-duration-fast, 200ms), translate var(--bang-duration-fast, 200ms), scale var(--bang-duration-fast, 200ms); }
+[data-effect]:not(bang-pen)[data-step] { transition: opacity var(--bang-duration-fast, 200ms), translate var(--bang-duration-fast, 200ms), scale var(--bang-duration-fast, 200ms), visibility var(--bang-duration-fast, 200ms); }
 bang-root[data-mode="live"] [data-effect="rise"][data-bang-hidden]:not(bang-pen) { translate: 0 40px; }
 bang-root[data-mode="live"] [data-effect="slide-left"][data-bang-hidden]:not(bang-pen) { translate: -96px 0; }
 bang-root[data-mode="live"] [data-effect="slide-right"][data-bang-hidden]:not(bang-pen) { translate: 96px 0; }
@@ -34,6 +34,8 @@ bang-root[data-bang-settling] [data-step], bang-root[data-bang-settling] [data-l
 /* A label frame's direct children already fade with the camera through ::slotted, which a document rule outranks; multiply the two. */
 :where(bang-frame[label]) > [data-bang-faded], :where(bang-frame[label]) > [data-bang-ahead] { opacity: calc((0.12 + 0.88 * var(--bang-near, 1)) * ${FADED_OPACITY}); }
 [data-bang-hidden], [data-bang-later] { opacity: 0; pointer-events: none; }
+/* Not-yet-shown elements also leave the tab order, the accessibility tree and selection. visibility follows the opacity transition, so a hiding element stays operable until it has faded. Export keeps them visible: snap, check and PDF measure them. */
+bang-root:not([data-mode="export"]) :is([data-bang-hidden], [data-bang-later]) { visibility: hidden; }
 /* Set after the first mouse flick: a page-turner remote is driving the deck, and its drags would otherwise select text or drag images on every press. */
 html[data-bang-remote] { -webkit-user-select: none; user-select: none; }
 html[data-bang-remote] img { -webkit-user-drag: none; }
@@ -43,7 +45,7 @@ bang-root[data-bang-nocursor] * { cursor: none !important; }
 bang-frame [show="near"] { opacity: var(--bang-near, 1); }
 bang-frame [show="far"] { opacity: calc(1 - var(--bang-near, 1)); }
 /* A focus stop keeps its element at full strength and fades the rest, so the edges of neighbours that fall inside the screen read as background rather than as part of the slide. */
-bang-frame[data-bang-spot], bang-frame [data-bang-spot] { transition: opacity var(--bang-duration-slow, 400ms); }
+bang-frame[data-bang-spot], bang-frame [data-bang-spot] { transition: opacity var(--bang-duration-slow, 400ms), visibility var(--bang-duration-slow, 400ms); }
 bang-frame[data-bang-dim], bang-frame [data-bang-dim]:not([data-bang-hidden], [data-bang-later], [show="far"]) { opacity: 0.16; }
 @media (prefers-reduced-motion: reduce) { bang-frame[data-bang-spot], bang-frame [data-bang-spot] { transition: none; } }
 /* Layouts keep their natural height so the frame can centre them; only those holding a chart or image grow. Set here because document rules outrank :host. */

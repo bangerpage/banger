@@ -15,13 +15,29 @@ interface LanguageMessage {
   sender: string;
 }
 
+const SYNC_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The sync group named in the address, or null when it is missing or malformed. */
+export function syncIdOf(search: string): string | null {
+  const value = new URLSearchParams(search).get("sync");
+  return value !== null && SYNC_ID.test(value) ? value : null;
+}
+
+export function newSyncId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function channelNameFor(origin: string, pathname: string, syncId: string | null): string {
+  return syncId === null ? `bang:${origin}${pathname}` : `bang:${origin}${pathname}?sync=${syncId}`;
+}
+
 /** Keeps the audience window and the presenter window on the same state. Received states are never re-sent. */
 export class PresenterSync {
   private readonly channel: BroadcastChannel;
   private readonly id = Math.random().toString(36).slice(2);
 
-  constructor() {
-    this.channel = new BroadcastChannel(`bang:${location.origin}${location.pathname}`);
+  constructor(syncId: string | null = null) {
+    this.channel = new BroadcastChannel(channelNameFor(location.origin, location.pathname, syncId));
   }
 
   send(state: BangState): void {
@@ -125,9 +141,11 @@ export function renderPresenter(view: PresenterView): TemplateResult {
   </div>`;
 }
 
-export function openPresenter(): Window | null {
+export function openPresenter(syncId: string | null = null): Window | null {
   if (typeof BroadcastChannel === "undefined") return null;
   const url = new URL(location.href);
   url.searchParams.set("mode", "presenter");
-  return window.open(url.toString(), "bang-presenter", "popup,width=1100,height=720");
+  if (syncId !== null) url.searchParams.set("sync", syncId);
+  const name = syncId !== null ? `bang-presenter-${syncId}` : "bang-presenter";
+  return window.open(url.toString(), name, "popup,width=1100,height=720");
 }

@@ -48,7 +48,7 @@ const timeGoto = (page: Page, index: number) =>
 const rootVar = (page: Page, name: string) =>
   page.evaluate((n) => (document.querySelector("bang-root") as HTMLElement).style.getPropertyValue(n), name);
 const stepDuration = (page: Page) =>
-  page.evaluate(() => getComputedStyle(document.getElementById("s1")!).transitionDuration);
+  page.evaluate(() => getComputedStyle(document.getElementById("s1")!).transitionDuration.split(", ")[0]);
 const ARRIVE_1 = "matrix(1, 0, 0, 1, -2160, 0)";
 const BOGUS = '<bang-root motion="bogus"> is not one of: smooth, swift, none; using "smooth"';
 
@@ -481,7 +481,7 @@ describe("runtime", () => {
       const stage = root.shadowRoot!.querySelector(".stage")!.getBoundingClientRect();
       return {
         duration: getComputedStyle(root).getPropertyValue("--bang-duration-fast").trim(),
-        transition: getComputedStyle(document.querySelector("#s1")!).transitionDuration,
+        transition: getComputedStyle(document.querySelector("#s1")!).transitionDuration.split(", ")[0],
         stage: { w: stage.width, h: stage.height },
       };
     });
@@ -574,9 +574,11 @@ describe("runtime", () => {
     const noChannel = await open("deck.html", { init: "window.BroadcastChannel = undefined;" });
     await noChannel.page.keyboard.press("p");
     expect(await status(noChannel.page)).toContain(message);
+    expect(new URL(noChannel.page.url()).searchParams.has("sync")).toBe(false);
     const blocked = await open("deck.html", { init: "window.open = () => null;" });
     await blocked.page.keyboard.press("p");
     expect(await status(blocked.page)).toContain(message);
+    expect(new URL(blocked.page.url()).searchParams.has("sync")).toBe(false);
     expect(blocked.errors).toEqual([]);
   });
 

@@ -55,7 +55,17 @@ describe("baseCss data-effect", () => {
   it("AC-MOTION-8 keeps the existing step transition rule unchanged", async () => {
     const { baseCss } = await import("./base-style.js");
     expect(baseCss).toContain(
-      "[data-step], [data-lit], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms); }\n",
+      "[data-step], [data-lit], bang-list > li, bang-list > bang-list { transition: opacity var(--bang-duration-fast, 200ms), visibility var(--bang-duration-fast, 200ms); }\n",
     );
+  });
+
+  it("AC-A11Y-6 hides not-yet-shown elements with visibility everywhere but export", async () => {
+    const { baseCss } = await import("./base-style.js");
+    const hiding = baseCss.split("\n").filter((line) => line.includes("visibility: hidden"));
+    expect(hiding.length).toBeGreaterThan(0);
+    for (const line of hiding) expect(line.startsWith('bang-root:not([data-mode="export"]) ')).toBe(true);
+    const transitions = baseCss.split("\n").filter((line) => /\{ transition: opacity/.test(line));
+    expect(transitions).toHaveLength(3);
+    for (const line of transitions) expect(line).toContain("visibility");
   });
 });

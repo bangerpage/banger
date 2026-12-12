@@ -134,7 +134,7 @@ describe("data-effect", () => {
       expect(s[POSED[e]]).not.toBe("none");
       expect(s.property).toContain("translate");
     }
-    expect((await style(page, "#plain")).property).toBe("opacity");
+    expect((await style(page, "#plain")).property).toBe("opacity, visibility");
     const hidden = await Promise.all(effects.map((e) => style(page, `#${e}`)));
     await goto(page, 0, 1);
     await page.waitForTimeout(500);
@@ -191,19 +191,19 @@ describe("data-effect", () => {
       const s = await style(exp.page, `#${e}`);
       expect(s.translate).toBe("none");
       expect(s.scale).toBe("none");
-      expect(s.duration).toBe("0s, 0s, 0s");
+      expect(s.duration.split(", ")).toEqual(["0s", "0s", "0s", "0s"]);
     }
 
     for (const d of [
       await open(effectDeck(), { reducedMotion: "reduce" }),
       await open(effectDeck('motion="none"')),
     ]) {
-      expect((await style(d.page, "#rise")).duration).toBe("0s, 0s, 0s");
+      expect((await style(d.page, "#rise")).duration.split(", ")).toEqual(["0s", "0s", "0s", "0s"]);
     }
     const m = await open(effectDeck());
     await m.page.keyboard.press("m");
     await m.page.keyboard.press("m");
-    expect((await style(m.page, "#rise")).duration).toBe("0s, 0s, 0s");
+    expect((await style(m.page, "#rise")).duration.split(", ")).toEqual(["0s", "0s", "0s", "0s"]);
   });
 
   it("AC-MOTION-6 raises no margin warning when an earlier stop on the frame hides a moved element", async () => {
