@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDiagnostic, type CheckDiagnostic } from "./check.js";
+import { addDiagnostic, stopCountWarnings, type CheckDiagnostic } from "./check.js";
 
 function diag(over: Partial<CheckDiagnostic> = {}, seenPx?: number): CheckDiagnostic {
   return {
@@ -48,5 +48,22 @@ describe("addDiagnostic", () => {
     addDiagnostic(found, diag({ code: "empty-cells", severity: "info", stop: { index: 1, kind: "frame" } }));
     addDiagnostic(found, diag({ code: "empty-cells", severity: "info", stop: { index: 4, kind: "region" } }));
     expect([...found.values()].map((d) => d.stop.index)).toEqual([1]);
+  });
+});
+
+describe("stopCountWarnings", () => {
+  const warn = (firstSteps: number[], steps: number[]) => stopCountWarnings({ firstLanguage: "ja", firstSteps, tag: "[en] ", steps });
+
+  it("AC-CAP-22 names the stops a later language lacks, has extra, and the ones whose step counts differ", () => {
+    expect(warn([0, 2, 1], [0, 2])).toEqual(["[en] has no stop 2 (ja: has it)"]);
+    expect(warn([0], [0, 2])).toEqual(["[en] has stop 1, which ja does not have"]);
+    expect(warn([0, 2, 0], [0, 1, 0])).toEqual(["[en] stop 1 has 1 steps (ja: 2)"]);
+    expect(warn([1, 2], [0, 2, 3, 4])).toEqual([
+      "[en] stop 0 has 0 steps (ja: 1)",
+      "[en] has stop 2, which ja does not have",
+      "[en] has stop 3, which ja does not have",
+    ]);
+    expect(warn([], [])).toEqual([]);
+    expect(warn([0, 1], [0, 1])).toEqual([]);
   });
 });

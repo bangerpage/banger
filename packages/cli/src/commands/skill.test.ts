@@ -1,16 +1,32 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
 import { MARKER, NEXT_STEPS, installSkill, packSkill } from "./skill.js";
 import { inflateRawSync } from "node:zlib";
+
+vi.mock("node:fs", async (original) => {
+  const actual = await original<typeof import("node:fs")>();
+  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
+const realRename = (await vi.importActual<typeof import("node:fs")>("node:fs")).renameSync;
+
+/** Makes the `n`th `renameSync` call from now on fail. */
+function failRename(n: number): void {
+  let calls = 0;
+  vi.mocked(renameSync).mockImplementation((from, to) => {
+    if (++calls === n) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    return realRename(from, to);
+  });
+}
 
 let dir: string;
 let source: string;
 let dest: string;
 
 beforeEach(() => {
+  vi.mocked(renameSync).mockImplementation(realRename);
   dir = mkdtempSync(join(tmpdir(), "banger-skill-"));
   source = join(dir, "source");
   mkdirSync(join(source, "reference"), { recursive: true });
@@ -33,6 +49,23 @@ describe("installSkill", () => {
     expect(installSkill({ source, dest, version: "0.2.0" })).toBe("updated");
     expect(existsSync(join(dest, "stale.md"))).toBe(false);
     expect(readFileSync(join(dest, MARKER), "utf8")).toBe("0.2.0\n");
+  });
+
+  it("AC-CAP-18 keeps the earlier install, marker included, when the replacement fails", () => {
+    installSkill({ source, dest, version: "0.1.0" });
+    writeFileSync(join(source, "SKILL.md"), "next");
+    failRename(2);
+    expect(() => installSkill({ source, dest, version: "0.2.0" })).toThrow(CliError);
+    expect(readFileSync(join(dest, "SKILL.md"), "utf8")).toBe("skill");
+    expect(readFileSync(join(dest, MARKER), "utf8")).toBe("0.1.0\n");
+    expect(readdirSync(join(dest, "..")).sort()).toEqual(["banger"]);
+  });
+
+  it("AC-CAP-18 leaves nothing when a first install fails", () => {
+    failRename(1);
+    expect(() => installSkill({ source, dest, version: "0.1.0" })).toThrow(CliError);
+    expect(existsSync(dest)).toBe(false);
+    expect(readdirSync(join(dest, ".."))).toEqual([]);
   });
 
   it("refuses to replace a directory it did not write unless forced", () => {

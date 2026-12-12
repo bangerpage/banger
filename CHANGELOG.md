@@ -13,6 +13,16 @@
 - The shortcut help (`?`) takes focus as a modal dialog, keeps Tab inside it, hands focus back when it closes, and no longer lets keys, swipes or flicks move the talk behind it.
 - `p` adds `?sync=<id>` to the address, so two pairs of audience and presenter windows in one browser no longer move each other. Windows without an id still follow each other, and `p` inside a deck published on banger.page works as before.
 - The labels of frames side by side always end at the same size. Before, a frame that resized or got its web font late could leave its label at a different size from its neighbours' until the next refit.
+- `ReadyReport` gains `notes`: the `warnings` that say a font fell back for a reason outside the deck (a Google Fonts stylesheet that failed or timed out, fonts that did not load in time). The CLI uses it to tell a `note:` from a `warning:` instead of reading the wording. A theme `fontFiles` entry that cannot be loaded is a mistake in the deck, so it is not in `notes`.
+
+### CLI (`@bangerpage/cli`)
+
+- One operation (moving to a state, taking its picture, writing its PDF page) that does not finish in 60 seconds stops `snap`, `check`, `export --pdf`, `snap --sheet` and `snap --diff` with exit code 1. The message names the language, stop, step and the limit, for example `[ja] stop 12 step 2 did not finish rendering within 60000ms (the runtime may be hung)`. A deck that does not answer while it loads stops the same way. Before, a deck whose script looped forever kept the command waiting without any output.
+- A deck with more than 10,000 states (the stops plus their steps) is refused before anything is drawn, with exit code 1.
+- `export --pdf` joins the pages one by one instead of holding every page's PDF, so a long deck needs less memory. When one language runs out of time, the others already written stay and the message lists them.
+- `stop-1000-step-001.png` and other names with four or more digits are found by `snap`'s cleanup and by `snap --diff` reading a snap folder. Names `snap` does not write, such as `stop-0001-step-001.png`, are left alone as your own images.
+- `snap`, `snap --sheet` and `snap --diff` finish the new set of images before they replace the earlier one, so a failure part way keeps the earlier set (`--lang all` replaces them only when every language succeeded). `snap --stop N --out file` and `export --pdf` write to a temporary file and then replace the file, and `banger skill install` keeps the earlier install when it cannot replace it.
+- `banger check` also warns when a later language has fewer or more stops than the first.
 
 ### CLI (`@bangerpage/cli`)
 

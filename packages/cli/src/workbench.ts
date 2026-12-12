@@ -1,8 +1,8 @@
-import { readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
 import type { Page } from "playwright-core";
 import { BrowserNotFoundError, BrowserSandboxError, installHint, launchBrowser } from "./browser.js";
 import { CliError } from "./errors.js";
+
+export { DIFF_FILE_PATTERN, pageFileName, SHEET_FILE_PATTERN } from "./snap-names.js";
 
 /** The width of a composed page. Wider than ~1568px, a vision model downscales the image. */
 export const SHEET_WIDTH = 1568;
@@ -14,8 +14,6 @@ export const DIFF_TOLERANCE_FOLDER = 48;
 export const DIFF_MIN_CLUSTER = 6;
 export const FRAME_SIZE = { width: 1920, height: 1080 } as const;
 
-export const SHEET_FILE_PATTERN = /^sheet-\d{2,}\.png$/;
-export const DIFF_FILE_PATTERN = /^diff-\d{2,}\.png$/;
 
 /** A separate browser that only composes and compares images; it never opens a deck. */
 export interface Workbench {
@@ -211,25 +209,3 @@ export function readPngSize(buffer: Buffer): { width: number; height: number } |
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
-/** Deletes the files directly in `dir` whose names match `pattern`; a missing `dir` is empty. */
-export async function clearPageFiles(dir: string, pattern: RegExp): Promise<string[]> {
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-  const removed: string[] = [];
-  for (const entry of entries) {
-    if (entry.isFile() && pattern.test(entry.name)) {
-      await rm(join(dir, entry.name));
-      removed.push(entry.name);
-    }
-  }
-  return removed;
-}
-
-export function pageFileName(kind: "sheet" | "diff", n: number): string {
-  return `${kind}-${String(n).padStart(2, "0")}.png`;
-}

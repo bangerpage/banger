@@ -163,6 +163,18 @@ export function ensureThemeFontFiles(files: readonly FontFile[]): void {
   }
 }
 
+/** Font warnings caused by the environment (network, slow fonts), not by a mistake in the deck. Reported as `ReadyReport.notes`. */
+const fontNotes = new Set<string>();
+
+function fontNote(message: string): string {
+  fontNotes.add(message);
+  return message;
+}
+
+export function isFontNote(message: string): boolean {
+  return fontNotes.has(message);
+}
+
 async function settleSheet(
   status: Promise<"load" | "error"> | null | undefined,
   timeoutMs: number,
@@ -171,9 +183,9 @@ async function settleSheet(
   if (!status) return { warnings: [], settled: true };
   try {
     const result = await withTimeout(status, timeoutMs);
-    return { warnings: result === "error" ? [messages.failed] : [], settled: true };
+    return { warnings: result === "error" ? [fontNote(messages.failed)] : [], settled: true };
   } catch {
-    return { warnings: [messages.timedOut], settled: false };
+    return { warnings: [fontNote(messages.timedOut)], settled: false };
   }
 }
 
@@ -207,7 +219,9 @@ async function runLoadFonts(text: string, timeoutMs: number): Promise<string[]> 
         try {
           await withTimeout(document.fonts.load(`${weight} 1em "${family}"`, text), left());
         } catch (error) {
-          warnings.add(error instanceof Error && error.message === "timed out" ? "fonts timed out" : `font load failed: ${family}`);
+          warnings.add(
+            error instanceof Error && error.message === "timed out" ? fontNote("fonts timed out") : fontNote(`font load failed: ${family}`),
+          );
         }
       }),
     ),
@@ -219,7 +233,7 @@ async function runLoadFonts(text: string, timeoutMs: number): Promise<string[]> 
       } catch (error) {
         warnings.add(
           error instanceof Error && error.message === "timed out"
-            ? "fonts timed out"
+            ? fontNote("fonts timed out")
             : `theme: the font file "${src}" could not be loaded; the font stack falls back`,
         );
       }
@@ -228,7 +242,7 @@ async function runLoadFonts(text: string, timeoutMs: number): Promise<string[]> 
   try {
     await withTimeout(document.fonts.ready, left());
   } catch {
-    warnings.add("fonts timed out");
+    warnings.add(fontNote("fonts timed out"));
   }
   return [...warnings];
 }

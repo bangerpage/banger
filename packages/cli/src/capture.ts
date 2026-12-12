@@ -1,19 +1,16 @@
-import { readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
 import type { Page } from "playwright-core";
 import { BrowserNotFoundError, BrowserSandboxError, installHint, launchBrowser, type BrowserLaunchers } from "./browser.js";
 import { CORE_PACKAGE, coreVersion, type Diagnostic, type ReadyReport, type StopInfo } from "./core-package.js";
 import { CliError, readInput } from "./errors.js";
 import { runtimeVersionWarning } from "./html-transform.js";
 import { startServer } from "./server.js";
+import type { StopRef } from "./snap-names.js";
+
+export { padIndex, parseStopFile, stopFileName, type StopRef } from "./snap-names.js";
 
 /** Which states of each stop to capture: `"last"` is the fully revealed state only, `"all"` every step. */
 export type StepSelection = "last" | "all";
 
-export interface StopRef {
-  stop: number;
-  step: number;
-}
 
 export interface CaptureSession {
   page: Page;
@@ -23,6 +20,8 @@ export interface CaptureSession {
   languages: string[];
   /** The language this page shows ("" when the deck has no languages). */
   language: string;
+  /** The deadline for one operation on a state, in ms. */
+  stateTimeoutMs: number;
   /** Moves to `ref` and waits until everything in that state has rendered. Call sequentially. */
   goto(ref: StopRef): Promise<ReadyReport>;
 }
@@ -34,22 +33,37 @@ export interface CaptureOptions {
   launchers?: BrowserLaunchers;
   runtimeVersionCheck?: boolean;
   runtimeTimeoutMs?: number;
+  /** The longest one operation (`goto`, a screenshot, a PDF page) may take before the run stops; default `STATE_TIMEOUT_MS`. */
+  stateTimeoutMs?: number;
   onWarning?: (message: string) => void;
   /**
    * Receives every diagnostic `ready()` reports, with the stop it was measured at. A warning diagnostic's message is
    * then not sent to `onWarning`: the caller owns it.
    */
   onDiagnostic?: (diagnostic: Diagnostic, stop: StopInfo) => void;
+  /**
+   * Receives the warnings the runtime classifies as notes (a web font that did not load for a reason outside the deck).
+   * Without it they all go to `onWarning`.
+   */
+  onNote?: (message: string) => void;
 }
 
 export const RUNTIME_LOAD_TIMEOUT_MS = 15000;
-export const STOP_FILE_PATTERN = /^stop-\d{3}-step-\d{3}\.png$/;
+/**
+ * Longer than the runtime's own worst case for one state (fonts 10s + components 15s + fonts 10s = 35s), so a failure
+ * the runtime can report as `ready failed` is not cut off first.
+ */
+export const STATE_TIMEOUT_MS = 60_000;
+/** Stops plus steps (the sum of `steps + 1`) the CLI renders at most. */
+export const MAX_STATES = 10_000;
 
-const pad = (n: number) => String(n).padStart(3, "0");
 
-export function stopFileName(stop: number, step: number): string {
-  return `stop-${pad(stop)}-step-${pad(step)}.png`;
-}
+/**
+ * Runtimes from before `ReadyReport.notes` have no classification, so their font messages are told apart by wording
+ * (`fontsSettled` and `loadFonts` in core's base-style.ts). The CLI uses this only when a report has no `notes`; it
+ * reaches a deck that loads a copy of the runtime from a URL the CLI does not replace with its bundled one.
+ */
+export const LEGACY_FONT_NOTE = /^(theme )?fonts? (stylesheet|timed out|load failed)/;
 
 /** Same shape as the runtime's language tags; the CLI does not trust the page, whose scripts are the deck's. */
 const LANGUAGE_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
@@ -71,9 +85,14 @@ export function checkPageReport(report: { path: unknown; languages: unknown; lan
   };
   const { path, languages, language } = report;
   if (!Array.isArray(path) || path.length > MAX_STOPS) fail("list of stops");
+  let total = 0;
   for (const stop of path as { steps?: unknown }[]) {
     const steps = stop?.steps;
     if (typeof steps !== "number" || !Number.isInteger(steps) || steps < 0 || steps > MAX_STEPS) fail("step count");
+    total += (steps as number) + 1;
+  }
+  if (total > MAX_STATES) {
+    throw new CliError(1, `the deck has ${total} states (stops plus steps); banger renders at most ${MAX_STATES}`);
   }
   if (!Array.isArray(languages) || languages.length > MAX_LANGUAGES) fail("list of languages");
   for (const tag of languages as unknown[]) if (typeof tag !== "string" || !LANGUAGE_TAG.test(tag)) fail("language");
@@ -94,25 +113,6 @@ export function expandStates(
   );
 }
 
-/** Deletes only `stop-NNN-step-MMM.png` files directly in `dir`; returns the deleted names. */
-export async function clearStopFiles(dir: string): Promise<string[]> {
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-  const removed: string[] = [];
-  for (const entry of entries) {
-    if (entry.isFile() && STOP_FILE_PATTERN.test(entry.name)) {
-      await rm(join(dir, entry.name));
-      removed.push(entry.name);
-    }
-  }
-  return removed;
-}
-
 /** The query part of the deck URL in export mode, optionally pinning the language. */
 export function pageQuery(lang?: string): string {
   return lang === undefined ? "mode=export" : `mode=export&lang=${encodeURIComponent(lang)}`;
@@ -128,7 +128,56 @@ export async function captureState(
   ref: StopRef,
   clip = { x: 0, y: 0, width: 1920, height: 1080 },
 ): Promise<Buffer> {
-  return session.page.screenshot({ type: "png", clip });
+  return withStateDeadline(session, ref, () => session.page.screenshot({ type: "png", clip }));
+}
+
+/** Names the state a deadline ran out in. */
+export function stateDeadlineError(ctx: Pick<CaptureSession, "language" | "stateTimeoutMs">, ref: StopRef): CliError {
+  const lang = ctx.language !== "" ? `[${ctx.language}] ` : "";
+  return new CliError(
+    1,
+    `${lang}stop ${ref.stop} step ${ref.step} did not finish rendering within ${ctx.stateTimeoutMs}ms (the runtime may be hung)`,
+  );
+}
+
+/** Rejects with `makeError()` if `work` takes longer than `ms`; the timer is always cleared. */
+async function raceDeadline<T>(ms: number, makeError: () => Error, work: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(makeError()), ms);
+  });
+  try {
+    return await Promise.race([work(), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Stops waiting for one operation on a state after `ctx.stateTimeoutMs`. A page that never answers keeps its promise
+ * pending until the browser closes, which the caller's `finally` does once this throws; Playwright's own
+ * `TimeoutError` becomes the same error.
+ */
+export async function withStateDeadline<T>(
+  ctx: Pick<CaptureSession, "language" | "stateTimeoutMs">,
+  ref: StopRef,
+  work: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await raceDeadline(ctx.stateTimeoutMs, () => stateDeadlineError(ctx, ref), work);
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") throw stateDeadlineError(ctx, ref);
+    throw error;
+  }
+}
+
+/** Stops waiting for the page while the deck loads, where no state is involved yet. */
+function withLoadDeadline<T>(ms: number, work: () => Promise<T>): Promise<T> {
+  return raceDeadline(
+    ms,
+    () => new CliError(1, `the page did not respond within ${ms}ms while loading the deck (a script on the page may be looping)`),
+    work,
+  );
 }
 
 /**
@@ -173,14 +222,16 @@ export async function withCapture<T>(
 
       await page.goto(server.urlFor(`${pageQuery(opts.lang)}#stop=0&step=last`), { waitUntil: "commit" });
       const timeoutMs = opts.runtimeTimeoutMs ?? RUNTIME_LOAD_TIMEOUT_MS;
-      const loaded = await page.evaluate(
+      const stateTimeoutMs = opts.stateTimeoutMs ?? STATE_TIMEOUT_MS;
+      const loading = <R>(work: () => Promise<R>) => withLoadDeadline(stateTimeoutMs, work);
+      const loaded = await loading(() => page.evaluate(
         (ms) =>
           Promise.race([
             customElements.whenDefined("bang-root").then(() => true),
             new Promise<boolean>((resolveTimeout) => setTimeout(() => resolveTimeout(false), ms)),
           ]),
         timeoutMs,
-      );
+      ));
       if (!loaded) {
         const detail = failedRequests.length > 0 ? ` Failed requests: ${failedRequests.join(", ")}.` : "";
         throw new CliError(
@@ -198,39 +249,53 @@ export async function withCapture<T>(
           throw new CliError(1, "the deck has no <bang-root> element; wrap the slides in <bang-root>.");
         });
 
-      const reportedPath = await page.evaluate(
-        () => (document.querySelector("bang-root") as unknown as { getPath(): StopInfo[] }).getPath(),
+      const reportedPath = await loading(() =>
+        page.evaluate(() => (document.querySelector("bang-root") as unknown as { getPath(): StopInfo[] }).getPath()),
       );
-      const reportedLanguages = await page.evaluate(() => {
-        const root = document.querySelector("bang-root") as unknown as {
-          getLanguages?(): string[];
-          getLanguage?(): string;
-        };
-        return { languages: root.getLanguages?.() ?? [], language: root.getLanguage?.() ?? "" };
-      });
+      const reportedLanguages = await loading(() =>
+        page.evaluate(() => {
+          const root = document.querySelector("bang-root") as unknown as {
+            getLanguages?(): string[];
+            getLanguage?(): string;
+          };
+          return { languages: root.getLanguages?.() ?? [], language: root.getLanguage?.() ?? "" };
+        }),
+      );
       const { path, languages, language } = checkPageReport({ path: reportedPath, ...reportedLanguages });
+      const title = await loading(() => page.title());
+      // Playwright's default for screenshots and PDFs is 30s; one deadline for every operation.
+      page.setDefaultTimeout(stateTimeoutMs);
       const session: CaptureSession = {
         page,
         path,
-        title: await page.title(),
+        title,
         languages,
         language,
+        stateTimeoutMs,
         async goto(ref) {
-          const report = await page.evaluate(async ({ stop, step }) => {
-            const root = document.querySelector("bang-root") as unknown as {
-              goto(stop: number, step: number): Promise<void>;
-              ready(): Promise<ReadyReport>;
-            };
-            await root.goto(stop, step);
-            return root.ready();
-          }, ref);
+          const report = await withStateDeadline(session, ref, () =>
+            page.evaluate(async ({ stop, step }) => {
+              const root = document.querySelector("bang-root") as unknown as {
+                goto(stop: number, step: number): Promise<void>;
+                ready(): Promise<ReadyReport>;
+              };
+              await root.goto(stop, step);
+              return root.ready();
+            }, ref),
+          );
           const diagnostics = opts.onDiagnostic && Array.isArray(report.diagnostics) ? report.diagnostics : [];
           const owned = new Set<string>();
           for (const diagnostic of diagnostics) {
             opts.onDiagnostic?.(diagnostic, path[ref.stop]);
             if (diagnostic.severity === "warning") owned.add(diagnostic.message);
           }
-          for (const message of report.warnings) if (!owned.has(message)) warn(message);
+          const notes = Array.isArray(report.notes) ? new Set(report.notes) : null;
+          for (const message of report.warnings) {
+            if (owned.has(message)) continue;
+            const isNote = opts.onNote !== undefined && (notes ? notes.has(message) : LEGACY_FONT_NOTE.test(message));
+            if (isNote) opts.onNote?.(message);
+            else warn(message);
+          }
           return report;
         },
       };

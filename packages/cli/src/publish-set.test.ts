@@ -37,8 +37,9 @@ describe("isSnapOutput (AC-PUB-1)", () => {
       expect(isSnapOutput(`snap/${pageFileName("diff", n)}`)).toBe(true);
     }
     expect(isSnapOutput(`snap/${stopFileName(0, 0)}`)).toBe(true);
-    expect(isSnapOutput("snap/stop-0012-step-003.png")).toBe(true);
-    expect(isSnapOutput("snap/ja/stop-0012-step-003.png")).toBe(true);
+    expect(isSnapOutput(`snap/${stopFileName(1000, 3)}`)).toBe(true);
+    expect(isSnapOutput(`snap/ja/${stopFileName(12, 3)}`)).toBe(true);
+    expect(isSnapOutput("snap/stop-0012-step-003.png"), "not a name snap writes").toBe(false);
   });
 
   it("leaves the deck's own material alone", () => {

@@ -36,6 +36,59 @@ describe("loadFonts", () => {
   });
 });
 
+describe("font notes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("AC-CAP-19 a theme font file that cannot be loaded is not a note, an environment failure of a web font is", async () => {
+    vi.resetModules();
+    class FakeFace {
+      constructor(
+        readonly family: string,
+        readonly src: string,
+      ) {}
+      load() {
+        return Promise.reject(new Error("network error"));
+      }
+    }
+    vi.stubGlobal("FontFace", FakeFace);
+    vi.stubGlobal("document", {
+      baseURI: "http://localhost/",
+      fonts: {
+        add: () => {},
+        load: () => Promise.reject(new Error("NetworkError")),
+        ready: Promise.resolve(),
+      },
+    });
+    const { ensureThemeFontFiles, isFontNote, loadFonts } = await import("./base-style.js");
+    ensureThemeFontFiles([{ family: "Mine", src: "fonts/mine.woff2", weight: 400, style: "normal" }]);
+    const warnings = await loadFonts("x", 1000);
+    const theme = warnings.find((w) => w.startsWith("theme: the font file"));
+    expect(theme).toContain("fonts/mine.woff2");
+    expect(isFontNote(theme!)).toBe(false);
+    const failed = warnings.filter((w) => w.startsWith("font load failed: "));
+    expect(failed.length).toBeGreaterThan(0);
+    for (const w of failed) expect(isFontNote(w)).toBe(true);
+    expect(isFontNote("fonts timed out")).toBe(false);
+  });
+
+  it("AC-CAP-19 a font timeout is a note", async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    try {
+      const never = new Promise<never>(() => {});
+      vi.stubGlobal("document", { fonts: { load: () => never, ready: never } });
+      const { isFontNote, loadFonts } = await import("./base-style.js");
+      let warnings: string[] | undefined;
+      void loadFonts("x", 1000).then((w) => (warnings = w));
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(warnings).toEqual(["fonts timed out"]);
+      expect(isFontNote("fonts timed out")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("baseCss data-effect", () => {
   it("AC-MOTION-5 poses every effect in the live view only, with individual properties", async () => {
     const { baseCss } = await import("./base-style.js");

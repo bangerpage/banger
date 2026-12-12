@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { chunk, sheetLabel, stopRange, truncateLabel } from "./sheet.js";
+import type { CaptureSession } from "./capture.js";
+import { CliError } from "./errors.js";
+import { anyShown, chunk, sheetLabel, stopRange, truncateLabel } from "./sheet.js";
 
 describe("sheet", () => {
   it("chunk splits into pages of the given size and stopRange names the stops on a page (AC-SHEET-2)", () => {
@@ -34,5 +36,19 @@ describe("sheet", () => {
     const emoji = truncateLabel("😀".repeat(30), 24);
     expect(Array.from(emoji)).toHaveLength(24);
     expect(emoji).toBe(`${"😀".repeat(23)}…`);
+  });
+});
+
+describe("anyShown", () => {
+  it("AC-CAP-3 anyShown stops waiting for a page that never answers", async () => {
+    const session = {
+      language: "ja",
+      stateTimeoutMs: 50,
+      page: { evaluate: () => new Promise<never>(() => {}) },
+    } as unknown as CaptureSession;
+    const error = await anyShown(session, { stop: 4, step: 1 }, ["bang-chart"]).catch((e) => e);
+    expect(error).toBeInstanceOf(CliError);
+    expect(error.exitCode).toBe(1);
+    expect(error.message).toBe("[ja] stop 4 step 1 did not finish rendering within 50ms (the runtime may be hung)");
   });
 });

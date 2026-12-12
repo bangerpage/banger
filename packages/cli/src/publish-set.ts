@@ -1,5 +1,6 @@
 import { extname, posix } from "node:path";
 import { CliError } from "./errors.js";
+import { DIFF_FILE_PATTERN, parseStopFile, SHEET_FILE_PATTERN } from "./snap-names.js";
 
 /** The kinds of file banger.page accepts besides index.html; it decides their type from the extension. */
 export const ACCEPTED: ReadonlySet<string> = new Set([
@@ -27,14 +28,13 @@ export function judgeEntry(rel: string, entry: { isFile(): boolean }): EntryVerd
   return "publishable";
 }
 
-const SNAP_FILE_PATTERNS = [/^stop-\d{3,}-step-\d{3,}\.png$/, /^sheet-\d{2,}\.png$/, /^diff-\d{2,}\.png$/];
 
 /** An image `banger snap` wrote under the default `snap/` out-dir (also `snap/<language>/`). */
 export function isSnapOutput(rel: string): boolean {
   const segments = rel.split("/");
   if (segments[0] !== "snap" || segments.length < 2) return false;
   const name = segments[segments.length - 1];
-  return SNAP_FILE_PATTERNS.some((pattern) => pattern.test(name));
+  return parseStopFile(name) !== null || SHEET_FILE_PATTERN.test(name) || DIFF_FILE_PATTERN.test(name);
 }
 
 /** `deck.pdf` and `deck.<tag>.pdf` at the root: made by `banger export`, never advised about. */

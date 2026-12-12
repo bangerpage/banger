@@ -25,9 +25,6 @@ export interface CheckResult {
   diagnostics?: CheckDiagnostic[];
 }
 
-/** The runtime's font messages (`fontsSettled` and `loadFonts` in core's base-style.ts). */
-const FONT_MESSAGE = /^(theme )?fonts? (stylesheet|timed out|load failed)/;
-
 function hasLanguages(html: string): boolean {
   const visit = (node: DefaultTreeAdapterMap["parentNode"]): boolean => {
     for (const child of node.childNodes) {
@@ -62,6 +59,28 @@ export function addDiagnostic(found: Map<string, CheckDiagnostic>, diagnostic: C
   else if (known.measured && diagnostic.measured && diagnostic.measured.seenPx < known.measured.seenPx) found.set(key, diagnostic);
 }
 
+/** Where a later language's stops differ from the first language's: in how many steps a stop has, or in having the stop at all. */
+export function stopCountWarnings(opts: {
+  firstLanguage: string;
+  /** The first language's steps per stop. */
+  firstSteps: readonly number[];
+  /** `"[en] "`. */
+  tag: string;
+  /** The compared language's steps per stop. */
+  steps: readonly number[];
+}): string[] {
+  const { firstLanguage, firstSteps, tag, steps } = opts;
+  const found: string[] = [];
+  for (let index = 0; index < Math.max(firstSteps.length, steps.length); index++) {
+    const first = firstSteps[index];
+    const n = steps[index];
+    if (n === undefined) found.push(`${tag}has no stop ${index} (${firstLanguage}: has it)`);
+    else if (first === undefined) found.push(`${tag}has stop ${index}, which ${firstLanguage} does not have`);
+    else if (n !== first) found.push(`${tag}stop ${index} has ${n} steps (${firstLanguage}: ${first})`);
+  }
+  return found;
+}
+
 /** Renders every stop at its last step, in every language, without taking pictures and collects what the runtime reports. */
 export async function checkDeck(file: string): Promise<CheckResult> {
   const warnings: string[] = [];
@@ -78,8 +97,7 @@ export async function checkDeck(file: string): Promise<CheckResult> {
     else if (message === pinned) {
       if (oldRuntime) warnings.push(oldRuntime);
       else process.stderr.write(`note: ${message}\n`);
-    } else if (FONT_MESSAGE.test(message)) notes.add(message);
-    else warnings.push(`${tag}${message}`);
+    } else warnings.push(`${tag}${message}`);
   };
   const found = new Map<string, CheckDiagnostic>();
   let language = "";
@@ -92,7 +110,10 @@ export async function checkDeck(file: string): Promise<CheckResult> {
   };
   let firstSteps: number[] = [];
   let firstLanguage = "";
-  const stops = await forEachLanguage(file, "all", { onWarning, onDiagnostic }, async (session, run) => {
+  const onNote = (message: string) => {
+    notes.add(message);
+  };
+  const stops = await forEachLanguage(file, "all", { onWarning, onNote, onDiagnostic }, async (session, run) => {
     tag = run.tag;
     language = run.tag === "" ? "" : run.language;
     for (const ref of expandStates(session.path, "last")) {
@@ -104,11 +125,7 @@ export async function checkDeck(file: string): Promise<CheckResult> {
       firstSteps = steps;
       firstLanguage = run.language;
     } else {
-      steps.forEach((n, index) => {
-        if (n !== firstSteps[index]) {
-          warnings.push(`${run.tag}stop ${index} has ${n} steps (${firstLanguage}: ${firstSteps[index]})`);
-        }
-      });
+      warnings.push(...stopCountWarnings({ firstLanguage, firstSteps, tag: run.tag, steps }));
     }
     return session.path.length;
   });

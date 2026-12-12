@@ -375,6 +375,18 @@ describe("check", () => {
     expect(result.notes.length).toBeGreaterThan(0);
   });
 
+  it("AC-CAP-21 keeps an environment font failure out of the warnings in both outputs", async () => {
+    const env = { NODE_OPTIONS: `--import ${preload}` };
+    const text = await runBin(["check", fixture("basic.html")], { env });
+    expect(text.code, text.stdout + text.stderr).toBe(0);
+    expect(text.stdout).not.toMatch(/^warning:/m);
+    expect(text.stdout).toMatch(/^note: font load failed: .* \(layout checked with fallback fonts\)$/m);
+    const json = await runBin(["check", fixture("basic.html"), "--json"], { env });
+    const result = JSON.parse(json.stdout) as { notes: string[]; warnings: string[] };
+    expect(result.warnings).toEqual([]);
+    expect(result.notes.every((note) => note.startsWith("font load failed: ") || note === "fonts timed out")).toBe(true);
+  });
+
   it("lists the problems and exits 1; --json gives the same as data (AC-WARN-2)", async () => {
     const file = await deckCopy("check-typo", (html) => html.replace("<bang-title>", "<bang-titel>Typo</bang-titel><bang-title>"));
     const text = await runBin(["check", file]);

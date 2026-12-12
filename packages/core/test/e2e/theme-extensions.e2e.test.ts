@@ -50,7 +50,7 @@ async function deck(json: string, body: string, theme = "custom") {
 }
 
 const ready = (page: Page) =>
-  page.evaluate(() => (document.querySelector("bang-root") as any).ready() as Promise<{ warnings: string[] }>);
+  page.evaluate(() => (document.querySelector("bang-root") as any).ready() as Promise<{ warnings: string[]; notes: string[] }>);
 
 const inlineVars = (page: Page) =>
   page.evaluate(() => {
@@ -692,6 +692,10 @@ describe("theme fontFiles", () => {
 
   it("names a font file that cannot be loaded in the ready() warnings", async () => {
     const { page } = await deck(fontJson("fonts/missing.woff2"), FRAME);
-    expect((await ready(page)).warnings).toContain('theme: the font file "fonts/missing.woff2" could not be loaded; the font stack falls back');
+    const report = await ready(page);
+    const message = 'theme: the font file "fonts/missing.woff2" could not be loaded; the font stack falls back';
+    expect(report.warnings).toContain(message);
+    // AC-CAP-19: the deck's own mistake is not a note.
+    expect(report.notes).not.toContain(message);
   });
 });
