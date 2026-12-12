@@ -88,13 +88,14 @@ export function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** A slug from a directory name: lower case letters, digits and single hyphens. */
+/** A slug from a directory name: lower case letters, digits and single hyphens. Idempotent, so a generated slug can be given back to `--slug`. */
 export function slugFrom(name: string): string {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
+    .slice(0, 60)
+    .replace(/-+$/, "");
 }
 
 interface DeckEntry {

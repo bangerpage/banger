@@ -88,7 +88,7 @@ function fakeSite(opts: SiteOptions = {}) {
     }
     if (path.startsWith("/api/uploads/")) return new Response(null, { status: 204 });
     if (path === "/api/v1/decks" && method === "POST") {
-      const slug = (body as { slug: string }).slug;
+      const slug = (body as { slug?: string }).slug ?? "auto-slug";
       if (opts.createStatus) return json(opts.createStatus, { error: { code: "not_found", message: "create failed" } });
       if (decks.has(`${user}/${slug}`)) return json(409, { error: { code: "slug_taken", message: `${slug} is taken` } });
       decks.add(`${user}/${slug}`);
@@ -143,6 +143,22 @@ describe("limits and slugs", () => {
     expect(slugFrom("My Talk")).toBe("my-talk");
     expect(slugFrom("YAPC::Tokyo 2026!")).toBe("yapc-tokyo-2026");
     expect(slugFrom("日本語")).toBe("");
+  });
+
+  it("keeps a slug a fixed point, even when the cut lands on a hyphen (AC-PUB-9)", async () => {
+    const cut = `${"a".repeat(59)} b`;
+    expect(slugFrom(cut)).toBe("a".repeat(59));
+    let seed = 12345;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31);
+    const alphabet = ["a", "B", "-", " ", "日", "_", "9", "."];
+    const samples = [cut, ...Array.from({ length: 2000 }, () => Array.from({ length: next() % 131 }, () => alphabet[next() % alphabet.length]).join(""))];
+    for (const x of samples) {
+      const slug = slugFrom(x);
+      expect(slugFrom(slug)).toBe(slug);
+      expect(slug.length).toBeLessThanOrEqual(60);
+      expect(slug).toMatch(/^([a-z0-9]+(-[a-z0-9]+)*)?$/);
+    }
+    expect(await runPublish([deck, "--slug", slugFrom(cut), "--dry-run", "--skip-check"], fakeSite().fetchImpl)).toBe(0);
   });
 });
 
@@ -538,6 +554,23 @@ describe("publish with profiles", () => {
     const site = fakeSite();
     await expect(runPublish([odd, "--skip-check", "--update"], site.fetchImpl)).rejects.toMatchObject({ exitCode: 2 });
     expect(sent(site)).toEqual([]);
+  });
+
+  it("sends no slug for a new deck when the directory name gives none (AC-PUB-10)", async () => {
+    login("bgr_a", "sotarok");
+    const odd = join(root, "日本語");
+    mkdirSync(odd);
+    writeFileSync(join(odd, "index.html"), "<bang-root></bang-root>");
+    const site = fakeSite();
+    expect(await runPublish([odd, "--skip-check"], site.fetchImpl)).toBe(0);
+    const created = site.calls.find((c) => c.method === "POST" && c.url.endsWith("/api/v1/decks"))!;
+    expect(created.body).not.toHaveProperty("slug");
+    rmSync(join(odd, ".banger"), { recursive: true, force: true });
+    const again = fakeSite();
+    const error = await failure(runPublish([odd, "--skip-check", "--update"], again.fetchImpl));
+    expect(error).toMatchObject({ exitCode: 2 });
+    expect(error.message).toContain("the directory name gives no slug");
+    expect(again.calls.some((c) => c.url.endsWith("/api/v1/uploads"))).toBe(false);
   });
 
   it("keeps a record another publish wrote during the upload (AC-19)", async () => {
