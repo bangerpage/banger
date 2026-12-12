@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgsStrict } from "../args.js";
-import { CliError, cannotWrite } from "../errors.js";
+import { CliError, cannotWrite, errnoOf } from "../errors.js";
 import {
   ApiError,
   DEFAULT_PROFILE,
@@ -115,7 +115,7 @@ export function listDeck(dir: string): DeckListing {
 }
 
 function errnoCode(error: unknown): string {
-  return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "unknown error";
+  return errnoOf(error) ?? "unknown error";
 }
 
 /** Reads each listed file once and fixes its bytes; everything sent afterwards comes from these buffers. */

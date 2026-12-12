@@ -25,3 +25,8 @@ export function readInput(file: string): string {
 export function cannotWrite(path: string, error: unknown): CliError {
   return new CliError(2, `cannot write ${path}: ${error instanceof Error ? error.message : String(error)}`);
 }
+
+/** The errno code (`ENOENT`, `EEXIST`, ...) of a failed fs call, if it has one. */
+export function errnoOf(error: unknown): string | undefined {
+  return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
+}

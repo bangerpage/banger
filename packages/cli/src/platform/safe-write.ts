@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, fchmodSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeSync } from "node:fs";
-import { CliError, cannotWrite } from "../errors.js";
+import { CliError, cannotWrite, errnoOf } from "../errors.js";
 
 export interface LockLimits {
   waitMs: number;
@@ -29,10 +29,6 @@ function lockAge(lock: string): number | undefined {
   } catch {
     return undefined;
   }
-}
-
-function errnoOf(error: unknown): string | undefined {
-  return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
 }
 
 /**

@@ -100,8 +100,6 @@ interface Credentials {
   [key: string]: unknown;
 }
 
-export { isObject };
-
 function readCredentials(env: NodeJS.ProcessEnv): Credentials {
   const file = credentialsPath(env);
   if (!existsSync(file)) return { hosts: {} };
