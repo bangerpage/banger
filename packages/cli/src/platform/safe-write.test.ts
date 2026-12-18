@@ -5,10 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
 
 const calls: string[] = [];
+/** Runs once, right after the given read of a path ending in `.lock` returns: the moment a rival can act. */
+let afterLockRead: { nth: number; run: () => void } | undefined;
+let lockReads = 0;
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
   return {
     ...actual,
+    readFileSync: ((path: string, options?: unknown) => {
+      const result = actual.readFileSync(path, options as never);
+      if (String(path).endsWith(".lock") && ++lockReads === afterLockRead?.nth) {
+        const hook = afterLockRead;
+        afterLockRead = undefined;
+        hook.run();
+      }
+      return result;
+    }) as typeof actual.readFileSync,
     fsyncSync: (fd: number) => {
       calls.push("fsync");
       return actual.fsyncSync(fd);
@@ -26,6 +38,8 @@ let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "banger-safe-write-"));
   calls.length = 0;
+  lockReads = 0;
+  afterLockRead = undefined;
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -72,6 +86,77 @@ describe("withFileLock (AC-RC-14)", () => {
     utimesSync(`${file}.lock`, old, old);
     expect(withFileLock(file, () => "ok", { waitMs: 500, staleMs: 10_000 })).toBe("ok");
     expect(existsSync(`${file}.lock`)).toBe(false);
+  });
+
+  const stale = (lock: string, token: string) => {
+    writeFileSync(lock, token);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+  };
+  const outcome = (run: () => unknown) => {
+    try {
+      return run();
+    } catch (e) {
+      return e;
+    }
+  };
+
+  it("two takers of one stale lock: the one that lost the race leaves the winner's lock alone", () => {
+    const file = join(dir, "data.json");
+    const lock = `${file}.lock`;
+    stale(lock, "dead-process");
+    // Both saw the stale lock; the rival removes it and takes the lock between our check and our takeover.
+    afterLockRead = {
+      nth: 2,
+      run: () => {
+        rmSync(lock);
+        writeFileSync(lock, "rival");
+      },
+    };
+    let ran = false;
+    const error = outcome(() =>
+      withFileLock(
+        file,
+        () => {
+          ran = true;
+        },
+        { waitMs: 100, staleMs: 10_000 },
+      ),
+    );
+    expect(ran).toBe(false);
+    expect(error).toBeInstanceOf(CliError);
+    expect((error as CliError).exitCode).toBe(2);
+    expect(readFileSync(lock, "utf8")).toBe("rival");
+    expect(readdirSync(dir)).toEqual(["data.json.lock"]);
+  });
+
+  it("a fresh lock created after the stale check is not removed, even with the same (empty) contents", () => {
+    const file = join(dir, "data.json");
+    const lock = `${file}.lock`;
+    // A process that died between creating the lock and writing its token leaves an empty lock.
+    stale(lock, "");
+    // Another process takes over and has created its lock but not written its token yet.
+    afterLockRead = {
+      nth: 2,
+      run: () => {
+        rmSync(lock);
+        writeFileSync(lock, "");
+      },
+    };
+    let ran = false;
+    const error = outcome(() =>
+      withFileLock(
+        file,
+        () => {
+          ran = true;
+        },
+        { waitMs: 100, staleMs: 10_000 },
+      ),
+    );
+    expect(ran).toBe(false);
+    expect(error).toBeInstanceOf(CliError);
+    expect(existsSync(lock)).toBe(true);
+    expect(readdirSync(dir)).toEqual(["data.json.lock"]);
   });
 
   it("does not remove a lock whose token is not its own", () => {
