@@ -9,6 +9,7 @@
     "build": "turbo run build",
     "test": "turbo run test && pnpm test:scripts",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
+    "contract:sync": "node scripts/sync-platform-contract.mjs",
     "test:e2e": "turbo run test:e2e",
     "typecheck": "turbo run typecheck",
     "gen": "node packages/core/scripts/gen-theme.mjs && pnpm -C packages/core run gen:cem && node scripts/gen-skill.mjs",

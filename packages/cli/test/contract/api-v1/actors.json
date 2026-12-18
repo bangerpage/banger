@@ -1,0 +1,6 @@
+{
+  "owner": { "plan": "pro", "scopes": "publish read", "token": "bgr_contract_owner_EXAMPLEEXAMPLEEXAMPLEEXAMPLE" },
+  "reader": { "plan": "free", "scopes": "read", "token": "bgr_contract_reader_EXAMPLEEXAMPLEEXAMPLEEXAMPLE" },
+  "other": { "plan": "pro", "scopes": "publish read", "token": "bgr_contract_other_EXAMPLEEXAMPLEEXAMPLEEXAMPLE" },
+  "free": { "plan": "free", "scopes": "publish read", "token": "bgr_contract_free_EXAMPLEEXAMPLEEXAMPLEEXAMPLE" }
+}

@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "id": "updates-suffixed-slug-other-key",
+  "title": "Another key without a slug for a title that is already taken gets a suffixed slug",
+  "spec_ref": "feature-publish-idempotency: CLI examples row 13",
+  "client": "cli-0.6",
+  "steps": [
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u1",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u1}}",
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u2",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u2}}",
+          "idempotency_key": "key-2"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/sample-abcdef",
+          "direct_url": "https://owner.bangerusercontent.com/sample-abcdef/",
+          "share_link_required": false,
+          "slug": "sample-abcdef",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        },
+        "vary": {
+          "/slug": {
+            "regex": "^sample-[0-9a-z]{6}$"
+          },
+          "/url": {
+            "regex": "^https://banger\\.page/owner/sample-[0-9a-z]{6}$"
+          },
+          "/direct_url": {
+            "regex": "^https://owner\\.bangerusercontent\\.com/sample-[0-9a-z]{6}/$"
+          }
+        }
+      }
+    }
+  ]
+}

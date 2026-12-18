@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "decks-unlisted-needs-pro",
+  "title": "A free account cannot publish unlisted",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "free",
+        "body": {
+          "html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>",
+          "visibility": "unlisted"
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "pro_required",
+            "message": "Decks only people with the link can see (unlisted) need Banger Pro. Publish it as public, or upgrade."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "free"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [],
+          "next_cursor": null
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "me-parallel-reads",
+  "title": "Two callers read their own account at the same time",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "any",
+  "steps": [
+    {
+      "parallel": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/api/v1/me",
+            "as": "owner"
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "id": "owner",
+              "username": "owner",
+              "display_name": "owner",
+              "plan": "pro",
+              "avatar_url": null
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/api/v1/me",
+            "as": "other"
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "id": "other",
+              "username": "other",
+              "display_name": "other",
+              "plan": "pro",
+              "avatar_url": null
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

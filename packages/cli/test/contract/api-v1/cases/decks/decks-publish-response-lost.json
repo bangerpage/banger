@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "id": "decks-publish-response-lost",
+  "title": "A publish whose response never arrives has still happened",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "cli-0.6",
+  "steps": [
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u1",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u1}}",
+          "slug": "sample",
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "lost": true
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [
+            {
+              "slug": "sample",
+              "title": "Sample",
+              "visibility": "public",
+              "status": "published",
+              "version": 1,
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "url": "https://banger.page/owner/sample",
+              "share_link_required": false
+            }
+          ],
+          "next_cursor": null
+        },
+        "vary": {
+          "/decks/0/updated_at": "iso8601"
+        }
+      },
+      "observe": true
+    }
+  ]
+}

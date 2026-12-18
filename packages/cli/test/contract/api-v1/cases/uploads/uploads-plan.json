@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "uploads-plan",
+  "title": "Planning an upload lists the files to PUT",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "any",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/uploads",
+        "as": "owner",
+        "body": {
+          "files": [
+            {
+              "path": "index.html",
+              "sha256": "b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa",
+              "size": 201
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "vary": {
+          "/upload_id": "string",
+          "/expires_at": "iso8601",
+          "/uploads/0/url": {
+            "regex": "^https://banger\\.page/api/uploads/[A-Za-z0-9]+/[0-9a-f]{64}\\?t=[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "body": {
+          "upload_id": "00000000000000000000000001",
+          "expires_at": "2026-01-01T00:00:00.000Z",
+          "uploads": [
+            {
+              "path": "index.html",
+              "sha256": "b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa",
+              "method": "PUT",
+              "url": "https://banger.page/api/uploads/00000000000000000000000001/b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa?t=EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEE"
+            }
+          ],
+          "already_stored": 0
+        }
+      }
+    }
+  ]
+}

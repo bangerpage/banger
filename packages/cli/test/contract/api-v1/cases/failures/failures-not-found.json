@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "failures-not-found",
+  "title": "Unknown decks and endpoints are 404",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks/missing",
+        "as": "owner"
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "You have no deck \"missing\"."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks/missing/unpublish",
+        "as": "owner"
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "You have no deck \"missing\"."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/nothing",
+        "as": "owner"
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "No such API endpoint."
+          }
+        }
+      }
+    }
+  ]
+}

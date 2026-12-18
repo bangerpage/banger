@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "id": "decks-cli06-publish-full",
+  "title": "The 0.6 CLI publishes with every optional field",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "cli-0.6",
+  "steps": [
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u1",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u1}}",
+          "slug": "talk",
+          "title": "Talk",
+          "visibility": "public",
+          "strict": true,
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/talk",
+          "direct_url": "https://owner.bangerusercontent.com/talk/",
+          "share_link_required": false,
+          "slug": "talk",
+          "title": "Talk",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [
+            {
+              "slug": "talk",
+              "title": "Talk",
+              "visibility": "public",
+              "status": "published",
+              "version": 1,
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "url": "https://banger.page/owner/talk",
+              "share_link_required": false
+            }
+          ],
+          "next_cursor": null
+        },
+        "vary": {
+          "/decks/0/updated_at": "iso8601"
+        }
+      },
+      "observe": true
+    }
+  ]
+}
