@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banger 0.6.0</title>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.6.0-rc.1/dist/index.js"></script>
+<bang-root theme="light" languages="ja en">
+  <bang-frame id="cover" at="0,0" tone="accent">
+    <bang-stack gap="l">
+      <bang-title size="2xl">Banger 0.6.0</bang-title>
+      <bang-text size="l" lang="ja">要素の入り方を選ぶ、手元のフォントを使う、送るものを自分で決める</bang-text>
+      <bang-text size="l" lang="en">Choose how elements enter, use your own fonts, decide what gets published</bang-text>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="effect" at="1,0" crumb="1 / 9" crumb-en="1 / 9">
+    <bang-title>
+      <span lang="ja">data-effect: 段で出る要素に動きを付ける</span>
+      <span lang="en">data-effect: give a step a way to enter</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="html" size="m">
+        <script type="text/plain">
+          <div data-step="1" data-effect="rise">
+        </script>
+      </bang-code>
+      <bang-free>
+        <style>
+          .fx { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; height: 100%; align-content: center; }
+          .fx > div { padding: 40px 24px; border: 3px solid var(--bang-color-line-strong); border-radius: 16px; background: var(--bang-color-surface); color: var(--bang-color-ink); text-align: center; font-size: 34px; }
+          .fx b { display: block; font-size: 44px; margin-bottom: 12px; color: var(--bang-color-signal-text); }
+        </style>
+        <div class="fx">
+          <div data-step="1" data-effect="rise"><b>rise</b><span lang="ja">下から少し上がる</span><span lang="en">lifts a little from below</span></div>
+          <div data-step="2" data-effect="slide-left"><b>slide-left</b><span lang="ja">左から滑り込む</span><span lang="en">slides in from the left</span></div>
+          <div data-step="3" data-effect="slide-right"><b>slide-right</b><span lang="ja">右から滑り込む</span><span lang="en">slides in from the right</span></div>
+          <div data-step="4" data-effect="pop"><b>pop</b><span lang="ja">小さく出て広がる</span><span lang="en">grows from small</span></div>
+        </div>
+      </bang-free>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="cut" at="2,0" crumb="2 / 9" crumb-en="2 / 9">
+    <bang-title>
+      <span lang="ja">停止点ごとにカメラの着き方を変える</span>
+      <span lang="en">Change how the camera arrives, stop by stop</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="html" size="m">
+        <script type="text/plain">
+          <bang-stop frame="cut" motion="none">
+        </script>
+      </bang-code>
+      <bang-list size="m" step="1">
+        <li lang="ja">この停止点には <b>motion="none"</b> を書いたので、カメラは動かずに切り替わった</li>
+        <li lang="en">This stop has <b>motion="none"</b>, so the camera cut here instead of moving</li>
+        <li lang="ja"><b>smooth</b> と <b>swift</b> も書ける。段のフェードは deck 全体の設定のまま</li>
+        <li lang="en"><b>smooth</b> and <b>swift</b> work too; step fades keep the deck's setting</li>
+        <li lang="ja">閲覧者の <b>m</b> キーと、OS の「動きを減らす」設定がいつも優先</li>
+        <li lang="en">The viewer's <b>m</b> key and the system's reduced motion always win</li>
+      </bang-list>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="fonts" at="3,0" crumb="3 / 9" crumb-en="3 / 9">
+    <bang-title>
+      <span lang="ja">Google Fonts に無い書体を使う</span>
+      <span lang="en">Use fonts that are not on Google Fonts</span>
+    </bang-title>
+    <bang-columns ratio="3:2" gap="l" align="center">
+      <bang-code syntax="json" size="s">
+        <script type="text/plain">
+          {
+            "fontSans": "\"Corp Sans\", sans-serif",
+            "fontFiles": [
+              { "family": "Corp Sans",
+                "src": "fonts/corp-sans-400.woff2",
+                "weight": 400 },
+              { "family": "Corp Sans",
+                "src": "fonts/corp-sans-800.woff2",
+                "weight": 800 }
+            ]
+          }
+        </script>
+      </bang-code>
+      <bang-list size="m" step="1">
+        <li lang="ja">deck のフォルダに woff2 を置き、theme.json の <b>fontFiles</b> に書く</li>
+        <li lang="en">Put woff2 files in the deck folder and list them in <b>fontFiles</b></li>
+        <li lang="ja">preview でも banger.page でも同じに見える</li>
+        <li lang="en">They look the same in preview and on banger.page</li>
+        <li lang="ja">読めないファイルは check が名前を出して止める</li>
+        <li lang="en">check names a file that cannot be loaded</li>
+      </bang-list>
+    </bang-columns>
+  </bang-frame>
+
+  <bang-frame id="ignore" at="0,1" crumb="4 / 9" crumb-en="4 / 9">
+    <bang-title>
+      <span lang="ja">.bangerignore: 送らないファイルを書く</span>
+      <span lang="en">.bangerignore: list the files not to send</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="bash" size="s">
+        <script type="text/plain">
+          $ banger publish talk --dry-run
+          publishing to https://banger.page as @sotarok (profile default)
+            assets/banger-mark.svg  338 B
+            handout.pdf  15 B
+            index.html  1.6 KB
+          3 files, 2.0 KB
+          not sent (generated by banger snap): snap/sheet-01.png, …
+          not sent (.bangerignore line 1: draft/): draft/old-version.pdf
+          sent, but nothing in the deck mentions: handout.pdf
+        </script>
+      </bang-code>
+      <bang-list size="m" step="1">
+        <li lang="ja">書き方は .gitignore と同じ。snap の画像は書かなくても送らない</li>
+        <li lang="en">Same syntax as .gitignore; snap output is never sent by default</li>
+        <li lang="ja">どこからも使われていないファイルは、送ったうえで知らせる</li>
+        <li lang="en">A file nothing in the deck mentions is sent, and you are told</li>
+      </bang-list>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="retry" at="1,1" crumb="5 / 9" crumb-en="5 / 9">
+    <bang-title>
+      <span lang="ja">通信が切れても、二重に公開しない</span>
+      <span lang="en">A lost answer no longer publishes twice</span>
+    </bang-title>
+    <bang-free>
+      <style>
+        .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; grid-template-rows: 260px; align-items: center; align-content: center; gap: 24px; height: 100%; }
+        .step { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 32px 28px; border: 3px solid var(--bang-color-line-strong); border-radius: 12px; background: var(--bang-color-surface); color: var(--bang-color-ink); font-size: 38px; text-align: center; }
+        .step b { display: block; font-size: 30px; color: var(--bang-color-ink-muted); margin-bottom: 12px; }
+        .lost { border-style: dashed; }
+        .done { border-color: var(--bang-color-signal-text); }
+        .arrow { width: 48px; height: 4px; background: var(--bang-color-ink-muted); }
+      </style>
+      <div class="flow">
+        <div class="step"><b>1</b><span lang="ja">publish を送る<br>キーを記録しておく</span><span lang="en">publish is sent<br>with a saved key</span></div>
+        <div class="arrow"></div>
+        <div class="step lost" data-step="1"><b>2</b><span lang="ja">応答が届かない<br>結果は不明で終わる</span><span lang="en">The answer is lost<br>result unknown</span></div>
+        <div class="arrow" data-step="2"></div>
+        <div class="step done" data-step="2" data-effect="rise"><b>3</b><span lang="ja">同じコマンドをもう一度<br>同じ版と URL が返る</span><span lang="en">Run it again<br>same version and URL</span></div>
+      </div>
+    </bang-free>
+  </bang-frame>
+
+  <bang-frame id="editors" at="2,1" crumb="6 / 9" crumb-en="6 / 9">
+    <bang-title>
+      <span lang="ja">共同編集の deck を上書きしない</span>
+      <span lang="en">Never overwrite a deck someone else just updated</span>
+    </bang-title>
+    <bang-list size="m" step="1" pending="fade">
+      <li lang="ja">編集者のいる deck を更新するとき、このフォルダが最後に出した版がまだ最新かを確かめる</li>
+      <li lang="en">Before updating a deck with editors, publish checks that the version this folder last sent is still the current one</li>
+      <li lang="ja">誰かが後から出していたら、アップロードの前に止めて今の版を出す</li>
+      <li lang="en">If someone has published since, it stops before uploading and names the current version</li>
+      <li lang="ja">それでも出すときは <b>--base-version &lt;版&gt;</b></li>
+      <li lang="en">To publish over it anyway, pass <b>--base-version &lt;n&gt;</b></li>
+      <li lang="ja">同じ名前を別の人が取ったアカウントの記録は使わない</li>
+      <li lang="en">A record for a name that now belongs to someone else is not used</li>
+    </bang-list>
+  </bang-frame>
+
+  <bang-frame id="capture" at="3,1" crumb="7 / 9" crumb-en="7 / 9">
+    <bang-title>
+      <span lang="ja">snap と check が止まらない・壊さない</span>
+      <span lang="en">snap and check never hang and never lose your images</span>
+    </bang-title>
+    <bang-list size="m" step="1" pending="fade">
+      <li lang="ja">1 つの状態が 60 秒で描き終わらなければ、言語・停止点・段を出して終了コード 1</li>
+      <li lang="en">A state that does not finish in 60 seconds stops with its language, stop and step, exit code 1</li>
+      <li lang="ja">新しい画像を全部作ってから前の画像と入れ替える。途中で失敗しても前の一式が残る</li>
+      <li lang="en">New images replace the earlier set only when all of them are done</li>
+      <li lang="ja">長い deck の PDF は 1 ページずつつなぐので、メモリが少なくて済む</li>
+      <li lang="en">Long PDFs are joined page by page and need less memory</li>
+      <li lang="ja">言語によって停止点の数が違うと、check が警告する</li>
+      <li lang="en">check warns when a language has a different number of stops</li>
+    </bang-list>
+  </bang-frame>
+
+  <bang-frame id="present" at="0,2" crumb="8 / 9" crumb-en="8 / 9">
+    <bang-title>
+      <span lang="ja">発表中の操作と読み上げ</span>
+      <span lang="en">Presenting: keys, focus and screen readers</span>
+    </bang-title>
+    <bang-list size="m" step="1" pending="fade">
+      <li lang="ja">まだ出ていない段は、Tab でも読み上げでも届かない (見た目と書き出しは同じ)</li>
+      <li lang="en">Steps not shown yet are out of Tab and screen readers; the look and exports are unchanged</li>
+      <li lang="ja"><b>?</b> のヘルプはダイアログになり、開いている間は発表が進まない</li>
+      <li lang="en">The <b>?</b> help is a dialog, and the talk does not move while it is open</li>
+      <li lang="ja"><b>p</b> で開く発表者の窓は、組ごとに連動する。同じブラウザで 2 つの発表を開いても混ざらない</li>
+      <li lang="en">Presenter windows opened with <b>p</b> follow only their own pair, even with two talks in one browser</li>
+      <li lang="ja"><b>preview --allow-host</b> で共有すると、publish が送るものだけが見える</li>
+      <li lang="en">Sharing with <b>preview --allow-host</b> shows only what publish would send</li>
+    </bang-list>
+  </bang-frame>
+
+  <bang-frame id="more" at="1,2" crumb="9 / 9" crumb-en="9 / 9">
+    <bang-title>
+      <span lang="ja">ほかにも</span>
+      <span lang="en">Also in 0.6.0</span>
+    </bang-title>
+    <bang-list size="m" step="1" pending="fade">
+      <li lang="ja">並んだフレームのラベルが、いつも同じ大きさにそろう</li>
+      <li lang="en">Labels of frames side by side always end at the same size</li>
+      <li lang="ja">開いたとき、最初の停止点で隠れる段がフェードせずにすぐ消える</li>
+      <li lang="en">Steps hidden at the first stop disappear at once when a deck opens</li>
+      <li lang="ja">slug は banger.page と同じ規則 (64 文字まで、予約語は不可)。.mjs も送る</li>
+      <li lang="en">Slugs follow banger.page's rule (up to 64 characters, no reserved words), and .mjs files are sent</li>
+      <li lang="ja">壊れた credentials.json は、logout で消さずに退避する</li>
+      <li lang="en">logout moves an unreadable credentials.json aside instead of deleting it</li>
+    </bang-list>
+  </bang-frame>
+
+  <bang-frame id="update" at="2,2" tone="accent">
+    <bang-stack gap="l">
+      <bang-title size="xl">
+        <span lang="ja">更新のしかた</span>
+        <span lang="en">How to update</span>
+      </bang-title>
+      <bang-code syntax="bash" size="m">
+        <script type="text/plain">
+          npm install -g @bangerpage/cli@latest
+          banger skill install
+        </script>
+      </bang-code>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-path>
+    <bang-stop frame="cover">
+      <bang-notes lang="ja">0.6.0 では、要素の入り方と停止点ごとのカメラの動きを選べるようになり、手元のフォントが使えるようになりました。publish は、送るものを自分で決められ、通信が切れても二重に公開しなくなりました。</bang-notes>
+      <bang-notes lang="en">0.6.0 lets you choose how elements enter and how the camera arrives at each stop, and lets you use your own fonts. publish now lets you decide what is sent, and a lost answer no longer publishes twice.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="effect">
+      <bang-notes lang="ja">下の 4 つは、コードのように data-effect を付けた段です。snap や PDF では、動き終わった姿で写ります。</bang-notes>
+      <bang-notes lang="en">The four boxes below are steps with data-effect, written like the code. snap and PDF show their finished pose.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="cut" motion="none">
+      <bang-notes lang="ja">この停止点だけ motion="none" なので、カメラが動かずに切り替わりました。</bang-notes>
+      <bang-notes lang="en">Only this stop has motion="none", so the camera cut here instead of moving.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="fonts">
+      <bang-notes lang="ja">会社の書体や買った書体を、woff2 にして deck のフォルダに置けば使えます。banger.page に公開するのは、Web で配ってよいライセンスの書体だけにしてください。</bang-notes>
+      <bang-notes lang="en">A company or purchased font works once it is a woff2 in the deck folder. Only publish fonts whose licence allows web delivery.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="ignore">
+      <bang-notes lang="ja">小さな deck を snap した後のフォルダで、実際に dry-run した結果です。snap の画像と、.bangerignore に書いた draft/ の中は送られていません。handout.pdf はどこからも使われていないので、送ったうえで知らせています。</bang-notes>
+      <bang-notes lang="en">This is a real dry-run of a small deck's folder after snap. The snap images and draft/, listed in .bangerignore, are not sent. Nothing mentions handout.pdf, so it is sent and you are told.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="retry">
+      <bang-notes lang="ja">送る前に試行のキーを .banger/deck.json に書いておくので、同じコマンドを打ち直すと、サーバーは前回の結果を返します。</bang-notes>
+      <bang-notes lang="en">The key of each attempt is saved in .banger/deck.json before sending, so running the same command again gets the earlier result back.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="editors">
+      <bang-notes lang="ja">編集者のいない deck は、今までどおり更新されます。</bang-notes>
+      <bang-notes lang="en">A deck without editors is updated as before.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="capture">
+      <bang-notes lang="ja">今までは、スクリプトが止まらない deck だと snap が何も出さずに待ち続けていました。</bang-notes>
+      <bang-notes lang="en">Before, a deck whose script never finished kept snap waiting without any output.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="present"></bang-stop>
+    <bang-stop frame="more"></bang-stop>
+    <bang-stop frame="update">
+      <bang-notes lang="ja">CLI と skill を両方更新してください。</bang-notes>
+      <bang-notes lang="en">Update both the CLI and the skill.</bang-notes>
+    </bang-stop>
+    <bang-stop overview></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>
