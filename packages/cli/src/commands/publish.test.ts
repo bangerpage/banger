@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
 import { credentialsPath, saveToken } from "../platform/client.js";
 import { runLogin, runLogout } from "./account.js";
-import { formatSize, intentDigest, limitProblems, LIMITS, listDeck, pendingId, pickBaseVersion, readDeck, runPublish, RESERVED_SLUGS, slugFrom, slugProblem } from "./publish.js";
+import { buildCreateBody, buildUpdateBody, formatSize, intentDigest, limitProblems, LIMITS, listDeck, pendingId, pickBaseVersion, readDeck, runPublish, RESERVED_SLUGS, slugFrom, slugProblem, uploadManifest } from "./publish.js";
 
 let root: string;
 let deck: string;
@@ -528,7 +528,8 @@ describe("runPublish", () => {
     expect((upload.body as { files: unknown[] }).files).toHaveLength(2);
     expect(site.calls.filter((c) => c.url.includes("/api/uploads/u1/"))).toHaveLength(2);
     const created = site.calls.find((c) => c.method === "POST" && c.url.endsWith("/api/v1/decks"))!;
-    expect(created.body).toMatchObject({ upload_id: "u1", slug: "my-talk", strict: false });
+    expect(created.body).toMatchObject({ upload_id: "u1", slug: "my-talk" });
+    expect(created.body).not.toHaveProperty("strict");
     const state = JSON.parse(readFileSync(join(deck, ".banger", "deck.json"), "utf8"));
     const record = { slug: "my-talk", url: "https://example.test/sotarok/my-talk" };
     expect(state.decks["https://example.test"]).toMatchObject({ ...record, accounts: { sotarok: record } });
@@ -1809,5 +1810,56 @@ describe("whose record it is, and what it keeps (AC-PC-14, AC-PC-15, AC-PC-16)",
     const site = fakeSite({ badResult: { slug: "other", version: 1 } });
     expect(await run(site, "--slug", "other")).toBe(0);
     expect(readDeckState().decks[HOST].accounts.sotarok).toEqual({ slug: "other", version: 1 });
+  });
+});
+
+describe("request bodies (AC-CF-4)", () => {
+  const base = { uploadId: "u1", idempotencyKey: "k1", strict: false };
+
+  it("builds a create body that carries strict only when it is true", () => {
+    expect(buildCreateBody(base)).toEqual({ upload_id: "u1", idempotency_key: "k1" });
+    expect(buildCreateBody({ ...base, strict: true })).toEqual({ upload_id: "u1", idempotency_key: "k1", strict: true });
+  });
+
+  it("carries slug, title and visibility only when they have a value", () => {
+    expect(buildCreateBody({ ...base, slug: "", title: "", visibility: "" })).toEqual({ upload_id: "u1", idempotency_key: "k1" });
+    expect(buildCreateBody({ ...base, slug: "talk", title: "T", visibility: "unlisted" })).toEqual({
+      upload_id: "u1",
+      idempotency_key: "k1",
+      slug: "talk",
+      title: "T",
+      visibility: "unlisted",
+    });
+  });
+
+  it("builds an update body without a slug and with base_version only when it is given", () => {
+    expect(buildUpdateBody({ ...base, title: "T" })).toEqual({ upload_id: "u1", idempotency_key: "k1", title: "T" });
+    expect(buildUpdateBody({ ...base, strict: true, baseVersion: 0 })).toEqual({ upload_id: "u1", idempotency_key: "k1", strict: true, base_version: 0 });
+    expect(buildUpdateBody({ ...base, slug: "talk" } as Parameters<typeof buildUpdateBody>[0])).not.toHaveProperty("slug");
+  });
+
+  it("offers a manifest of path, sha256 and size only", () => {
+    const files = readDeck(listDeck(deck).files);
+    const manifest = uploadManifest(files);
+    expect(manifest).toHaveLength(files.length);
+    for (const entry of manifest) expect(Object.keys(entry).sort()).toEqual(["path", "sha256", "size"]);
+  });
+
+  it("sends strict only with --strict, on create and on update", async () => {
+    process.env.BANGER_TOKEN = "bgr_env";
+    const site = fakeSite();
+    expect(await runPublish([deck, "--skip-check"], site.fetchImpl)).toBe(0);
+    expect(site.calls.find((c) => c.method === "POST" && c.url.endsWith("/api/v1/decks"))!.body).not.toHaveProperty("strict");
+    expect(await runPublish([deck, "--skip-check"], site.fetchImpl)).toBe(0);
+    expect(site.calls.at(-1)!.body).not.toHaveProperty("strict");
+    expect(await runPublish([deck, "--skip-check", "--strict"], site.fetchImpl)).toBe(0);
+    expect(site.calls.at(-1)).toMatchObject({ method: "PUT", body: { strict: true } });
+
+    const fresh = fakeSite();
+    const other = join(root, "Other");
+    mkdirSync(other);
+    writeFileSync(join(other, "index.html"), "<bang-root></bang-root>");
+    expect(await runPublish([other, "--skip-check", "--strict"], fresh.fetchImpl)).toBe(0);
+    expect(fresh.calls.find((c) => c.method === "POST" && c.url.endsWith("/api/v1/decks"))!.body).toMatchObject({ strict: true });
   });
 });
