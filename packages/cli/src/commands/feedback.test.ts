@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
@@ -729,47 +729,42 @@ describe("documentation (AC-16)", () => {
 describe("runCommand (AC-18)", () => {
   const posix = process.platform === "win32" ? it.skip : it;
   let bin: string;
-  let originalPath: string | undefined;
 
   beforeEach(() => {
     bin = join(root, "bin");
     mkdirSync(bin);
-    originalPath = process.env.PATH;
-  });
-  afterEach(() => {
-    process.env.PATH = originalPath;
   });
 
-  function fakeGh(script: string) {
+  // By absolute path: on Linux the child is not always looked up in a PATH changed inside the vitest worker.
+  function fakeGh(script: string): string {
     const file = join(bin, "gh");
     writeFileSync(file, `#!/bin/sh\n${script}\n`);
     chmodSync(file, 0o755);
-    process.env.PATH = `${bin}${delimiter}/usr/bin${delimiter}/bin`;
+    return file;
   }
 
   posix("returns code -1 when the executable is missing", async () => {
-    process.env.PATH = bin;
-    const result = await runCommand("gh", ["--version"]);
+    const result = await runCommand(join(bin, "gh"), ["--version"]);
     expect(result.code).toBe(-1);
   });
 
   posix("passes arguments and stdin without a shell", async () => {
-    fakeGh('printf "%s|%s|" "$1" "$2"; cat');
-    const result = await runCommand("gh", ["a b", ";echo x"], "body text");
+    const gh = fakeGh('printf "%s|%s|" "$1" "$2"; cat');
+    const result = await runCommand(gh, ["a b", ";echo x"], "body text");
     expect(result).toMatchObject({ code: 0, stdout: "a b|;echo x|body text" });
   });
 
   posix("returns the real exit code when the command does not read stdin", async () => {
-    fakeGh("echo nope >&2; exit 1");
-    const result = await runCommand("gh", [], "x".repeat(200_000));
+    const gh = fakeGh("echo nope >&2; exit 1");
+    const result = await runCommand(gh, [], "x".repeat(200_000));
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("nope");
   });
 
   posix("kills on timeout", async () => {
-    fakeGh("exec sleep 5");
+    const gh = fakeGh("exec sleep 5");
     const started = Date.now();
-    const result = await runCommand("gh", [], undefined, 200);
+    const result = await runCommand(gh, [], undefined, 200);
     expect(result).toMatchObject({ code: -1, timedOut: true });
     expect(Date.now() - started).toBeLessThan(2000);
   });

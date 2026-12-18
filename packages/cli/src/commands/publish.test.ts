@@ -1718,12 +1718,12 @@ describe("whose record it is, and what it keeps (AC-PC-14, AC-PC-15, AC-PC-16)",
 
   it("does not use a record made under the same name by another account, and says so (AC-PC-14)", async () => {
     writeDeckState({ [HOST]: { accounts: { sotarok: { slug: "talk", url: TALK, id: "X", version: 3 } } } });
-    const site = fakeSite({ decks: ["sotarok/talk"], meBody: { username: "sotarok", id: "Y" } });
+    const site = fakeSite({ decks: ["sotarok/talk"], meBody: { username: "sotarok", id: "acct-new-owner" } });
     expect(await run(site)).toBe(0);
     expect(sent(site).map((c) => c.method)).toEqual(["POST"]);
     expect(stderrText()).toContain("was made by another account");
-    expect(stderrText()).not.toContain("Y");
-    expect(readDeckState().decks[HOST].accounts.sotarok).toEqual({ slug: "my-talk", url: `${HOST}/sotarok/my-talk`, id: "Y", version: 1 });
+    expect(stderrText()).not.toContain("acct-new-owner");
+    expect(readDeckState().decks[HOST].accounts.sotarok).toEqual({ slug: "my-talk", url: `${HOST}/sotarok/my-talk`, id: "acct-new-owner", version: 1 });
   });
 
   it("uses a record without an id, and writes the id the site gave (AC-PC-14)", async () => {
