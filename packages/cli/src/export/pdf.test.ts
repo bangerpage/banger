@@ -22,6 +22,8 @@ interface FakeDeck {
   failIn?: string;
   /** `goto` never settles in this language. */
   hangIn?: string;
+  /** `ready()` reports a failure with this reason at `"<stop>/<step>"`. */
+  failAt?: Record<string, string>;
   events: string[];
 }
 
@@ -46,9 +48,11 @@ function fakeLaunchers(deck: FakeDeck) {
       if (typeof arg === "number") return true;
       if (deck.hangIn === language) return new Promise<never>(() => {});
       deck.events.push(`goto ${language}`);
+      const { stop, step } = arg as { stop: number; step: number };
+      const reason = deck.failIn === language ? "boom" : deck.failAt?.[`${stop}/${step}`];
       return {
-        ok: deck.failIn !== language,
-        failed: deck.failIn === language ? [{ selector: "#c", tag: "bang-chart", reason: "boom" }] : [],
+        ok: reason === undefined,
+        failed: reason === undefined ? [] : [{ selector: "#c", tag: "bang-chart", reason }],
         warnings: [],
       };
     },
@@ -102,6 +106,18 @@ describe("exportPdfs", () => {
     const [outcome] = await exportPdfs(file, { launchers: fakeLaunchers(deck), steps: "all", onWarning: () => {} });
     expect(outcome!.path).toBeUndefined();
     expect(outcome!.failures).toHaveLength(1);
+    expect(await readdir(dir)).toEqual(["deck.html"]);
+  });
+
+  it("AC-CAP-7 after a ready failure, still visits every later state but renders no more pages", async () => {
+    const deck: FakeDeck = { languages: { "": [0, 1, 0] }, failAt: { "1/0": "first", "2/0": "second" }, events: [] };
+    const [outcome] = await exportPdfs(file, { launchers: fakeLaunchers(deck), steps: "all", onWarning: () => {} });
+    expect(deck.events.filter((e) => e.startsWith("goto"))).toHaveLength(4);
+    expect(deck.events.filter((e) => e.startsWith("pdf"))).toHaveLength(1);
+    expect(outcome!.path).toBeUndefined();
+    expect(outcome!.failures).toHaveLength(2);
+    expect(outcome!.failures.join("\n")).toContain("first");
+    expect(outcome!.failures.join("\n")).toContain("second");
     expect(await readdir(dir)).toEqual(["deck.html"]);
   });
 

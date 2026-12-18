@@ -82,10 +82,11 @@ async function exportLanguages(
     for (const ref of expandStates(session.path, opts.steps ?? "last")) {
       const report = await session.goto(ref);
       for (const failure of report.failed) failures.set(formatReadyFailure(failure), failure);
+      // Once this language has failed nothing is written, but every state is still visited to report all failures.
+      if (failures.size > 0) continue;
       const buffer = await withStateDeadline(session, ref, () =>
         session.page.pdf({ width: "1920px", height: "1080px", printBackground: true, pageRanges: "1" }),
       );
-      if (failures.size > 0) continue;
       const doc = await PDFDocument.load(buffer);
       for (const copied of await merged.copyPages(doc, doc.getPageIndices())) merged.addPage(copied);
     }
