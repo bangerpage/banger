@@ -85,7 +85,7 @@ function commonBody(input: PublishBodyInput) {
   return {
     upload_id: input.uploadId,
     idempotency_key: input.idempotencyKey,
-    ...(input.strict === true ? { strict: true } : {}),
+    ...(input.strict ? { strict: true } : {}),
     ...(input.title ? { title: input.title } : {}),
     ...(input.visibility ? { visibility: input.visibility } : {}),
   };

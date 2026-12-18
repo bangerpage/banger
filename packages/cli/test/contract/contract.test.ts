@@ -88,14 +88,15 @@ function operationOf(request: RequestStep["request"]): Operation {
     visibility: body.visibility as string | undefined,
   });
   const deckPath = /^\/api\/v1\/decks\/([^/?]+)$/.exec(path);
+  const deckSlug = deckPath && decodeURIComponent(deckPath[1]!);
   if (request.method === "GET" && path === "/api/v1/me") return (client) => client.me();
-  if (request.method === "GET" && deckPath) return (client) => client.deck(decodeURIComponent(deckPath[1]!));
+  if (request.method === "GET" && deckPath) return (client) => client.deck(deckSlug!);
   if (request.method === "POST" && path === "/api/v1/uploads") {
     return (client) => client.beginUpload(body.files as Parameters<PlatformClient["beginUpload"]>[0]);
   }
   if (request.method === "POST" && path === "/api/v1/decks") return (client, _r, ops) => client.publish(ops.create(intentOf()));
   if (request.method === "PUT" && deckPath) {
-    return (client, _r, ops) => client.update(decodeURIComponent(deckPath[1]!), ops.update(intentOf()));
+    return (client, _r, ops) => client.update(deckSlug!, ops.update(intentOf()));
   }
   throw new Error(`no CLI operation for ${request.method} ${path}`);
 }

@@ -17,6 +17,8 @@ const USAGE = "usage: node scripts/sync-platform-contract.mjs --from <platform c
 const FIXED_FILES = new Set(["FORMAT.md", "actors.json", "compare.mjs", "compare.d.mts"]);
 const CASE_PATH = /^cases\/([a-z0-9]+)\/([a-z0-9][a-z0-9-]*)\.json$/;
 
+const stdoutLine = (line) => process.stdout.write(`${line}\n`);
+
 export class UsageError extends Error {}
 
 // A developer's global git config (signing, hooks) must not decide what archive or commit does.
@@ -135,7 +137,7 @@ export class CheckFailed extends Error {
   }
 }
 
-export function sync({ from, sha, root, log = (line) => process.stdout.write(`${line}\n`) }) {
+export function sync({ from, sha, root, log = stdoutLine }) {
   const temp = mkdtempSync(join(tmpdir(), "sync-platform-contract-"));
   try {
     archive(resolve(from), sha, temp);
@@ -161,8 +163,7 @@ export function sync({ from, sha, root, log = (line) => process.stdout.write(`${
     }
     if (problems.length) throw new CheckFailed(problems);
 
-    const record = { platformCommit: sha, files: {} };
-    for (const path of [...files.keys()].sort()) record.files[path] = sha256(files.get(path));
+    const record = { platformCommit: sha, files: Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, buffer]) => [path, sha256(buffer)])) };
     const copy = join(root, COPY_DIR);
     rmSync(copy, { recursive: true, force: true });
     for (const [path, buffer] of files) {
@@ -180,7 +181,7 @@ export function sync({ from, sha, root, log = (line) => process.stdout.write(`${
   }
 }
 
-export function main(argv, log = (line) => process.stdout.write(`${line}\n`)) {
+export function main(argv, log = stdoutLine) {
   let options;
   try {
     options = parseArgs(argv);
