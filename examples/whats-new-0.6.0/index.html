@@ -119,7 +119,7 @@
       <bang-list size="m" step="1">
         <li lang="ja">書き方は .gitignore と同じ。snap の画像は書かなくても送らない</li>
         <li lang="en">Same syntax as .gitignore; snap output is never sent by default</li>
-        <li lang="ja">どこからも使われていないファイルは、送ったうえで知らせる</li>
+        <li lang="ja">どこからも使われていないファイルは送ったうえで知らせる</li>
         <li lang="en">A file nothing in the deck mentions is sent, and you are told</li>
       </bang-list>
     </bang-stack>
@@ -140,7 +140,7 @@
         .arrow { width: 48px; height: 4px; background: var(--bang-color-ink-muted); }
       </style>
       <div class="flow">
-        <div class="step"><b>1</b><span lang="ja">publish を送る<br>キーを記録しておく</span><span lang="en">publish is sent<br>with a saved key</span></div>
+        <div class="step"><b>1</b><span lang="ja">publish を実行する<br>試行のキーを記録しておく</span><span lang="en">publish is sent<br>with a saved key</span></div>
         <div class="arrow"></div>
         <div class="step lost" data-step="1"><b>2</b><span lang="ja">応答が届かない<br>結果は不明で終わる</span><span lang="en">The answer is lost<br>result unknown</span></div>
         <div class="arrow" data-step="2"></div>
@@ -189,11 +189,11 @@
       <span lang="en">Presenting: keys, focus and screen readers</span>
     </bang-title>
     <bang-list size="m" step="1" pending="fade">
-      <li lang="ja">まだ出ていない段は、Tab でも読み上げでも届かない (見た目と書き出しは同じ)</li>
+      <li lang="ja">まだ出ていない段には Tab でも読み上げでも届かない (見た目と書き出しは同じ)</li>
       <li lang="en">Steps not shown yet are out of Tab and screen readers; the look and exports are unchanged</li>
       <li lang="ja"><b>?</b> のヘルプはダイアログになり、開いている間は発表が進まない</li>
       <li lang="en">The <b>?</b> help is a dialog, and the talk does not move while it is open</li>
-      <li lang="ja"><b>p</b> で開く発表者の窓は、組ごとに連動する。同じブラウザで 2 つの発表を開いても混ざらない</li>
+      <li lang="ja"><b>p</b> で開く発表者の窓は組ごとに連動する。同じブラウザで 2 つの発表を開いても混ざらない</li>
       <li lang="en">Presenter windows opened with <b>p</b> follow only their own pair, even with two talks in one browser</li>
       <li lang="ja"><b>preview --allow-host</b> で共有すると、publish が送るものだけが見える</li>
       <li lang="en">Sharing with <b>preview --allow-host</b> shows only what publish would send</li>
@@ -212,7 +212,7 @@
       <li lang="en">Steps hidden at the first stop disappear at once when a deck opens</li>
       <li lang="ja">slug は banger.page と同じ規則 (64 文字まで、予約語は不可)。.mjs も送る</li>
       <li lang="en">Slugs follow banger.page's rule (up to 64 characters, no reserved words), and .mjs files are sent</li>
-      <li lang="ja">壊れた credentials.json は、logout で消さずに退避する</li>
+      <li lang="ja">壊れた credentials.json は logout で消さずに退避する</li>
       <li lang="en">logout moves an unreadable credentials.json aside instead of deleting it</li>
     </bang-list>
   </bang-frame>
@@ -234,11 +234,11 @@
 
   <bang-path>
     <bang-stop frame="cover">
-      <bang-notes lang="ja">0.6.0 では、要素の入り方と停止点ごとのカメラの動きを選べるようになり、手元のフォントが使えるようになりました。publish は、送るものを自分で決められ、通信が切れても二重に公開しなくなりました。</bang-notes>
+      <bang-notes lang="ja">0.6.0 では、要素の入り方と停止点ごとのカメラの動きを選べるようになり、手元のフォントが使えるようになりました。publish は送るものを自分で決められ、通信が切れても二重に公開しなくなりました。</bang-notes>
       <bang-notes lang="en">0.6.0 lets you choose how elements enter and how the camera arrives at each stop, and lets you use your own fonts. publish now lets you decide what is sent, and a lost answer no longer publishes twice.</bang-notes>
     </bang-stop>
     <bang-stop frame="effect">
-      <bang-notes lang="ja">下の 4 つは、コードのように data-effect を付けた段です。snap や PDF では、動き終わった姿で写ります。</bang-notes>
+      <bang-notes lang="ja">下の 4 つはコードのように data-effect を付けた段です。snap や PDF では動き終わった姿で写ります。</bang-notes>
       <bang-notes lang="en">The four boxes below are steps with data-effect, written like the code. snap and PDF show their finished pose.</bang-notes>
     </bang-stop>
     <bang-stop frame="cut" motion="none">
@@ -246,7 +246,7 @@
       <bang-notes lang="en">Only this stop has motion="none", so the camera cut here instead of moving.</bang-notes>
     </bang-stop>
     <bang-stop frame="fonts">
-      <bang-notes lang="ja">会社の書体や買った書体を、woff2 にして deck のフォルダに置けば使えます。banger.page に公開するのは、Web で配ってよいライセンスの書体だけにしてください。</bang-notes>
+      <bang-notes lang="ja">会社の書体や買った書体を woff2 にして deck のフォルダに置けば使えます。banger.page に公開するのは、Web で配ってよいライセンスの書体だけにしてください。</bang-notes>
       <bang-notes lang="en">A company or purchased font works once it is a woff2 in the deck folder. Only publish fonts whose licence allows web delivery.</bang-notes>
     </bang-stop>
     <bang-stop frame="ignore">
@@ -258,7 +258,7 @@
       <bang-notes lang="en">The key of each attempt is saved in .banger/deck.json before sending, so running the same command again gets the earlier result back.</bang-notes>
     </bang-stop>
     <bang-stop frame="editors">
-      <bang-notes lang="ja">編集者のいない deck は、今までどおり更新されます。</bang-notes>
+      <bang-notes lang="ja">編集者のいない deck は今までどおり更新されます。</bang-notes>
       <bang-notes lang="en">A deck without editors is updated as before.</bang-notes>
     </bang-stop>
     <bang-stop frame="capture">
