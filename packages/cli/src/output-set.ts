@@ -25,6 +25,8 @@ export class OutputRollbackError extends CliError {
 }
 
 export const STAGE_DIR_PATTERN = /^\.banger-stage-(\d+)$/;
+/** A stage moved out of the way because it still holds files set aside; cleanup never removes it. */
+const KEPT_DIR_PATTERN = /^\.banger-stage-\d+-kept-\d+$/;
 const OLD_DIR = ".old";
 
 function isAlive(pid: number): boolean {
@@ -45,24 +47,60 @@ async function readEntries(dir: string) {
   }
 }
 
+/** The non-empty `.old` folders in a stage: its own, and those of its language folders. */
+async function asideFolders(stage: string): Promise<string[]> {
+  const found: string[] = [];
+  const candidates = [join(stage, OLD_DIR)];
+  for (const entry of await readEntries(stage)) {
+    if (entry.isDirectory() && entry.name !== OLD_DIR) candidates.push(join(stage, entry.name, OLD_DIR));
+  }
+  for (const candidate of candidates) {
+    if ((await readEntries(candidate)).length > 0) found.push(candidate);
+  }
+  return found;
+}
+
+function reportAside(asides: readonly string[]): void {
+  process.stderr.write(`banger: files an earlier run set aside and could not put back are still in ${asides.join(", ")}\n`);
+}
+
 /**
  * Runs `fn` with a stage folder, `<outDir>/.banger-stage-<pid>`, in which the new output is completed before it replaces
  * the earlier one. The stage is on the output's file system, so committing is a rename. It is removed afterwards, success
- * or not. Stages left by runs that are gone are removed first; one whose process is alive is not touched.
+ * or not, except after an OutputRollbackError, when it holds the earlier files that could not be put back.
+ *
+ * Stages left by runs that are gone, and an earlier one of this process, are removed first; one whose process is alive is
+ * not touched. A stage that still holds files set aside is never removed: it is named on stderr, and when it is this
+ * process's own it is first renamed to `.banger-stage-<pid>-kept-<time>` so this run can use the stage name.
  */
 export async function withOutputStage<T>(outDir: string, fn: (stage: OutputStage) => Promise<T>): Promise<T> {
   const dir = join(outDir, `.banger-stage-${process.pid}`);
-  let entries;
   try {
-    entries = await readEntries(outDir);
+    for (const entry of await readEntries(outDir)) {
+      if (!entry.isDirectory()) continue;
+      const path = join(outDir, entry.name);
+      if (KEPT_DIR_PATTERN.test(entry.name)) {
+        const asides = await asideFolders(path);
+        if (asides.length > 0) reportAside(asides);
+        continue;
+      }
+      const match = STAGE_DIR_PATTERN.exec(entry.name);
+      if (!match) continue;
+      const pid = Number(match[1]);
+      if (pid !== process.pid && isAlive(pid)) continue;
+      const asides = await asideFolders(path);
+      if (asides.length === 0) {
+        await rm(path, { recursive: true, force: true });
+      } else if (pid === process.pid) {
+        const kept = `${path}-kept-${Date.now()}`;
+        await rename(path, kept);
+        reportAside(asides.map((aside) => kept + aside.slice(path.length)));
+      } else {
+        reportAside(asides);
+      }
+    }
   } catch (error) {
     throw cannotWrite(outDir, error);
-  }
-  for (const entry of entries) {
-    const match = STAGE_DIR_PATTERN.exec(entry.name);
-    if (!match || !entry.isDirectory()) continue;
-    const pid = Number(match[1]);
-    if (pid === process.pid || !isAlive(pid)) await rm(join(outDir, entry.name), { recursive: true, force: true });
   }
   let keep = false;
   try {

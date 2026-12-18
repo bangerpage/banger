@@ -50,6 +50,32 @@ describe("withOutputStage", () => {
     expect(await names(dir)).toEqual([".banger-stage-12-old", ".banger-stage-x", `.banger-stage-${process.ppid}`, "banger-stage-9"].sort());
   });
 
+  it("AC-CAP-14 keeps a finished run's stage that still holds files set aside, and says where they are", async () => {
+    const gone = 4_194_305;
+    const flat = join(dir, `.banger-stage-${gone}`);
+    const nested = join(dir, `.banger-stage-${gone + 1}`);
+    const emptyAside = join(dir, `.banger-stage-${gone + 2}`);
+    await mkdir(join(flat, ".old"), { recursive: true });
+    await writeFile(join(flat, ".old", "stop-000-step-000.png"), "old");
+    await mkdir(join(nested, "ja", ".old"), { recursive: true });
+    await writeFile(join(nested, "ja", ".old", "stop-000-step-000.png"), "old-ja");
+    await mkdir(join(emptyAside, ".old"), { recursive: true });
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      await withOutputStage(dir, async () => {});
+      await withOutputStage(dir, async () => {});
+      const lines = stderr.mock.calls.map((call) => String(call[0]));
+      expect(lines.filter((line) => line.includes(join(flat, ".old")))).toHaveLength(2);
+      expect(lines.filter((line) => line.includes(join(nested, "ja", ".old")))).toHaveLength(2);
+      expect(lines.join("")).not.toContain(emptyAside);
+    } finally {
+      stderr.mockRestore();
+    }
+    expect(await names(dir)).toEqual([`.banger-stage-${gone}`, `.banger-stage-${gone + 1}`]);
+    expect(await readFile(join(flat, ".old", "stop-000-step-000.png"), "utf8")).toBe("old");
+    expect(await readFile(join(nested, "ja", ".old", "stop-000-step-000.png"), "utf8")).toBe("old-ja");
+  });
+
   it("does not create the output folder when nothing was staged", async () => {
     const out = join(dir, "missing");
     await withOutputStage(out, async () => {});
@@ -129,6 +155,31 @@ describe("commitStaged", () => {
     expect(error.message).toContain(join(dir, ".banger-stage-" + process.pid, ".old"));
     const stage = join(dir, `.banger-stage-${process.pid}`);
     expect(await names(join(stage, ".old"))).toEqual(["stop-000-step-000.png"]);
+  });
+
+  it("AC-CAP-14 a later run in the same process moves the kept stage aside instead of reusing it", async () => {
+    await writeFile(join(dir, "stop-000-step-000.png"), "old");
+    const stage = join(dir, `.banger-stage-${process.pid}`);
+    await mkdir(join(stage, ".old"), { recursive: true });
+    await rename(join(dir, "stop-000-step-000.png"), join(stage, ".old", "stop-000-step-000.png"));
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    let message = "";
+    try {
+      await withOutputStage(dir, async (next) => {
+        const set = setOf(next.dir);
+        await stageFile(set, "stop-000-step-000.png", "new");
+        await commitStaged([set]);
+      });
+      message = stderr.mock.calls.map((call) => String(call[0])).join("");
+    } finally {
+      stderr.mockRestore();
+    }
+    const kept = (await names(dir)).filter((name) => name.startsWith(".banger-"));
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).not.toBe(`.banger-stage-${process.pid}`);
+    expect(await readFile(join(dir, kept[0]!, ".old", "stop-000-step-000.png"), "utf8")).toBe("old");
+    expect(message).toContain(join(dir, kept[0]!, ".old"));
+    expect(await readFile(join(dir, "stop-000-step-000.png"), "utf8")).toBe("new");
   });
 });
 
