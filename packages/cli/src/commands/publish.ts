@@ -69,6 +69,40 @@ export interface DeckFile extends UploadFile {
   body: Buffer;
 }
 
+export interface PublishBodyInput {
+  uploadId: string;
+  idempotencyKey: string;
+  strict: boolean;
+  title?: string;
+  visibility?: string;
+}
+
+export type CreateBody = Parameters<PlatformClient["publish"]>[0];
+export type UpdateBody = Parameters<PlatformClient["update"]>[1];
+
+// banger.page reads a missing `strict` as false, and the platform's frozen request examples carry `strict` only when it is true.
+function commonBody(input: PublishBodyInput) {
+  return {
+    upload_id: input.uploadId,
+    idempotency_key: input.idempotencyKey,
+    ...(input.strict === true ? { strict: true } : {}),
+    ...(input.title ? { title: input.title } : {}),
+    ...(input.visibility ? { visibility: input.visibility } : {}),
+  };
+}
+
+export function buildCreateBody(input: PublishBodyInput & { slug?: string }): CreateBody {
+  return { ...commonBody(input), ...(input.slug ? { slug: input.slug } : {}) };
+}
+
+export function buildUpdateBody(input: PublishBodyInput & { baseVersion?: number }): UpdateBody {
+  return { ...commonBody(input), ...(input.baseVersion !== undefined ? { base_version: input.baseVersion } : {}) };
+}
+
+export function uploadManifest(files: readonly DeckFile[]): UploadFile[] {
+  return files.map(({ path, sha256, size }) => ({ path, sha256, size }));
+}
+
 export interface PublishDeps {
   check?: (file: string) => Promise<CheckResult>;
   readFile?: (abs: string) => Buffer;
@@ -669,7 +703,7 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
       }
     }
 
-    const plan = await client.beginUpload(files.map(({ path, sha256, size }) => ({ path, sha256, size })));
+    const plan = await client.beginUpload(uploadManifest(files));
     const byPath = new Map(files.map((f) => [f.path, f]));
     // The whole plan is checked before the first PUT, so a plan that does not match what was offered sends nothing.
     const blobs = plan.uploads.map((blob) => {
@@ -703,23 +737,14 @@ export async function runPublish(argv: string[], fetchImpl: typeof fetch = fetch
     sentKey = idempotency_key;
     sending = true;
     if (updating) {
-      result = await client.update(updateSlug, {
-        upload_id: plan.upload_id,
-        strict,
-        idempotency_key,
-        ...(values.title ? { title: values.title } : {}),
-        ...(values.visibility ? { visibility: values.visibility } : {}),
-        ...(baseVersion !== undefined ? { base_version: baseVersion } : {}),
-      });
+      result = await client.update(
+        updateSlug,
+        buildUpdateBody({ uploadId: plan.upload_id, idempotencyKey: idempotency_key, strict, title: values.title, visibility: values.visibility, baseVersion }),
+      );
     } else {
-      result = await client.publish({
-        upload_id: plan.upload_id,
-        idempotency_key,
-        strict,
-        ...(createSlug ? { slug: createSlug } : {}),
-        ...(values.title ? { title: values.title } : {}),
-        ...(values.visibility ? { visibility: values.visibility } : {}),
-      });
+      result = await client.publish(
+        buildCreateBody({ uploadId: plan.upload_id, idempotencyKey: idempotency_key, strict, slug: createSlug, title: values.title, visibility: values.visibility }),
+      );
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;

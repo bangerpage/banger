@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "id": "failures-publish-input",
+  "title": "Bad publish input is refused and nothing is published",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "missing"
+        }
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "upload_not_found",
+            "message": "No such upload. Start one with begin_upload."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "slug": "x"
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_input",
+            "message": "Pass upload_id (from begin_upload) or html."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "html": "<p>no root</p>"
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "no_bang_root",
+            "message": "index.html has no <bang-root>. Only Banger presentations can be published."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>",
+          "slug": "Bad Slug"
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_slug",
+            "message": "\"bad slug\" is not a valid slug: lowercase letters, digits and hyphens, up to 64 characters."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [],
+          "next_cursor": null
+        }
+      }
+    }
+  ]
+}

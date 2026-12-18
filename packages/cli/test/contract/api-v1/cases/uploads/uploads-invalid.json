@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "id": "uploads-invalid",
+  "title": "A malformed upload plan is refused",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/uploads",
+        "as": "owner",
+        "body": {}
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_input",
+            "message": "Send { files: [{ path, sha256, size }] }."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/uploads",
+        "as": "owner",
+        "body": {
+          "files": []
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_input",
+            "message": "The bundle has no files."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/uploads",
+        "as": "owner",
+        "body": {
+          "files": [
+            {
+              "path": "../x.html",
+              "sha256": "b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa",
+              "size": 201
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_path",
+            "message": "\"../x.html\" is not a relative path inside the deck (no leading slash, no \"..\", no dotfiles)."
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "id": "me-read-scope",
+  "title": "A read-only token can list decks but not upload or publish",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/uploads",
+        "as": "reader",
+        "body": {
+          "files": [
+            {
+              "path": "index.html",
+              "sha256": "b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa",
+              "size": 201
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "This token lacks the publish scope."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "reader",
+        "body": {
+          "html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "This token lacks the publish scope."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "reader"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [],
+          "next_cursor": null
+        }
+      }
+    }
+  ]
+}

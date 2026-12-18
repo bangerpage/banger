@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "me-no-token",
+  "title": "A request without a token is refused with a Bearer challenge",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/me"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "www-authenticate": "Bearer realm=\"banger.page\""
+        },
+        "body": {
+          "error": {
+            "code": "unauthorized",
+            "message": "Send Authorization: Bearer <token from banger.page/settings/security>."
+          }
+        }
+      }
+    }
+  ]
+}

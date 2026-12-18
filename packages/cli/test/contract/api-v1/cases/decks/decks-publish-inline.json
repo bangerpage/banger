@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "decks-publish-inline",
+  "title": "Publishing inline HTML derives the slug from the title unless one is given",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>",
+          "slug": "custom",
+          "title": "Custom"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/custom",
+          "direct_url": "https://owner.bangerusercontent.com/custom/",
+          "share_link_required": false,
+          "slug": "custom",
+          "title": "Custom",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    }
+  ]
+}

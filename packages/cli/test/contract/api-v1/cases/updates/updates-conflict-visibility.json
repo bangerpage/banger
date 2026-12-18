@@ -1,0 +1,114 @@
+{
+  "format": 1,
+  "id": "updates-conflict-visibility",
+  "title": "The same key with another visibility is refused and the deck stays public",
+  "spec_ref": "feature-publish-idempotency: CLI examples row 10",
+  "client": "cli-0.6",
+  "steps": [
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u1",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u1}}",
+          "slug": "sample",
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u2",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u2}}",
+          "slug": "sample",
+          "visibility": "unlisted",
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "idempotency_conflict",
+            "message": "This idempotency_key was already used for a different request. Send the new request with a new key."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [
+            {
+              "slug": "sample",
+              "title": "Sample",
+              "visibility": "public",
+              "status": "published",
+              "version": 1,
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "url": "https://banger.page/owner/sample",
+              "share_link_required": false
+            }
+          ],
+          "next_cursor": null
+        },
+        "vary": {
+          "/decks/0/updated_at": "iso8601"
+        }
+      },
+      "observe": true
+    }
+  ]
+}

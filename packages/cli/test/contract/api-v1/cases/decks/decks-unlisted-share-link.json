@@ -1,0 +1,210 @@
+{
+  "format": 1,
+  "id": "decks-unlisted-share-link",
+  "title": "An unlisted deck has a share link that can be ensured, rotated and dropped",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>",
+          "slug": "talk",
+          "visibility": "unlisted"
+        }
+      },
+      "response": {
+        "status": 201,
+        "capture": {
+          "/url": "link"
+        },
+        "body": {
+          "url": "https://banger.page/owner/talk?share=EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEE",
+          "direct_url": "https://owner.bangerusercontent.com/talk/~s/EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEE/",
+          "share_link_required": false,
+          "slug": "talk",
+          "title": "Sample",
+          "visibility": "unlisted",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        },
+        "vary": {
+          "/url": {
+            "regex": "^https://banger\\.page/owner/talk\\?share=[A-Za-z0-9_-]{43}$"
+          },
+          "/direct_url": {
+            "regex": "^https://owner\\.bangerusercontent\\.com/talk/\\~s/[A-Za-z0-9_-]{43}/$"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [
+            {
+              "slug": "talk",
+              "title": "Sample",
+              "visibility": "unlisted",
+              "status": "published",
+              "version": 1,
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "url": "{{link}}",
+              "share_link_required": false
+            }
+          ],
+          "next_cursor": null
+        },
+        "vary": {
+          "/decks/0/updated_at": "iso8601"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks/talk/share-link",
+        "as": "owner",
+        "body": {
+          "operation": "ensure"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "slug": "talk",
+          "url": "{{link}}",
+          "direct_url": "https://owner.bangerusercontent.com/talk/~s/EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEE/"
+        },
+        "vary": {
+          "/direct_url": {
+            "regex": "^https://owner\\.bangerusercontent\\.com/talk/\\~s/[A-Za-z0-9_-]{43}/$"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks/talk/share-link",
+        "as": "owner",
+        "body": {
+          "operation": "rotate"
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "confirmation_required",
+            "message": "Replacing the link makes every earlier link of this deck stop working, in every version and in its journal. Pass confirm_invalidate: true to go on."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks/talk/share-link",
+        "as": "owner",
+        "body": {
+          "operation": "rotate",
+          "confirm_invalidate": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "slug": "talk",
+          "url": "https://banger.page/owner/talk?share=EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEE",
+          "direct_url": "https://owner.bangerusercontent.com/talk/~s/EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEE/"
+        },
+        "vary": {
+          "/url": {
+            "regex": "^https://banger\\.page/owner/talk\\?share=[A-Za-z0-9_-]{43}$"
+          },
+          "/direct_url": {
+            "regex": "^https://owner\\.bangerusercontent\\.com/talk/\\~s/[A-Za-z0-9_-]{43}/$"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks/talk/share-link",
+        "as": "owner",
+        "body": {
+          "operation": "bogus"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "Send { operation: \"ensure\" } or { operation: \"rotate\", confirm_invalidate: true }."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v1/decks/talk",
+        "as": "owner",
+        "body": {
+          "visibility": "public"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "slug": "talk",
+          "visibility": "public",
+          "url": "https://banger.page/owner/talk",
+          "share_link_required": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks/talk/share-link",
+        "as": "owner",
+        "body": {
+          "operation": "ensure"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "not_unlisted",
+            "message": "Only a deck that people with the link can see (unlisted) has a share link. A public deck is opened by its page URL."
+          }
+        }
+      }
+    }
+  ]
+}

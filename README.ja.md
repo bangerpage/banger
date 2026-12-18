@@ -264,6 +264,14 @@ CLI と examples は `packages/*/dist` を読み込むので、pull した後は
 
 生成したファイル (`skill/reference/components.md`、ひな形・例・CLI のテストの中のランタイムの URL) は commit します。部品の属性や JSDoc を変えたら `pnpm gen` を実行し、結果を commit します。CI は `pnpm gen:check` を実行します。
 
+#### API の契約の例 (contract fixtures)
+
+`packages/cli/test/contract/api-v1/` は、banger.page の `/api/v1` の契約の例を写したものです。元は platform の repo の `contract/api-v1/` にあります。`packages/cli/test/contract/source.json` に、写した platform の commit と、全ファイルの SHA-256 を記録しています。`pnpm test` は、写しが記録と一致していることを確かめ、CLI が流せる case をすべて再生します。`banger publish` が組む request は case と一致し、その client は response を読めなければなりません。写しは手で直しません。
+
+更新するには、`pnpm contract:sync --from <platform の repo の checkout> --sha <commit>` を実行し、結果を commit します。commit は最新のものではなく、本番のサイトが動かしているものです。変わったときは platform の担当者が知らせます。
+
+`packages/cli/test/contract/contract.test.ts` の `ERA` は、この CLI が送る request の形 (`cli-0.6`) の名前です。同じ era (と `any`) の case は鍵ごとに完全に比べ、別の era で固定された case は、CLI が送る内容に含まれていれば通ります。`ERA` を上げるのは、CLI が送る request の形が変わるとき (鍵の追加・削除・改名、別の path) だけで、リリースのたびには上げません。上げる前に、platform の担当者に新しい era の case の追加と、それを動かす本番の commit を頼みます。写しに `ERA` の case が無いと test は赤になります。その commit で `pnpm contract:sync` を実行します。
+
 ### リリース
 
 `v<version>` の tag を push すると、CI (`.github/workflows/release.yml`) が 2 つのパッケージを公開します。

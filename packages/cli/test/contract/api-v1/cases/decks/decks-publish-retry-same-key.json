@@ -1,0 +1,259 @@
+{
+  "format": 1,
+  "id": "decks-publish-retry-same-key",
+  "title": "Resending a publish with the same key and content returns the first result, by POST or PUT, without a second deck",
+  "spec_ref": "feature-publish-idempotency: CLI examples rows 2, 3, 4, 5",
+  "client": "any",
+  "steps": [
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u1",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u1}}",
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u2",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u2}}",
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u3",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/decks/sample",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u3}}",
+          "idempotency_key": "key-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 1,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u4",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/decks/sample",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u4}}",
+          "idempotency_key": "key-2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 2,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "upload": {
+        "as": "owner",
+        "id": "u5",
+        "files": {
+          "index.html": "<!doctype html><html><head><title>Sample</title><script type=\"module\" src=\"https://cdn.jsdelivr.net/npm/@bangerpage/core@0.1.0/dist/index.js\"></script></head><body><bang-root></bang-root></body></html>"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{u5}}",
+          "slug": "sample",
+          "idempotency_key": "key-2"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "url": "https://banger.page/owner/sample",
+          "direct_url": "https://owner.bangerusercontent.com/sample/",
+          "share_link_required": false,
+          "slug": "sample",
+          "title": "Sample",
+          "visibility": "public",
+          "version": 2,
+          "runtime_version": "0.1.0",
+          "check": {
+            "errors": 0,
+            "warnings": 0,
+            "report": {
+              "errors": [],
+              "warnings": []
+            }
+          },
+          "pdf": {
+            "status": "none"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [
+            {
+              "slug": "sample",
+              "title": "Sample",
+              "visibility": "public",
+              "status": "published",
+              "version": 2,
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "url": "https://banger.page/owner/sample",
+              "share_link_required": false
+            }
+          ],
+          "next_cursor": null
+        },
+        "vary": {
+          "/decks/0/updated_at": "iso8601"
+        }
+      },
+      "observe": true
+    }
+  ]
+}

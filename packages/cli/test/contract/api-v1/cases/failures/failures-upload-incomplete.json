@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "id": "failures-upload-incomplete",
+  "title": "Publishing before the files are uploaded is refused",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "server",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/uploads",
+        "as": "owner",
+        "body": {
+          "files": [
+            {
+              "path": "index.html",
+              "sha256": "b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa",
+              "size": 201
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "vary": {
+          "/upload_id": "string",
+          "/expires_at": "iso8601",
+          "/uploads/0/url": {
+            "regex": "^https://banger\\.page/api/uploads/[A-Za-z0-9]+/[0-9a-f]{64}\\?t=[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "capture": {
+          "/upload_id": "up"
+        },
+        "body": {
+          "upload_id": "00000000000000000000000001",
+          "expires_at": "2026-01-01T00:00:00.000Z",
+          "uploads": [
+            {
+              "path": "index.html",
+              "sha256": "b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa",
+              "method": "PUT",
+              "url": "https://banger.page/api/uploads/00000000000000000000000001/b48dccbea31240c4299f61c9b91d6203c35403a5c5e094737497e40171a9ebfa?t=EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEE"
+            }
+          ],
+          "already_stored": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/decks",
+        "as": "owner",
+        "body": {
+          "upload_id": "{{up}}"
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "upload_incomplete",
+            "message": "These files were not uploaded yet: index.html. PUT them to the URLs from begin_upload.",
+            "details": {
+              "missing": [
+                "index.html"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/decks",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "decks": [],
+          "next_cursor": null
+        }
+      }
+    }
+  ]
+}

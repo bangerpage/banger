@@ -264,6 +264,14 @@ The CLI and the examples load `packages/*/dist`, so run `pnpm build` after pulli
 
 Generated files (`skill/reference/components.md`, the runtime URL in the starter, the example and the CLI fixtures) are committed. After changing a component's attributes or JSDoc, run `pnpm gen` and commit the result; CI runs `pnpm gen:check`.
 
+#### API contract fixtures
+
+`packages/cli/test/contract/api-v1/` is a copy of the examples of the banger.page `/api/v1` contract, kept by the platform in `contract/api-v1/` of its repository. `packages/cli/test/contract/source.json` records the platform commit the copy was taken from and the SHA-256 of every file. `pnpm test` checks that the copy still matches the record, and replays every case the CLI can run: the requests `banger publish` builds must equal the cases, and its client must read the responses. Do not edit the copy by hand.
+
+To update it, run `pnpm contract:sync --from <checkout of the platform repository> --sha <commit>` and commit the result. The commit is the one the production site runs, not the newest one; the platform maintainers tell you when it changes.
+
+`ERA` in `packages/cli/test/contract/contract.test.ts` names the request format this CLI sends (`cli-0.6`). Cases of the same era (and `any`) are compared key for key; cases frozen for another era only need to be contained in what the CLI sends. Raise `ERA` only when a request the CLI sends changes shape (a key added, removed or renamed, another path), not for a release. Before you raise it, ask the platform maintainers to add cases for the new era and to tell you the production commit that serves them; the test fails until the copy holds a case of `ERA`. Then run `pnpm contract:sync` with that commit.
+
 ### Release
 
 Pushing a `v<version>` tag publishes both packages from CI (`.github/workflows/release.yml`).

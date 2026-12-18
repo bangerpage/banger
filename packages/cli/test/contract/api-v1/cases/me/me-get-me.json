@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "me-get-me",
+  "title": "GET /me returns the caller's account",
+  "spec_ref": "feature-api-contract-fixtures: initial cases",
+  "client": "any",
+  "steps": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/me",
+        "as": "owner"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "owner",
+          "username": "owner",
+          "display_name": "owner",
+          "plan": "pro",
+          "avatar_url": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/me",
+        "as": "reader"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "reader",
+          "username": "reader",
+          "display_name": "reader",
+          "plan": "free",
+          "avatar_url": null
+        }
+      }
+    }
+  ]
+}
