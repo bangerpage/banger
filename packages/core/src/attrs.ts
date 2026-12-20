@@ -4,6 +4,8 @@ interface AttrSource {
 }
 
 export const SIZES = ["xs", "s", "m", "l", "xl", "2xl"] as const;
+/** For the few words that fill a frame: headings and the value of a `bang-stat` only. */
+export const DISPLAY_SIZES = [...SIZES, "3xl", "4xl"] as const;
 export const MOTIONS = ["smooth", "swift", "none"] as const;
 export type Motion = (typeof MOTIONS)[number];
 export const EFFECTS = ["rise", "slide-left", "slide-right", "pop"] as const;

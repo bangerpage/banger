@@ -4,7 +4,7 @@
 
 Every element accepts these global attributes: `id` `lang` `dir` `data-step` `data-lit` `data-effect` `aria-*` `role`. Never write a `style` attribute except inside `bang-free`; pick values from the attributes below instead.
 
-The sizes `xs` `s` `m` `l` `xl` `2xl` are 28, 36, 48, 64, 96, 144 px in a 1920x1080 frame: the font size of text, and the height of a `bang-shape`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.
+The sizes `xs` `s` `m` `l` `xl` `2xl` `3xl` `4xl` are 28, 36, 48, 64, 96, 144, 216, 324 px in a 1920x1080 frame: the font size of text, and the height of a `bang-shape`. Only the `size` of `bang-title` and `bang-stat` takes `3xl` and `4xl`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.
 
 ## bang-bubble
 
@@ -383,7 +383,7 @@ A large number with a caption.
 | `value` | string, required | - | Required. The number or short text to show. |
 | `label` | string | - | Caption under the value. |
 | `label-size` | `xs`, `s`, `m`, `l`, `xl`, `2xl` | `xs` | Size of the caption. Raise it when a large value sits next to body text and the caption reads too small. |
-| `size` | `xs`, `s`, `m`, `l`, `xl`, `2xl` | `xl` | Size of the value. |
+| `size` | `xs`, `s`, `m`, `l`, `xl`, `2xl`, `3xl`, `4xl` | `xl` | Size of the value. |
 | `tone` | `default`, `muted`, `accent` | `default` | Color of the value. |
 
 ## bang-stop
@@ -479,7 +479,7 @@ Inside the text, only `<b>` (bold: one step heavier than the surroundings), `<ma
 
 | Attribute | Values | Default | Description |
 | --- | --- | --- | --- |
-| `size` | `xs`, `s`, `m`, `l`, `xl`, `2xl` | `l` | Text size. |
+| `size` | `xs`, `s`, `m`, `l`, `xl`, `2xl`, `3xl`, `4xl` | `l` | Text size. `3xl` and `4xl` are for a few words that fill the frame. |
 | `tone` | `default`, `muted`, `accent` | `default` | Text color. |
 
 Slots:

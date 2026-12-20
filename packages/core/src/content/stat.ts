@@ -1,6 +1,6 @@
 import { css, html } from "lit";
 import { property } from "lit/decorators.js";
-import { pick, SIZES, TONES, warnOnce } from "../attrs.js";
+import { DISPLAY_SIZES, pick, SIZES, TONES, warnOnce } from "../attrs.js";
 import { BangElement, defineOnce } from "../element.js";
 
 /**
@@ -38,13 +38,13 @@ export class BangStat extends BangElement {
   @property({ attribute: "label-size" }) labelSize: "xs" | "s" | "m" | "l" | "xl" | "2xl" = "xs";
 
   /** Size of the value. */
-  @property() size: "xs" | "s" | "m" | "l" | "xl" | "2xl" = "xl";
+  @property() size: "xs" | "s" | "m" | "l" | "xl" | "2xl" | "3xl" | "4xl" = "xl";
 
   /** Color of the value. */
   @property() tone: "default" | "muted" | "accent" = "default";
 
   render() {
-    const size = pick(this, "size", SIZES, "xl");
+    const size = pick(this, "size", DISPLAY_SIZES, "xl");
     const tone = pick(this, "tone", TONES, "default");
     const labelSize = pick(this, "label-size", SIZES, "xs");
     const value = this.getAttribute("value");

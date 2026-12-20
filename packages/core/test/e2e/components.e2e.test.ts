@@ -46,6 +46,21 @@ describe("components", () => {
     expect(wraps).toEqual(["pretty", "pretty", "pretty"]);
   });
 
+  it("draws 3xl and 4xl on a title and a stat value, and refuses them on running text", async () => {
+    server.virtual.set(
+      "display-sizes",
+      `<!doctype html><html lang="ja"><head><meta charset="utf-8"><script type="module" src="/dist/index.js"></script></head><body>
+<bang-root motion="none"><bang-frame id="a"><bang-title size="3xl">大きい</bang-title><bang-stat size="4xl" value="42"></bang-stat><bang-text size="3xl">本文</bang-text></bang-frame>
+<bang-path><bang-stop frame="a"></bang-stop></bang-path></bang-root></body></html>`,
+    );
+    const { page } = await open("virtual/display-sizes.html");
+    const seen = await page.evaluate(() => {
+      const px = (el: Element) => getComputedStyle(el).fontSize;
+      return [px(document.querySelector("bang-title")!), px(document.querySelector("bang-stat")!.shadowRoot!.querySelector(".value")!), px(document.querySelector("bang-text")!)];
+    });
+    expect(seen).toEqual(["216px", "324px", "36px"]);
+  });
+
   it("adds no line to a centred text with <br> in WebKit", async () => {
     server.virtual.set(
       "webkit-wrap",

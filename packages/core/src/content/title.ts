@@ -1,6 +1,6 @@
 import { css, html } from "lit";
 import { property } from "lit/decorators.js";
-import { pick, SIZES, TONES } from "../attrs.js";
+import { DISPLAY_SIZES, pick, TONES } from "../attrs.js";
 import { BangElement, defineOnce, textWrapStyles } from "../element.js";
 
 /**
@@ -25,14 +25,14 @@ export class BangTitle extends BangElement {
     }
   `];
 
-  /** Text size. */
-  @property() size: "xs" | "s" | "m" | "l" | "xl" | "2xl" = "l";
+  /** Text size. `3xl` and `4xl` are for a few words that fill the frame. */
+  @property() size: "xs" | "s" | "m" | "l" | "xl" | "2xl" | "3xl" | "4xl" = "l";
 
   /** Text color. */
   @property() tone: "default" | "muted" | "accent" = "default";
 
   render() {
-    const size = pick(this, "size", SIZES, "l");
+    const size = pick(this, "size", DISPLAY_SIZES, "l");
     const tone = pick(this, "tone", TONES, "default");
     return html`<style>
         :host { font-size: var(--bang-size-${size}); line-height: calc(var(--bang-leading-${size}) * var(--bang-heading-leading-scale, 1)); color: var(--bang-tone-${tone}); }

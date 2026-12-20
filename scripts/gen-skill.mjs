@@ -74,7 +74,7 @@ export function renderComponentsMd(manifest, sizes = readSizes()) {
     "",
     `Every element accepts these global attributes: ${GLOBAL_ATTRS.map((a) => `\`${a}\``).join(" ")}. Never write a \`style\` attribute except inside \`bang-free\`; pick values from the attributes below instead.`,
     "",
-    `The sizes ${sizes.map(([k]) => `\`${k}\``).join(" ")} are ${sizes.map(([, v]) => v).join(", ")} px in a 1920x1080 frame: the font size of text, and the height of a \`bang-shape\`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.`,
+    `The sizes ${sizes.map(([k]) => `\`${k}\``).join(" ")} are ${sizes.map(([, v]) => v).join(", ")} px in a 1920x1080 frame: the font size of text, and the height of a \`bang-shape\`. Only the \`size\` of \`bang-title\` and \`bang-stat\` takes \`3xl\` and \`4xl\`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.`,
     "",
   ];
   for (const decl of decls) {

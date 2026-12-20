@@ -35,12 +35,16 @@ export const themeCss = `:host {
   --bang-size-l: 64px;
   --bang-size-xl: 96px;
   --bang-size-2xl: 144px;
+  --bang-size-3xl: 216px;
+  --bang-size-4xl: 324px;
   --bang-leading-xs: 1.6;
   --bang-leading-s: 1.5;
   --bang-leading-m: 1.35;
   --bang-leading-l: 1.1;
   --bang-leading-xl: 1;
   --bang-leading-2xl: 0.95;
+  --bang-leading-3xl: 0.95;
+  --bang-leading-4xl: 0.95;
   --bang-leading-text-xs: 1.7;
   --bang-leading-text-s: 1.65;
   --bang-leading-text-m: 1.55;

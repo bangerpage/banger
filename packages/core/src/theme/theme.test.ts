@@ -112,6 +112,16 @@ describe("theme", () => {
     }
   });
 
+  it("adds two display sizes with a heading leading, and no gap or text leading", () => {
+    expect(css).toContain("--bang-size-3xl: 216px;");
+    expect(css).toContain("--bang-size-4xl: 324px;");
+    for (const k of ["3xl", "4xl"]) {
+      expect(css).toContain(`--bang-leading-${k}: `);
+      expect(css).not.toContain(`--bang-gap-${k}`);
+      expect(css).not.toContain(`--bang-leading-text-${k}`);
+    }
+  });
+
   it("builds themeColorTokens without lime and with values matching the css", () => {
     const colors = buildThemeColorTokens(tokens);
     for (const theme of ["light", "dark"] as const) {
