@@ -2,10 +2,11 @@ import { version } from "./version.js";
 import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { MOTIONS, pick, warnOnce, type Motion } from "./attrs.js";
+import { bubbleWarnings } from "./bubble-check.js";
 import { effectWarnings } from "./effect.js";
 import { isLit, litNeeded, litWarnings, parseLit } from "./lit.js";
 import { penWarnings } from "./pen-check.js";
-import { findInFrame, frameBox, penOnPath } from "./pen-target.js";
+import { bubbleOnPath, findInFrame, frameBox, penOnPath } from "./pen-target.js";
 import { frameOverflowWarnings, nestedFrameWarnings, overlapWarnings, translationWarnings, unknownTagWarnings } from "./deck-check.js";
 import {
   boundsOf,
@@ -1414,6 +1415,7 @@ export class BangRoot extends BangElement {
         for (const sibling of node.parentElement.children) {
           if (sibling === node) continue;
           if (sibling.localName === "bang-pen" && penOnPath(sibling, target)) continue;
+          if (sibling.localName === "bang-bubble" && bubbleOnPath(sibling, target)) continue;
           this.spotted.push(sibling);
         }
       }
@@ -1555,13 +1557,14 @@ export class BangRoot extends BangElement {
     await this.measurePens();
     this.refreshPose();
     const diagnostics = this.seenDiagnostics();
-    const warnings = new Set([...report.warnings, ...frameOverflowWarnings(this.frames)]);
+    const warnings = new Set([...report.warnings, ...frameOverflowWarnings(this.frames), ...bubbleWarnings(this)]);
     for (const d of diagnostics) if (d.severity === "warning") warnings.add(d.message);
     return { ...report, warnings: [...warnings], diagnostics };
   }
 
   private pens(): (HTMLElement & { measure?: unknown; updateComplete?: Promise<unknown> })[] {
-    return [...this.querySelectorAll<HTMLElement>("bang-pen")];
+    // Balloons first: one in the layout moves what a mark points at when it grows.
+    return [...this.querySelectorAll<HTMLElement>("bang-bubble"), ...this.querySelectorAll<HTMLElement>("bang-pen")];
   }
 
   /** Re-reads every mark's target position; the layout under a mark can move with a step, a camera stop or a language without the target resizing. */

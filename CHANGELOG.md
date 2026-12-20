@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+### Runtime (`@bangerpage/core`)
+
+- New element `bang-bubble`: a comic-style balloon that grows to fit the words inside it. `from` names the element that speaks and the tail reaches to it (`from-at="80%,70%"` picks the exact point, such as a mouth), `kind="thought"` draws three small circles instead, `at="x,y"` puts the centre of the balloon anywhere over the frame, and `box="width,height"` sets a smallest size. `ready()`, and so `banger check`, warns when the speaker is not in the frame or appears later than the balloon, when the balloon covers the point the tail should reach, and when the balloon passes the edge of the frame.
+
 ## 0.6.0
 
 ### Runtime (`@bangerpage/core`)

@@ -169,6 +169,7 @@ With the skill, the agent agrees on the outline as a list of stops, writes `inde
 | `bang-code` | Code in the theme's colors, with the lines to look at moving step by step. |
 | `bang-free` | Free HTML, CSS and SVG for the figure no element can draw. |
 | `bang-pen` | A hand-drawn circle, underline or arrow laid over an element, placed by its id. |
+| `bang-bubble` | A speech or thought balloon whose tail reaches to the element that speaks. |
 | `bang-notes` | Speaker notes for a stop. |
 | `bang-theme` | A custom theme as JSON. |
 

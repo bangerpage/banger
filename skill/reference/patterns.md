@@ -503,6 +503,28 @@
 </bang-root>
 ```
 
+## 2 人の会話を吹き出しで見せる
+
+話している人の画像に `id` を付け、`bang-bubble` の `from` でその `id` を指す。しっぽは画像の位置に合わせて描かれるので、画像を動かしても書き直さなくてよい。`at` は吹き出しの中心で、フレームの左上が原点の px。画像を四隅に置くときは `bang-free overlay` を使い、吹き出しはその後に書く。心の声は `kind="thought"` にする。
+
+```html
+<bang-root>
+  <bang-frame id="talk" at="0,0">
+    <bang-free overlay>
+      <div>
+        <img id="alice" src="images/alice.png" alt="Alice" style="position:absolute;left:40px;top:40px;width:400px">
+        <img id="bob" src="images/bob.png" alt="Bob" style="position:absolute;left:1480px;top:640px;width:400px">
+      </div>
+    </bang-free>
+    <bang-bubble from="alice" at="960,300"><bang-title size="l">自己紹介してください</bang-title></bang-bubble>
+    <bang-bubble from="bob" at="860,780" kind="thought" data-step="1" data-effect="pop"><bang-title size="l">何を話そう…</bang-title></bang-bubble>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="talk" steps="1"></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
 ## 曲線の矢印と丸囲みを重ねる
 
 `bang-pen` の `circle` / `underline` / `arrow` で足りない形のときだけ、この書き方を使う。他の内容の上に重ねるものは、フレームの最後の子に `bang-free overlay` を 1 つ置く。座標はフレームの左上が原点の px で、`banger snap` の画像で語の位置を読んで合わせる。`banger snap --sheet` の縮小画像は座標に使えないので、`snap --stop N` の画像で読む。楕円は `<ellipse>`、曲線は二次ベジエ (`M x0 y0 Q cx cy x2 y2`) の点線で描き、矢じりは `marker-end` で付ける。`marker` の `id` はデッキ内で一意にする。

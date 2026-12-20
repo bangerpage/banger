@@ -96,7 +96,7 @@ function reachPast(container: Element, limit: Edges, scale: number): Reach {
   const reach: Reach = { x: 0, y: 0, worst: null };
   let most = 0;
   for (const child of container.querySelectorAll("*")) {
-    if (child.localName === "script" || child.localName === "style" || child.localName === "bang-pen" || child.closest("bang-free")) continue;
+    if (child.localName === "script" || child.localName === "style" || child.localName === "bang-pen" || child.closest("bang-free, bang-bubble[at]")) continue;
     // A nested frame (and what it holds) has its own box and its own check.
     const inner = child.closest("bang-frame");
     if (inner && inner !== container && container.contains(inner)) continue;

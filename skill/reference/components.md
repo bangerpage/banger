@@ -6,6 +6,29 @@ Every element accepts these global attributes: `id` `lang` `dir` `data-step` `da
 
 The sizes `xs` `s` `m` `l` `xl` `2xl` are 28, 36, 48, 64, 96, 144 px in a 1920x1080 frame: the font size of text, and the height of a `bang-shape`. On a stop that shows a parent frame, the parent and its children are drawn smaller by the camera, so the same size reads smaller there.
 
+## bang-bubble
+
+A comic-style speech balloon whose tail reaches to the element that speaks.
+
+Write the words inside as `bang-text` or `bang-title`; the balloon grows to fit them. `from` is the `id` of the speaker in the same frame (a picture, a name): the tail follows it wherever it is, and without `from` there is no tail. `at="x,y"` puts the centre of the balloon there in px from the top left of the frame, over the other parts and without moving them; write such a balloon directly under the `bang-frame`, after what it may cover. Without `at` the balloon takes its place in the layout like a card. `data-step="n"` makes it appear at step n, and `data-effect="pop"` suits it.
+
+```html
+<bang-bubble from="alice" at="960,480"><bang-title>Hello!</bang-title></bang-bubble>
+<bang-bubble from="bob" at="900,560" kind="thought"><bang-text size="xl">Who is that?</bang-text></bang-bubble>
+```
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `from` | string | - | The `id` of the element in the same frame that speaks; the tail reaches to it. Without it the balloon has no tail. |
+| `from-at` | string | - | The exact point of the speaker the tail ends at, as "x%,y%" of its box (for example `80%,70%` for a mouth). Without it the tail ends just inside the near edge. |
+| `at` | string | - | The centre of the balloon as "x,y" in px from the top left of the frame. Without it the balloon sits in the layout. |
+| `box` | string | - | The smallest size as "width,height" in px, to make a balloon larger than its words need. |
+| `kind` | `speech`, `thought` | `speech` | `speech` has a pointed tail; `thought` has three small circles. |
+
+Slots:
+
+- default: The words, as `bang-text` or `bang-title`.
+
 ## bang-card
 
 A box that stacks its children. `panel` is a framed surface (the custom theme's `cardShadow` and `cardRadius` change

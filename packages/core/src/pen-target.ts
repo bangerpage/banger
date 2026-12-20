@@ -87,3 +87,12 @@ export function penOnPath(pen: Element, focus: Element): boolean {
   const t = findPenTarget(pen);
   return t.kind === "ok" && (t.el.contains(focus) || focus.contains(t.el));
 }
+
+/** The same for a balloon and its speaker. */
+export function bubbleOnPath(bubble: Element, focus: Element): boolean {
+  const frame = bubble.closest("bang-frame");
+  const id = bubble.getAttribute("from")?.trim() ?? "";
+  if (!frame || id === "") return false;
+  const t = findInFrame(frame, id, { skip: bubble });
+  return t.kind === "ok" && (t.el.contains(focus) || focus.contains(t.el));
+}

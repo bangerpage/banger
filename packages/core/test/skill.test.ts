@@ -306,6 +306,14 @@ describe("skill", () => {
     for (const file of ["README.md", "README.ja.md"]) expect(read(file), file).toContain("`bang-pen`");
   });
 
+  it("the skill explains bang-bubble", () => {
+    expect(read("skill/SKILL.md")).toContain("`bang-bubble`");
+    expect(patternSection("2 人の会話を吹き出しで見せる")).toContain('kind="thought"');
+    const bubble = read("skill/reference/components.md").split(/^## /m).find((s) => s.startsWith("bang-bubble\n")) ?? "";
+    for (const row of ["| `from` |", "| `from-at` |", "| `at` |", "| `box` |", "| `kind` |"]) expect(bubble, row).toContain(row);
+    for (const file of ["README.md", "README.ja.md"]) expect(read(file), file).toContain("`bang-bubble`");
+  });
+
   it("AC-DOC-C3 patterns and components carry the bang-free recipes", () => {
     for (const heading of ["地図を逃げ道で組む", "曲線の矢印と丸囲みを重ねる"]) {
       const section = patternSection(heading);
