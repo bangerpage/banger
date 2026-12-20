@@ -13,6 +13,7 @@
 - The shortcut help (`?`) takes focus as a modal dialog, keeps Tab inside it, hands focus back when it closes, and no longer lets keys, swipes or flicks move the talk behind it.
 - `p` adds `?sync=<id>` to the address, so two pairs of audience and presenter windows in one browser no longer move each other. Windows without an id still follow each other, and `p` inside a deck published on banger.page works as before.
 - The labels of frames side by side always end at the same size. Before, a frame that resized or got its web font late could leave its label at a different size from its neighbours' until the next refit.
+- In Safari, a centred `bang-title`, `bang-text` or `bang-list` with a `<br>` no longer breaks into one line too many. Safari now wraps these three normally, so a lone character can be left on the last line there; other browsers still avoid it.
 - `ReadyReport` gains `notes`: the `warnings` that say a font fell back for a reason outside the deck (a Google Fonts stylesheet that failed or timed out, fonts that did not load in time). The CLI uses it to tell a `note:` from a `warning:` instead of reading the wording. A theme `fontFiles` entry that cannot be loaded is a mistake in the deck, so it is not in `notes`.
 
 ### CLI (`@bangerpage/cli`)

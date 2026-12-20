@@ -1,4 +1,4 @@
-import { LitElement } from "lit";
+import { css, LitElement } from "lit";
 import { property } from "lit/decorators.js";
 
 export const READY_TIMEOUT_MS = 15000;
@@ -24,6 +24,21 @@ export function selectorOf(el: Element): string {
   }
   return parts.join(" > ");
 }
+
+/**
+ * `pretty` keeps a lone character off the last line, which narrow columns of Japanese text otherwise produce.
+ * WebKit breaks one line too many with it when a box shrunk to its content holds a `<br>`, so WebKit, the only engine with `hanging-punctuation`, wraps normally.
+ */
+export const textWrapStyles = css`
+  :host {
+    text-wrap: pretty;
+  }
+  @supports (hanging-punctuation: first) {
+    :host {
+      text-wrap: wrap;
+    }
+  }
+`;
 
 export class BangElement extends LitElement {
   /** Subclasses with asynchronous rendering replace this in `updated()` with the latest render's promise. */

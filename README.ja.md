@@ -256,7 +256,7 @@ pnpm gen         # テーマ、custom-elements.json、skill のファイルを�
 pnpm typecheck
 pnpm build
 pnpm test
-pnpm -C packages/core exec playwright-core install chromium   # e2e のために一度だけ
+pnpm -C packages/core exec playwright-core install chromium webkit   # e2e のために一度だけ
 pnpm test:e2e
 ```
 

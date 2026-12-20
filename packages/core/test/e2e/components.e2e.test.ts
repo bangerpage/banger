@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Browser, Page } from "playwright-core";
+import { webkit, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launch, openDeck, serveCore, type CoreServer, type Deck } from "./helpers.js";
 
@@ -44,6 +44,32 @@ describe("components", () => {
     const { page } = await open("deck.html");
     const wraps = await page.evaluate(() => ["bang-title", "bang-text", "bang-list"].map((t) => getComputedStyle(document.querySelector(t)!).textWrap));
     expect(wraps).toEqual(["pretty", "pretty", "pretty"]);
+  });
+
+  it("adds no line to a centred text with <br> in WebKit", async () => {
+    server.virtual.set(
+      "webkit-wrap",
+      `<!doctype html><html lang="ja"><head><meta charset="utf-8"><script type="module" src="/dist/index.js"></script></head><body>
+<bang-root motion="none"><bang-frame id="a"><bang-stack align="center">
+<bang-title size="2xl">それって<br>ドメイン駆動じゃん？</bang-title>
+<bang-text size="l">それって<br>ドメイン駆動じゃん？</bang-text>
+<bang-list size="l"><li>それって<br>ドメイン駆動じゃん？</li></bang-list>
+</bang-stack></bang-frame><bang-path><bang-stop frame="a"></bang-stop></bang-path></bang-root></body></html>`,
+    );
+    const safari = await webkit.launch();
+    try {
+      const { page } = await openDeck(safari, server, "virtual/webkit-wrap.html");
+      const lines = await page.evaluate(() =>
+        ["bang-title", "bang-text", "bang-list li"].map((s) => {
+          const range = document.createRange();
+          range.selectNodeContents(document.querySelector(s)!);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        }),
+      );
+      expect(lines).toEqual([2, 2, 2]);
+    } finally {
+      await safari.close();
+    }
   });
 
   it("sizes a stat caption with label-size and keeps xs by default", async () => {

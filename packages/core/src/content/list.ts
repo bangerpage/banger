@@ -1,7 +1,7 @@
 import { css, html, type PropertyValues } from "lit";
 import { property } from "lit/decorators.js";
 import { pick, pickInt, SIZES, TONES, warnOnce } from "../attrs.js";
-import { defineOnce, StepAware } from "../element.js";
+import { defineOnce, StepAware, textWrapStyles } from "../element.js";
 import { inLanguage } from "../language.js";
 
 /**
@@ -30,10 +30,9 @@ import { inLanguage } from "../language.js";
  * @slot - `li` items and nested `bang-list`.
  */
 export class BangList extends StepAware {
-  static styles = css`
+  static styles = [textWrapStyles, css`
     :host {
       display: block;
-      text-wrap: pretty;
       /* Markers sit at the start edge, so text centred by an ancestor (a centring stack's align attribute is also read as a legacy text-align hint) would float away from them. */
       text-align: start;
       font-family: var(--bang-font-sans);
@@ -85,7 +84,7 @@ export class BangList extends StepAware {
       font-weight: 700;
       color: var(--bang-marker);
     }
-  `;
+  `];
 
   /** Text size. */
   @property() size: "xs" | "s" | "m" | "l" | "xl" | "2xl" = "s";

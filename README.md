@@ -256,7 +256,7 @@ pnpm gen         # regenerate the theme, custom-elements.json and the skill file
 pnpm typecheck
 pnpm build
 pnpm test
-pnpm -C packages/core exec playwright-core install chromium   # once, for the e2e tests
+pnpm -C packages/core exec playwright-core install chromium webkit   # once, for the e2e tests
 pnpm test:e2e
 ```
 

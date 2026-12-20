@@ -55,7 +55,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
-      - run: pnpm -C packages/core exec playwright-core install --with-deps chromium
+      - run: pnpm -C packages/core exec playwright-core install --with-deps chromium webkit
       - run: pnpm test:e2e
       # pnpm pack turns workspace:* into the real version.
       - name: Pack core and cli

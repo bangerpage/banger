@@ -1,7 +1,7 @@
 import { css, html } from "lit";
 import { property } from "lit/decorators.js";
 import { pick, SIZES, TONES } from "../attrs.js";
-import { BangElement, defineOnce } from "../element.js";
+import { BangElement, defineOnce, textWrapStyles } from "../element.js";
 
 /**
  * A heading.
@@ -16,16 +16,14 @@ import { BangElement, defineOnce } from "../element.js";
  * @slot - The heading text.
  */
 export class BangTitle extends BangElement {
-  static styles = css`
+  static styles = [textWrapStyles, css`
     :host {
       display: block;
-      /* Keeps a lone character off the last line, which narrow columns of Japanese text otherwise produce. */
-      text-wrap: pretty;
       font-family: var(--bang-font-display);
       font-weight: var(--bang-heading-weight, 800);
       letter-spacing: var(--bang-heading-tracking, -0.03em);
     }
-  `;
+  `];
 
   /** Text size. */
   @property() size: "xs" | "s" | "m" | "l" | "xl" | "2xl" = "l";
