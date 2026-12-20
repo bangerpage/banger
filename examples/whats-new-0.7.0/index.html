@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banger 0.7.0</title>
+  <style>
+    .stage { position: relative; width: 100%; height: 100%; }
+    .who { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 16px; font-size: 36px; font-weight: 700; color: var(--bang-color-ink); }
+    .who img { display: block; width: 260px; height: 260px; border-radius: 28%; }
+    .cap { position: absolute; top: 650px; width: 800px; text-align: center; font-size: 36px; color: var(--bang-color-ink); }
+    .cap code { font-family: var(--bang-font-mono); }
+  </style>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.7.0-rc.2/dist/index.js"></script>
+<bang-root theme="light" languages="ja en">
+  <bang-frame id="cover" at="0,0" tone="accent">
+    <bang-stack gap="l">
+      <bang-text size="xl">Banger</bang-text>
+      <bang-title size="4xl">0.7.0</bang-title>
+      <bang-text size="l" lang="ja">吹き出しで話す、画面いっぱいの文字で言う</bang-text>
+      <bang-text size="l" lang="en">Speak in balloons, say it in letters that fill the frame</bang-text>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="talk" at="1,0" crumb="1 / 6" crumb-en="1 / 6">
+    <bang-free overlay>
+      <div class="who" style="left:140px;top:640px"><img id="talk-me" src="assets/sotarok.png" alt=""><span>sotarok</span></div>
+      <div class="who" style="left:1520px;top:640px"><img id="talk-banger" src="assets/banger.svg" alt=""><span>banger</span></div>
+    </bang-free>
+    <bang-bubble from="talk-me" at="560,330" data-step="1" data-effect="pop">
+      <bang-title lang="ja">0.7.0 で<br>何ができるの？</bang-title>
+      <bang-title lang="en">What is new<br>in 0.7.0?</bang-title>
+    </bang-bubble>
+    <bang-bubble from="talk-banger" at="1330,420" data-step="2" data-effect="pop">
+      <bang-title lang="ja">吹き出しが<br>出せます！</bang-title>
+      <bang-title lang="en">Speech<br>balloons!</bang-title>
+    </bang-bubble>
+    <bang-bubble from="talk-me" at="960,650" kind="thought" data-step="3" data-effect="pop">
+      <bang-text size="l" lang="ja">次の LT で使えそう…</bang-text>
+      <bang-text size="l" lang="en">For my next talk…</bang-text>
+    </bang-bubble>
+  </bang-frame>
+
+  <bang-frame id="write" at="2,0" crumb="2 / 6" crumb-en="2 / 6">
+    <bang-title>
+      <span lang="ja">bang-bubble: 話し手の id を書くだけ</span>
+      <span lang="en">bang-bubble: name the one who speaks</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="html" size="s">
+        <script type="text/plain">
+          <img id="banger" src="assets/banger.svg">
+          <bang-bubble from="banger" at="900,760">
+            <bang-title>Hello!</bang-title>
+          </bang-bubble>
+        </script>
+      </bang-code>
+      <bang-free>
+        <div class="stage" style="height:420px"><div class="who" style="left:140px;top:90px"><img id="banger" src="assets/banger.svg" alt=""></div></div>
+      </bang-free>
+    </bang-stack>
+    <bang-bubble from="banger" at="900,760"><bang-title>Hello!</bang-title></bang-bubble>
+  </bang-frame>
+
+  <bang-frame id="point" at="3,0" crumb="3 / 6" crumb-en="3 / 6">
+    <bang-title>
+      <span lang="ja">from-at: しっぽの先を好きな点に向ける</span>
+      <span lang="en">from-at: aim the tail at any point</span>
+    </bang-title>
+    <bang-free>
+      <div class="stage">
+        <div class="who" style="left:150px;top:330px"><img id="point-a" src="assets/banger.svg" alt=""></div>
+        <div class="who" style="left:1020px;top:330px"><img id="point-b" src="assets/banger.svg" alt=""></div>
+        <div class="cap" style="left:0;width:560px"><span lang="ja">書かないと、話し手の縁まで</span><span lang="en">Without it: to the speaker's edge</span></div>
+        <div class="cap" style="left:870px;width:560px"><code>from-at="50%,61%"</code></div>
+      </div>
+    </bang-free>
+    <bang-bubble from="point-a" at="640,360"><bang-title>Hello!</bang-title></bang-bubble>
+    <bang-bubble from="point-b" from-at="50%,61%" at="1510,360"><bang-title>Hello!</bang-title></bang-bubble>
+  </bang-frame>
+
+  <bang-frame id="big" at="0,1" crumb="4 / 6" crumb-en="4 / 6">
+    <bang-stack gap="l">
+      <bang-title size="3xl" lang="ja">大きな声で<br>言いたい</bang-title>
+      <bang-title size="3xl" lang="en">Say it<br>out loud</bang-title>
+      <bang-code syntax="html" size="s">
+        <script type="text/plain">
+          <bang-title size="3xl">
+        </script>
+      </bang-code>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="bigger" at="1,1" crumb="5 / 6" crumb-en="5 / 6">
+    <bang-stack gap="l">
+      <bang-stat lang="ja" size="4xl" value="324px" label="今までの最大は 144px" label-size="l"></bang-stat>
+      <bang-stat lang="en" size="4xl" value="324px" label="The largest used to be 144px" label-size="l"></bang-stat>
+      <bang-code syntax="html" size="s">
+        <script type="text/plain">
+          <bang-stat size="4xl" value="324px">
+        </script>
+      </bang-code>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="check" at="2,1" crumb="6 / 6" crumb-en="6 / 6">
+    <bang-title>
+      <span lang="ja">しっぽの行き先の間違いは、check が見つける</span>
+      <span lang="en">check finds a tail that goes nowhere</span>
+    </bang-title>
+    <bang-stack gap="l">
+      <bang-code syntax="bash" size="s">
+        <script type="text/plain">
+          $ banger check
+          warning: bang-frame#late > bang-bubble:nth-of-type(1):
+            the balloon appears at step 1 but from="hana" appears at step 2;
+            add data-step="2" to the bang-bubble
+          warning: bang-frame#typo > bang-bubble:nth-of-type(1):
+            from="hanna" does not match any element in frame "typo";
+            the balloon has no tail
+          2 problems in 2 stops
+        </script>
+      </bang-code>
+      <bang-list size="m" step="1">
+        <li lang="ja">吹き出しがしっぽの先を隠したとき、画面からはみ出したときも知らせる</li>
+        <li lang="en">It also warns when a balloon hides the point its tail aims at or passes the edge of the frame</li>
+      </bang-list>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="update" at="3,1" tone="accent">
+    <bang-stack gap="l">
+      <bang-title size="xl">
+        <span lang="ja">更新のしかた</span>
+        <span lang="en">How to update</span>
+      </bang-title>
+      <bang-code syntax="bash" size="m">
+        <script type="text/plain">
+          npm install -g @bangerpage/cli@latest
+          banger skill install
+        </script>
+      </bang-code>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-path>
+    <bang-stop frame="cover">
+      <bang-notes lang="ja">0.7.0 の新しい機能は 2 つです。話し手にしっぽが伸びる吹き出しと、画面いっぱいの大きさの文字です。この表紙の「0.7.0」も新しい大きさで書いています。</bang-notes>
+      <bang-notes lang="en">0.7.0 adds two things: balloons with a tail to the one who speaks, and text sizes that fill the frame. The "0.7.0" on this cover is already in one of the new sizes.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="talk">
+      <bang-notes lang="ja">3 つの吹き出しは、どれも bang-bubble の段です。しっぽは話し手のアイコンに向かって伸びます。大きさは中の言葉に合わせて決まります。最後の 1 つは kind="thought" で、しっぽが 3 つの丸になります。</bang-notes>
+      <bang-notes lang="en">All three balloons are bang-bubble steps. Each tail reaches to the speaker's icon, and each balloon is sized by the words inside. The last one has kind="thought", so its tail is three small circles.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="write">
+      <bang-notes lang="ja">下の吹き出しは、上のコードをそのまま書いたものです。from は話し手の id、at は吹き出しの中心の位置です。話し手は画像でも図形でも文字でもかまいません。</bang-notes>
+      <bang-notes lang="en">The balloon below is exactly the code above. from is the id of the speaker and at is the centre of the balloon. The speaker can be a picture, a shape or text.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="point">
+      <bang-notes lang="ja">from-at は、話し手の箱の左上から数えた割合です。右のしっぽは、ロゴの中の点を指しています。</bang-notes>
+      <bang-notes lang="en">from-at is a share of the speaker's box, counted from its top left. The tail on the right points at the dot inside the logo.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="big">
+      <bang-notes lang="ja">3xl は 216px です。全角なら 1 行に 8 字まで入ります。</bang-notes>
+      <bang-notes lang="en">3xl is 216px.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="bigger">
+      <bang-notes lang="ja">4xl は 324px で、全角なら 1 行に 5 字までです。3xl と 4xl を使えるのは、bang-title と bang-stat の数字だけです。</bang-notes>
+      <bang-notes lang="en">4xl is 324px. Only bang-title and the value of bang-stat take 3xl and 4xl.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="check">
+      <bang-notes lang="ja">話し手より先に出る吹き出しと、id を書き間違えた吹き出しのある deck に、実際に check を実行した結果です。長い行は折り返しています。</bang-notes>
+      <bang-notes lang="en">This is a real run on a deck with a balloon that appears before its speaker and one with a misspelled id. Long lines are wrapped to fit.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="update">
+      <bang-notes lang="ja">CLI と skill を両方更新してください。</bang-notes>
+      <bang-notes lang="en">Update both the CLI and the skill.</bang-notes>
+    </bang-stop>
+    <bang-stop overview></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>
