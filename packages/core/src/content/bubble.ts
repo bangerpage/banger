@@ -1,7 +1,17 @@
 import { css, html, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { pick } from "../attrs.js";
-import { BUBBLE_KINDS, bubblePadding, bubbleShape, parsePoint, parseSpot, tipOf, type BubbleShape } from "../bubble-geometry.js";
+import {
+  BUBBLE_KINDS,
+  BUBBLE_SHAPES,
+  BUBBLE_TAILS,
+  bubblePadding,
+  bubbleShape,
+  parsePoint,
+  parseSpot,
+  tipOf,
+  type BubbleShape,
+} from "../bubble-geometry.js";
 import { BangElement, defineOnce } from "../element.js";
 import { findInFrame, frameBox } from "../pen-target.js";
 
@@ -10,11 +20,12 @@ const EMPTY: BubbleShape = { outline: "", dots: [] };
 /**
  * A comic-style speech balloon whose tail reaches to the element that speaks.
  *
- * Write the words inside as `bang-text` or `bang-title`; the balloon grows to fit them. `from` is the `id` of the speaker in the same frame (a picture, a name): the tail follows it wherever it is, and without `from` there is no tail. `at="x,y"` puts the centre of the balloon there in px from the top left of the frame, over the other parts and without moving them; write such a balloon directly under the `bang-frame`, after what it may cover. Without `at` the balloon takes its place in the layout like a card. `data-step="n"` makes it appear at step n, and `data-effect="pop"` suits it.
+ * Write the words inside as `bang-text` or `bang-title`; the balloon grows to fit them. `from` is the `id` of the speaker in the same frame (a picture, a name): the tail follows it wherever it is, and without `from` there is no tail. `at="x,y"` puts the centre of the balloon there in px from the top left of the frame, over the other parts and without moving them; write such a balloon directly under the `bang-frame`, after what it may cover. Without `at` the balloon takes its place in the layout like a card. `shape` picks the outline and `tail="short"` stops the tail after a short stub that only points at the speaker, for a speaker far away. `data-step="n"` makes it appear at step n, and `data-effect="pop"` suits it.
  *
  * ```html
  * <bang-bubble from="alice" at="960,480"><bang-title>Hello!</bang-title></bang-bubble>
  * <bang-bubble from="bob" at="900,560" kind="thought"><bang-text size="xl">Who is that?</bang-text></bang-bubble>
+ * <bang-bubble from="carol" at="960,300" shape="shout" tail="short"><bang-title>Wait!</bang-title></bang-bubble>
  * ```
  *
  * @element bang-bubble
@@ -78,7 +89,13 @@ export class BangBubble extends BangElement {
   /** `speech` has a pointed tail; `thought` has three small circles. */
   @property() kind: "speech" | "thought" = "speech";
 
-  @state() private shape: BubbleShape = EMPTY;
+  /** `ellipse` is an oval, `round` a box with rounded corners, `shout` a box whose left and right sides come to a point. */
+  @property() shape: "ellipse" | "round" | "shout" = "ellipse";
+
+  /** `long` reaches all the way to the speaker; `short` is a short stub that points at the speaker. */
+  @property() tail: "long" | "short" = "long";
+
+  @state() private drawn: BubbleShape = EMPTY;
 
   /** True when the balloon hides the point its tail should reach. Read by `ready()`. */
   tailCovered = false;
@@ -121,7 +138,7 @@ export class BangBubble extends BangElement {
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
-    if (["from", "fromAt", "at", "box", "kind"].some((name) => changed.has(name))) this.measure();
+    if (["from", "fromAt", "at", "box", "kind", "shape", "tail"].some((name) => changed.has(name))) this.measure();
   }
 
   private observe(want: Element[]): void {
@@ -152,9 +169,10 @@ export class BangBubble extends BangElement {
     this.style.minWidth = box ? `${box.x}px` : "";
     this.style.minHeight = box ? `${box.y}px` : "";
 
+    const shape = pick(this, "shape", BUBBLE_SHAPES, "ellipse");
     // Padding narrows words that wrap, which changes the padding again; each round leaves at most 0.4 of the last change.
     for (let i = 0; i < 8; i++) {
-      const pad = bubblePadding(words.offsetWidth, words.offsetHeight);
+      const pad = bubblePadding(words.offsetWidth, words.offsetHeight, shape);
       const next = `${pad.y}px ${pad.x}px`;
       if (this.style.padding === next) break;
       this.style.padding = next;
@@ -185,15 +203,15 @@ export class BangBubble extends BangElement {
       const sy = scale[1] ?? sx;
       const left = own.x + own.w / 2 - (shift[0] ?? 0) + (1 - sx) * centring.e - w / 2;
       const top = own.y + own.h / 2 - (shift[1] ?? 0) + (1 - sy) * centring.f - h / 2;
-      tip = tipOf(kind, balloon, { ...target, x: target.x - left, y: target.y - top }, parseSpot(this.getAttribute("from-at")));
+      tip = tipOf(kind, balloon, { ...target, x: target.x - left, y: target.y - top }, parseSpot(this.getAttribute("from-at")), shape);
     }
     this.tailCovered = speaker !== null && tip === null;
-    const next = bubbleShape(kind, balloon, tip);
-    if (JSON.stringify(next) !== JSON.stringify(this.shape)) this.shape = next;
+    const next = bubbleShape(kind, balloon, tip, { shape, tail: pick(this, "tail", BUBBLE_TAILS, "long") });
+    if (JSON.stringify(next) !== JSON.stringify(this.drawn)) this.drawn = next;
   }
 
   render() {
-    const { outline, dots } = this.shape;
+    const { outline, dots } = this.drawn;
     return html`<svg aria-hidden="true">
         <path d=${outline}></path>
         ${dots.map((d) => svg`<circle cx=${d.x} cy=${d.y} r=${d.r}></circle>`)}

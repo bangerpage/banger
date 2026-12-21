@@ -24,7 +24,7 @@
     </bang-stack>
   </bang-frame>
 
-  <bang-frame id="talk" at="1,0" crumb="1 / 6" crumb-en="1 / 6">
+  <bang-frame id="talk" at="1,0" crumb="1 / 7" crumb-en="1 / 7">
     <bang-free overlay>
       <div class="who" style="left:140px;top:640px"><img id="talk-me" src="assets/sotarok.png" alt=""><span>sotarok</span></div>
       <div class="who" style="left:1520px;top:640px"><img id="talk-banger" src="assets/banger.svg" alt=""><span>banger</span></div>
@@ -43,7 +43,7 @@
     </bang-bubble>
   </bang-frame>
 
-  <bang-frame id="write" at="2,0" crumb="2 / 6" crumb-en="2 / 6">
+  <bang-frame id="write" at="2,0" crumb="2 / 7" crumb-en="2 / 7">
     <bang-title>
       <span lang="ja">bang-bubble: 話し手の id を書くだけ</span>
       <span lang="en">bang-bubble: name the one who speaks</span>
@@ -64,7 +64,7 @@
     <bang-bubble from="banger" at="900,760"><bang-title>Hello!</bang-title></bang-bubble>
   </bang-frame>
 
-  <bang-frame id="point" at="3,0" crumb="3 / 6" crumb-en="3 / 6">
+  <bang-frame id="point" at="3,0" crumb="3 / 7" crumb-en="3 / 7">
     <bang-title>
       <span lang="ja">from-at: しっぽの先を好きな点に向ける</span>
       <span lang="en">from-at: aim the tail at any point</span>
@@ -81,7 +81,34 @@
     <bang-bubble from="point-b" from-at="50%,61%" at="1510,360"><bang-title>Hello!</bang-title></bang-bubble>
   </bang-frame>
 
-  <bang-frame id="big" at="0,1" crumb="4 / 6" crumb-en="4 / 6">
+  <bang-frame id="shape" at="4,0" crumb="4 / 7" crumb-en="4 / 7">
+    <bang-title>
+      <span lang="ja">shape で形を、tail="short" でしっぽの長さを</span>
+      <span lang="en">shape for the outline, tail="short" for the tail</span>
+    </bang-title>
+    <bang-free>
+      <div class="stage">
+        <div class="who" style="left:750px;top:470px"><img id="shape-me" src="assets/sotarok.png" alt=""></div>
+        <div class="cap" style="left:24px;top:320px;width:560px"><code>shape="ellipse"</code></div>
+        <div class="cap" style="left:584px;top:320px;width:560px"><code>shape="round"</code></div>
+        <div class="cap" style="left:1144px;top:320px;width:560px"><code>shape="shout"</code></div>
+      </div>
+    </bang-free>
+    <bang-bubble from="shape-me" at="400,370" tail="short" data-step="1" data-effect="pop">
+      <bang-title size="xl" lang="ja">楕円</bang-title>
+      <bang-title size="xl" lang="en">Oval</bang-title>
+    </bang-bubble>
+    <bang-bubble from="shape-me" at="960,370" shape="round" tail="short" data-step="2" data-effect="pop">
+      <bang-title size="xl" lang="ja">角丸</bang-title>
+      <bang-title size="xl" lang="en">Round</bang-title>
+    </bang-bubble>
+    <bang-bubble from="shape-me" at="1520,370" shape="shout" tail="short" data-step="3" data-effect="pop">
+      <bang-title size="xl" lang="ja">叫び！</bang-title>
+      <bang-title size="xl" lang="en">Shout!</bang-title>
+    </bang-bubble>
+  </bang-frame>
+
+  <bang-frame id="big" at="0,1" crumb="5 / 7" crumb-en="5 / 7">
     <bang-stack gap="l">
       <bang-title size="3xl" lang="ja">大きな声で<br>言いたい</bang-title>
       <bang-title size="3xl" lang="en">Say it<br>out loud</bang-title>
@@ -93,7 +120,7 @@
     </bang-stack>
   </bang-frame>
 
-  <bang-frame id="bigger" at="1,1" crumb="5 / 6" crumb-en="5 / 6">
+  <bang-frame id="bigger" at="1,1" crumb="6 / 7" crumb-en="6 / 7">
     <bang-stack gap="l">
       <bang-stat lang="ja" size="4xl" value="324px" label="今までの最大は 144px" label-size="l"></bang-stat>
       <bang-stat lang="en" size="4xl" value="324px" label="The largest used to be 144px" label-size="l"></bang-stat>
@@ -105,7 +132,7 @@
     </bang-stack>
   </bang-frame>
 
-  <bang-frame id="check" at="2,1" crumb="6 / 6" crumb-en="6 / 6">
+  <bang-frame id="check" at="2,1" crumb="7 / 7" crumb-en="7 / 7">
     <bang-title>
       <span lang="ja">しっぽの行き先の間違いは、check が見つける</span>
       <span lang="en">check finds a tail that goes nowhere</span>
@@ -161,6 +188,10 @@
     <bang-stop frame="point">
       <bang-notes lang="ja">from-at は、話し手の箱の左上から数えた割合です。右のしっぽは、ロゴの中の点を指しています。</bang-notes>
       <bang-notes lang="en">from-at is a share of the speaker's box, counted from its top left. The tail on the right points at the dot inside the logo.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="shape">
+      <bang-notes lang="ja">3 つとも tail="short" で、しっぽは話し手の方へ短く出るだけです。書かなければ、しっぽは下のアイコンまで伸びます。shape は ellipse (既定)、round、shout の 3 つです。</bang-notes>
+      <bang-notes lang="en">All three have tail="short", so the tail is only a short stub pointing at the speaker. Without it, each tail would reach down to the icon. shape is ellipse (the default), round or shout.</bang-notes>
     </bang-stop>
     <bang-stop frame="big">
       <bang-notes lang="ja">3xl は 216px です。全角なら 1 行に 8 字まで入ります。</bang-notes>

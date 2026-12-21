@@ -87,6 +87,36 @@ describe("bang-bubble", () => {
     expect(dots[2].x).toBeLessThan(1500);
   });
 
+  it("draws a round or shout outline around the words, with the tail still reaching the speaker", async () => {
+    for (const [shape, corners] of [["round", 36], ["shout", 6]] as const) {
+      const p = await open(`${FACE("left:1500px;top:700px")}<bang-bubble from="face" at="800,400" shape="${shape}"><bang-title size="xl">Hello there</bang-title></bang-bubble>`);
+      expect(await warnings(p)).toEqual([]);
+      const { own, words, tail } = await look(p);
+      expect(own.x + own.w / 2).toBeCloseTo(800, 0);
+      expect(words.x - own.x, shape).toBeGreaterThan(20);
+      expect(words.y - own.y, shape).toBeGreaterThan(10);
+      expect(tail!.x, shape).toBeGreaterThan(1500);
+      expect(tail!.y, shape).toBeGreaterThan(700);
+      const path = await p.evaluate(() => document.querySelector("bang-bubble")!.shadowRoot!.querySelector("path")!.getAttribute("d")!);
+      expect(path, shape).not.toContain("A");
+      // The tip, the two sides of the tail's base, and the corners that are not cut away by the base.
+      expect(path.split("L").length, shape).toBeGreaterThan(corners - 4);
+    }
+  });
+
+  it("stops a short tail after a stub pointing at a speaker far away", async () => {
+    const p = await open(`${FACE("left:1500px;top:700px")}<bang-bubble from="face" at="600,300" tail="short"><bang-title size="xl">Hello there</bang-title></bang-bubble>`);
+    expect(await warnings(p)).toEqual([]);
+    const { own, tail } = await look(p);
+    const centre = { x: own.x + own.w / 2, y: own.y + own.h / 2 };
+    // Past the balloon's edge, but well short of the speaker, on the line from the balloon's centre to the speaker's.
+    expect(tail!.x).toBeGreaterThan(own.x + own.w * 0.6);
+    expect(tail!.x).toBeLessThan(1400);
+    const slope = (850 - centre.y) / (1650 - centre.x);
+    expect(Math.abs(tail!.y - centre.y - slope * (tail!.x - centre.x))).toBeLessThan(30);
+    expect(Math.hypot(tail!.x - centre.x, tail!.y - centre.y)).toBeLessThan(Math.hypot(own.w / 2, own.h / 2) + 72);
+  });
+
   it("takes its place in the layout without at, and wraps words that are too long", async () => {
     const long = "A long sentence that has to wrap inside its own balloon. ".repeat(4);
     const p = await open(`<bang-title id="t">Title</bang-title><bang-bubble from="t"><bang-text size="m">${long}</bang-text></bang-bubble>`);

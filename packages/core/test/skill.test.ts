@@ -310,7 +310,7 @@ describe("skill", () => {
     expect(read("skill/SKILL.md")).toContain("`bang-bubble`");
     expect(patternSection("2 人の会話を吹き出しで見せる")).toContain('kind="thought"');
     const bubble = read("skill/reference/components.md").split(/^## /m).find((s) => s.startsWith("bang-bubble\n")) ?? "";
-    for (const row of ["| `from` |", "| `from-at` |", "| `at` |", "| `box` |", "| `kind` |"]) expect(bubble, row).toContain(row);
+    for (const row of ["| `from` |", "| `from-at` |", "| `at` |", "| `box` |", "| `kind` |", "| `shape` |", "| `tail` |"]) expect(bubble, row).toContain(row);
     for (const file of ["README.md", "README.ja.md"]) expect(read(file), file).toContain("`bang-bubble`");
   });
 

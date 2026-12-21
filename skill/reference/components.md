@@ -10,11 +10,12 @@ The sizes `xs` `s` `m` `l` `xl` `2xl` `3xl` `4xl` are 28, 36, 48, 64, 96, 144, 2
 
 A comic-style speech balloon whose tail reaches to the element that speaks.
 
-Write the words inside as `bang-text` or `bang-title`; the balloon grows to fit them. `from` is the `id` of the speaker in the same frame (a picture, a name): the tail follows it wherever it is, and without `from` there is no tail. `at="x,y"` puts the centre of the balloon there in px from the top left of the frame, over the other parts and without moving them; write such a balloon directly under the `bang-frame`, after what it may cover. Without `at` the balloon takes its place in the layout like a card. `data-step="n"` makes it appear at step n, and `data-effect="pop"` suits it.
+Write the words inside as `bang-text` or `bang-title`; the balloon grows to fit them. `from` is the `id` of the speaker in the same frame (a picture, a name): the tail follows it wherever it is, and without `from` there is no tail. `at="x,y"` puts the centre of the balloon there in px from the top left of the frame, over the other parts and without moving them; write such a balloon directly under the `bang-frame`, after what it may cover. Without `at` the balloon takes its place in the layout like a card. `shape` picks the outline and `tail="short"` stops the tail after a short stub that only points at the speaker, for a speaker far away. `data-step="n"` makes it appear at step n, and `data-effect="pop"` suits it.
 
 ```html
 <bang-bubble from="alice" at="960,480"><bang-title>Hello!</bang-title></bang-bubble>
 <bang-bubble from="bob" at="900,560" kind="thought"><bang-text size="xl">Who is that?</bang-text></bang-bubble>
+<bang-bubble from="carol" at="960,300" shape="shout" tail="short"><bang-title>Wait!</bang-title></bang-bubble>
 ```
 
 | Attribute | Values | Default | Description |
@@ -24,6 +25,8 @@ Write the words inside as `bang-text` or `bang-title`; the balloon grows to fit 
 | `at` | string | - | The centre of the balloon as "x,y" in px from the top left of the frame. Without it the balloon sits in the layout. |
 | `box` | string | - | The smallest size as "width,height" in px, to make a balloon larger than its words need. |
 | `kind` | `speech`, `thought` | `speech` | `speech` has a pointed tail; `thought` has three small circles. |
+| `shape` | `ellipse`, `round`, `shout` | `ellipse` | `ellipse` is an oval, `round` a box with rounded corners, `shout` a box whose left and right sides come to a point. |
+| `tail` | `long`, `short` | `long` | `long` reaches all the way to the speaker; `short` is a short stub that points at the speaker. |
 
 Slots:
 
