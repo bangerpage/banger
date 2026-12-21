@@ -175,10 +175,16 @@ export class BangBubble extends BangElement {
       const outer = frame.getBoundingClientRect();
       const own = frameBox(outer, this.getBoundingClientRect(), frame.offsetWidth);
       const target = frameBox(outer, speaker.getBoundingClientRect(), frame.offsetWidth);
-      // A data-effect shifts (translate) or shrinks (scale, about the centre) the balloon while it enters; the tail is drawn for where it settles.
-      const shift = getComputedStyle(this).translate.split(" ").map((v) => parseFloat(v) || 0);
-      const left = own.x + own.w / 2 - (shift[0] ?? 0) - w / 2;
-      const top = own.y + own.h / 2 - (shift[1] ?? 0) - h / 2;
+      // A data-effect shifts (translate) or shrinks (scale) the balloon while it enters; the tail is drawn for where it settles.
+      // scale applies on top of the transform that centres a placed balloon on at, so it also shrinks that shift by (1 - scale).
+      const style = getComputedStyle(this);
+      const shift = style.translate.split(" ").map((v) => parseFloat(v) || 0);
+      const scale = style.scale === "none" ? [1] : style.scale.split(" ").map((v) => parseFloat(v) || 1);
+      const centring = style.transform === "none" ? { e: 0, f: 0 } : new DOMMatrixReadOnly(style.transform);
+      const sx = scale[0] ?? 1;
+      const sy = scale[1] ?? sx;
+      const left = own.x + own.w / 2 - (shift[0] ?? 0) + (1 - sx) * centring.e - w / 2;
+      const top = own.y + own.h / 2 - (shift[1] ?? 0) + (1 - sy) * centring.f - h / 2;
       tip = tipOf(kind, balloon, { ...target, x: target.x - left, y: target.y - top }, parseSpot(this.getAttribute("from-at")));
     }
     this.tailCovered = speaker !== null && tip === null;

@@ -117,6 +117,19 @@ describe("bang-bubble", () => {
     expect(Math.abs(tail!.x - 1560)).toBeLessThan(3);
   });
 
+  it("draws the tail for where it settles when a placed balloon pops in", async () => {
+    const p = await open(
+      `${FACE("left:1500px;top:700px")}<bang-bubble from="face" from-at="20%,50%" at="800,400" data-step="1" data-effect="pop"><bang-title size="2xl">What is new<br>in this version?</bang-title></bang-bubble>`,
+      { query: "" },
+      ' steps="1"',
+    );
+    await p.evaluate(() => (document.querySelector("bang-root") as any).goto(0, 1));
+    await p.waitForTimeout(600);
+    const { tail } = await look(p);
+    expect(Math.abs(tail!.x - 1560)).toBeLessThan(3);
+    expect(Math.abs(tail!.y - 850)).toBeLessThan(3);
+  });
+
   it("warns about what it cannot draw", async () => {
     const cases: [string, RegExp][] = [
       ['<bang-bubble from="nobody" at="800,400"><bang-text>Hi</bang-text></bang-bubble>', /does not match any element/],
