@@ -60,6 +60,22 @@ describe("skill", () => {
     expect(md).not.toMatch(/framestep|currentstep/i);
   });
 
+  it("SKILL.md maps what a frame says to every content component, and each example it names exists", () => {
+    const section = read("skill/SKILL.md").split(/^## /m).find((s) => s.startsWith("内容から見せ方を選ぶ\n")) ?? "";
+    const rows = section.split("\n").filter((line) => line.startsWith("| ")).slice(1).map((line) => line.split("|").map((cell) => cell.trim()));
+    const headings = [...read("skill/reference/patterns.md").matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+    for (const row of rows) expect(headings).toContain(row[3]);
+    const structure = ["bang-frame", "bang-notes", "bang-path", "bang-root", "bang-stack", "bang-stop", "bang-theme"];
+    for (const { tagName } of tagged) if (!structure.includes(tagName)) expect(section, tagName).toContain(`\`${tagName}\``);
+  });
+
+  it("the skill names the theme's font variables for use inside bang-free", () => {
+    for (const role of Object.keys(resolveTheme({}).fonts)) {
+      expect(read("skill/SKILL.md")).toContain(`var(--bang-font-${role})`);
+      expect(read("skill/reference/themes.md")).toContain(`var(--bang-font-${role})`);
+    }
+  });
+
   it("AC-CMP-11 the bang-chart section lists every supported series type", () => {
     const md = read("skill/reference/components.md");
     const section = md.split(/^## /m).find((s) => s.startsWith("bang-chart\n")) ?? "";

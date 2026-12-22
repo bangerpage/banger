@@ -10,12 +10,33 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 ## 作業の流れ
 
 1. 発表のアウトラインを、停止点の列として人と合意する。どのフレームをどの順で見せ、どこで寄り、どこで俯瞰に戻るかを先に決める。聞き手や公開先に別の言語の人がいるか (英語版も要るか) もここで聞く。要るなら、1 つの deck に言語を足せることを伝える (「多言語の発表」)。
-2. 発表ごとにディレクトリを 1 つ作り、`templates/starter.html` をその中の `index.html` にコピーして元にし、フレームと停止点を書く。部品と属性は `reference/components.md` にあるものだけを使う。
+2. 発表ごとにディレクトリを 1 つ作り、`templates/starter.html` をその中の `index.html` にコピーして元にし、フレームと停止点を書く。フレームには 1 つずつ違う `at="列,行"` を書く (`0,0` `1,0` `2,0` …。書かないフレームはすべて `0,0` に重なる)。フレームごとに、何を伝えるかで「内容から見せ方を選ぶ」の表を引いて部品を決める。部品と属性は `reference/components.md` にあるものだけを使う。
 3. そのディレクトリで `banger preview` を実行し、ブラウザでプレビューして動きを確認する。
 4. `banger check` で問題の一覧を出し、出たものを直す。問題が無ければ終了コードは 0 になる。警告のほかに、`banger check --json` の `diagnostics` に、本文の小ささ・子の数・空きマスの info の診断が出る。
 5. `banger snap` で全停止点を画像にして目で見る。check では分からない、見た目の崩れを探す。停止点が多いときは先に `banger snap --sheet` で全体を数枚に縮小して並べ、流れと見た目の揃いを見渡す。縮小画像では字と座標は読めないので、細部は `banger snap --stop N` の画像で見る。直したあとは `banger snap --diff git:HEAD` (編集前に取った `snap` のフォルダでもよい) で、直した所以外が変わっていないか確かめる。「変わっていない」は `changed` だけでなく `added` と `removed` も 0 であること (要約の行の末尾の `(identical)`)。frame の id を変えると `removed` と `added` に割れ、前の版に無い言語は全停止点が `added` (終了コード 1) になるので、`changed 0` だけで安心しない。`--diff` の言語は前の版を撮った言語に合わせる。色だけの修正 (`#777` から `#555` の文字色、`#fff` から `#f4f4f4` の背景) は、`snap` のフォルダとの比較では見えないので、直す前の HTML (`git:HEAD` か複製) を前の版にする。発表の枠が決まっているときは `banger time --slot <分>` で長さを見積もり、超過なら長い順の上位 5 件から削る (見積もりは目安)。
 6. 直して 3 に戻る。
 7. 仕上がったら、Banger 本体に伝えることがあるかを考える。手順は「完成したあとの feedback」に従い、人が頼むか選ぶまで送らない。
+
+## 内容から見せ方を選ぶ
+
+箇条書きにする前に、この表で合う見せ方を探す。右の列は `reference/patterns.md` の節の名前で、そのまま動く例がある。1 つのフレームで伝えることは 1 つにし、合うものが無ければ `bang-text` と `bang-list` で書く。
+
+| 伝えること | 使うもの | 例 |
+|---|---|---|
+| 会話、質問、心の声 | `bang-bubble` | 2 人の会話を吹き出しで見せる |
+| 覚えて帰ってほしい一言 | `bang-title` の `size="3xl"` か `4xl` | 一言だけを画面いっぱいに見せる |
+| 1 つの数字 | `bang-stat` | 数字を大きく見せる |
+| 数の推移、量の比較 | `bang-chart` (`step` は系列ごと。棒を 1 本ずつ出すなら `bang-free` に描く) | グラフを系列ごとに見せる |
+| 2 つの違い | `bang-columns` と `bang-card` | 比較を 2 列で見せる |
+| 良い例と悪い例 | `bang-shape` の `ok` と `ng` | ○ と ✖ で良し悪しを分ける |
+| 順に進む手順 | `bang-card` と `bang-shape` の矢印 | 矢印でカードをつなぐ |
+| 分岐のある流れ | `bang-free` に HTML と CSS で描く | 分岐を図で見せる |
+| 予定、かかる時間 | `bang-free` の grid | 時間に比例した帯で見せる |
+| コード、設定の変更 | `bang-code` | コードを段ごとに見せる |
+| 図や文の 1 か所を指す | `bang-pen` | 対象を指して丸囲みと矢印を重ねる |
+| 並べたもののうち、いま話している 1 つ | `data-lit` | 段に合わせて濃くする |
+| 全体の中の位置と、その細部 | フレームの入れ子 | 寄って話す地図を入れ子で組む |
+| 1 枚の画像や図の細部 | `bang-image` と停止点の `focus` | 領域ズームと俯瞰で締める |
 
 ## 原則
 
@@ -76,7 +97,7 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 - `banger unpack <元の HTML> <dir> [--min-bytes N] [--force]`: ほかで作った HTML のスライドを書き換える最初の段。埋め込みの画像・フォント・音声と動画 (2 KB 以上の `data:` URI) を `dir/images/`・`fonts/`・`media/` (ほかは `assets/`) に取り出し、それを指す読める写し `dir/source.stripped.html` を書く。deck は作らない。元のファイルは変えない。既にあるファイルは `--force` が無ければ上書きしない。続きは `reference/bangerize.md`。
 - `banger preview [file]`: プレビューとライブリロード。別の端末から proxy (tailnet など) を通して見るときは、`--allow-host <名前>` でその名前を足す。`[file]` を省くと、今いるディレクトリの `index.html` を使う (`snap` と `export` も同じ)。`--allow-host` の名前で見る共有では、入口のファイルと `banger publish` が送るファイルだけが見える (`.bangerignore` で除外したものと `snap/` の出力は見えず、stderr に `not shared` と出る)。
 - `banger check [file] [--json]`: 全停止点を最後の段で描き、問題を 1 行ずつ出す。フレームの余白の内側に収まらない中身、カードからはみ出す中身、存在しない `bang-*` の部品名、同じセルに置いたフレーム、子が親のマスの外に出たフレーム、無いフレームを指す停止点、使えない属性の値、読めない色、描けなかった部品が出る。`languages` のある deck は言語ごとに全停止点を描き、警告の行に `[ja] ` のように言語を付ける。訳し忘れと言語ごとの停止点・段の数の違いも出る。見出し (`bang-title` と `bang-stat` の値) が 1920x1080 の画面で 24px 未満に見える停止点も警告する (seen-size)。問題があれば終了コード 1。`--json` で `{ ok, stops, warnings, failed, notes }` を出し、診断があるときだけ `diagnostics` を足す。診断は `code` `severity` `message` `lang` `stop` `frame` `target` `measured` `fixes` を持つ。`severity: "warning"` (見出しの小ささ) は `warnings` にも入り、`info` (本文など見出し以外の小ささ、子が 6 つを超える `too-many-children`、子が覆わない `empty-cells`) は `diagnostics` にだけ出て、行の出力にも終了コードにも数えない。`fixes` は編集量の小さい順の直し方の候補で、`raise-size` の `edits` (`target` の要素の `attr` を `to` にする) だけが機械で適用でき、ほかは説明だけの `manual` (`reduce-span` `use-region-stops` `split-children`)。読み込めなかった Web フォントは `note:` の行に出し、問題に数えない (そのときのはみ出しは代わりのフォントで測っているので、本番のフォントでは変わることがある)。テーマの `fontFiles` のファイルが読めないときは、deck の誤りなので問題に数える。
-- `banger snap [file] [--sheet] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <言語>|all] [--diff <前の版>] [--json]`: 状態を 1920x1080 の PNG にする。停止点を省くと全停止点を最後の段で出す。`--steps all` を付けると、順に出す途中の段もすべて出す。自分で見て直すために使う。`--lang <言語>` でその言語で撮り、`--lang all` で言語ごとに `snap/<言語>/` へ撮る (省くと先頭の言語。`--lang all` と `--out` は同時に使えない)。`--sheet` を付けると停止点の PNG の代わりに、全停止点 (`--steps all` なら段ごと) を縮小して `sheet-01.png` ... に 1 ページ 20 コマ (4 列) で並べる。コマのラベルは `#7 intro step 2/3 ja` で、`#` の後の番号は `--stop` にそのまま渡せる。描画に失敗した状態は赤い枠と `failed` が付き、終了コードは 1。途中で失敗したときは前回の一式 (`stop-NNN-step-MMM.png`、`sheet-NN.png`、`diff-NN.png`) がそのまま残り、`--lang all` は全言語が成功したときだけ置き換わる。1 つの操作が 60 秒で終わらないと、ブラウザを閉じて終了コード 1 で止まる。縮小画像なので小さい字と座標は読めない。`--stop` `--step` `--out` `--scale` とは併用できない。`--diff <前の版>` は描き直して、見た目が変わった停止点だけを示す。前の版は別の HTML、前回の `snap` のフォルダ、`git:<rev>` (commit 済みの版) で指す。停止点は frame の id とその frame での出現順で対応づけるので、挿入しても以後は対応する (フォルダは frame の id が無いので停止点番号で対応づけ、`note: matched by stop index` が出る。挿入・削除があると以後が全部 `changed` に見えうる)。出力は `changed:` / `added:` / `removed:` の行と `2 changed, 1 added, 0 removed, 37 unchanged`、変わった停止点を前 | 後 | 変更箇所の枠で並べた `diff-NN.png`。`--json` は `{ items, summary, matchedBy, failed, images, baselineFailed, baselineMissingLanguages }`。差があっても終了コードは 0 で、今の版の描画の失敗・前の版に無い言語・1920x1080 でないフォルダは 1。限界: HTML と git の前の版はチャンネル差が 8 を超える所だけ (8 以下の色の違いは見えない)、フォルダの前の版は 48 を超える所だけを差とするので、色だけの修正は `unchanged` になりうる。連結した差が 6 画素に満たない変更も `unchanged`。`git:<rev>` は追跡されたファイルだけを展開するので、`.gitignore` の画像などが欠けると `changed` が水増しされ、そのとき stderr に `warning: ... the baseline had N ready failure(s)` が出る。言語のフォルダ (`<dir>/<言語>/`) と平らな `<dir>` の両方に停止点の PNG があると言語のフォルダを読む。`--diff` は `--sheet` `--stop` `--step` `--out` `--scale` とは併用できず、`--json` は `--diff` が要る。
+- `banger snap [file] [--sheet] [--stop N] [--step M|last] [--steps last|all] [--out path] [--out-dir dir] [--scale 1|2] [--lang <言語>|all] [--diff <前の版>] [--json]`: 状態を 1920x1080 の PNG にする。停止点を省くと全停止点を最後の段で出す。`--steps all` を付けると、順に出す途中の段もすべて出す。自分で見て直すために使う。`--lang <言語>` でその言語で撮り、`--lang all` で言語ごとに `snap/<言語>/` へ撮る (省くと先頭の言語。`--lang all` と `--out` は同時に使えない)。`--out` は `--stop` で 1 枚だけ撮るときの保存先で、何枚も撮るときの保存先は `--out-dir` に書く。`--sheet` を付けると停止点の PNG の代わりに、全停止点 (`--steps all` なら段ごと) を縮小して `sheet-01.png` ... に 1 ページ 20 コマ (4 列) で並べる。コマのラベルは `#7 intro step 2/3 ja` で、`#` の後の番号は `--stop` にそのまま渡せる。描画に失敗した状態は赤い枠と `failed` が付き、終了コードは 1。途中で失敗したときは前回の一式 (`stop-NNN-step-MMM.png`、`sheet-NN.png`、`diff-NN.png`) がそのまま残り、`--lang all` は全言語が成功したときだけ置き換わる。1 つの操作が 60 秒で終わらないと、ブラウザを閉じて終了コード 1 で止まる。縮小画像なので小さい字と座標は読めない。`--stop` `--step` `--out` `--scale` とは併用できない。`--diff <前の版>` は描き直して、見た目が変わった停止点だけを示す。前の版は別の HTML、前回の `snap` のフォルダ、`git:<rev>` (commit 済みの版) で指す。停止点は frame の id とその frame での出現順で対応づけるので、挿入しても以後は対応する (フォルダは frame の id が無いので停止点番号で対応づけ、`note: matched by stop index` が出る。挿入・削除があると以後が全部 `changed` に見えうる)。出力は `changed:` / `added:` / `removed:` の行と `2 changed, 1 added, 0 removed, 37 unchanged`、変わった停止点を前 | 後 | 変更箇所の枠で並べた `diff-NN.png`。`--json` は `{ items, summary, matchedBy, failed, images, baselineFailed, baselineMissingLanguages }`。差があっても終了コードは 0 で、今の版の描画の失敗・前の版に無い言語・1920x1080 でないフォルダは 1。限界: HTML と git の前の版はチャンネル差が 8 を超える所だけ (8 以下の色の違いは見えない)、フォルダの前の版は 48 を超える所だけを差とするので、色だけの修正は `unchanged` になりうる。連結した差が 6 画素に満たない変更も `unchanged`。`git:<rev>` は追跡されたファイルだけを展開するので、`.gitignore` の画像などが欠けると `changed` が水増しされ、そのとき stderr に `warning: ... the baseline had N ready failure(s)` が出る。言語のフォルダ (`<dir>/<言語>/`) と平らな `<dir>` の両方に停止点の PNG があると言語のフォルダを読む。`--diff` は `--sheet` `--stop` `--step` `--out` `--scale` とは併用できず、`--json` は `--diff` が要る。
 - `banger time [file] [--slot <分>] [--json]`: 停止点・段の数と notes の量から、発表の長さを言語ごとに見積もる (絵は撮らない)。日本語 320 字/分、中国語 270 字/分、韓国語 300 字/分、ほかは 140 語/分、停止点ごとに 5 秒・段ごとに 2 秒の床、範囲は ±15%。notes の無い停止点の数と、長い順の上位 5 件 (削る候補) も出す。`--slot 30` で枠との差 (超過か余裕の分と割合) も出す。終了コードは常に 0 (情報)。`languages` の無い deck は `<html lang>` の言語の速さで読む。限界: 値は経験則で測った値ではない、notes が台本でない (箇条書きの断片) と見積もりは過小になる、言語に notes が無いとき別の言語の notes を数える (検出しない)、speaker notes の無い deck は床だけの見積もりになる。
 - `banger export [file] --pdf [--out path] [--steps last|all] [--lang <言語>|all]`: 停止点ごとに 1 ページの PDF にする。`--lang <言語>` は `deck.<言語>.pdf`、`--lang all` は言語ごとの PDF を書く (省くと先頭の言語の `deck.pdf`。`--lang all` と `--out` は同時に使えない)。
 - `banger theme init [file] [--from <preset>] [--force]`: 同梱のひな形 (`signal` `signal-dark` `sunshine` `midnight`) から `theme.json` を作る。
@@ -91,6 +112,7 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 
 - 中身は `bang-free` の直下にルート要素を 1 つ置き、規則は直下の `<style>` に書く。規則はその `bang-free` の中だけに効く。 ルート要素は箱の高さいっぱいに伸びる。コードの箱のように内容の高さにしたいものは、`<div>` で包んでその中に置く。
 - 色はテーマの変数だけで書く。文字や線は `var(--bang-color-*)` と `color-mix(in srgb, var(--bang-color-ink) 60%, transparent)`、帯と同じ塗りは `var(--bang-band-ground)`、表紙の塗りは `var(--bang-cover-ground)`、`<mark>` と同じ蛍光ペンの色は `var(--bang-highlight, color-mix(in srgb, var(--bang-color-signal) 40%, transparent))` (テーマに `highlight` が無いときは後ろの色になる)。色の変数は `reference/themes.md` の「tone のフレームの中の色の変数」の表にあるものだけで、無い名前は塗られない。色コードは書かない。
+- 書体もテーマの変数で書く。見出しと数字は `var(--bang-font-display)`、本文は `var(--bang-font-sans)`、コードは `var(--bang-font-mono)`。何も書かなければ本文の書体になる。書体の名前を直接書くと、テーマの書体を替えたときに `bang-free` の中だけが取り残される。
 - `tone="accent"` と `tone="inverse"` のフレームの中では、変数の値が入れ替わる (accent では `paper` が強調色、`ink` と `signal` が白、`on-signal` が黒)。地と同じ色は `paper`、地の上の文字は `ink` で書く。対応は `reference/themes.md` の「tone のフレームの中の色の変数」。
 - `style` 属性は配置の px のためだけに、`bang-free` の中で書いてよい。`<script>` は書かない。
 - ぼかした影 (`box-shadow` のぼかし、`filter: blur()`・`drop-shadow()`) は書かない。PDF に書き出すと、Mac のプレビューなどで灰色の四角い板になる。影が要るときはテーマの `cardShadow` を使う。

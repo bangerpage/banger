@@ -43,6 +43,24 @@
 </bang-root>
 ```
 
+## 一言だけを画面いっぱいに見せる
+
+覚えて帰ってほしい一言や、話の山場の数文字は、ほかの中身を置かずに `bang-title` の `size="3xl"` (全角で 1 行 8 字まで) か `size="4xl"` (同 5 字まで) で見せる。`tone="accent"` のフレームにすると、前後のフレームから際立つ。添える言葉があるときは `bang-stack` で包む。どのフレームでも使うと目立たなくなるので、1 つの発表で 1〜2 回にする。
+
+```html
+<bang-root theme="light">
+  <bang-frame id="message" at="0,0" tone="accent">
+    <bang-stack>
+      <bang-title size="3xl">小さく出そう</bang-title>
+      <bang-text>まずは、次の 1 回から</bang-text>
+    </bang-stack>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="message"><bang-notes>ひと呼吸おいてから言う</bang-notes></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
 ## グラフを系列ごとに見せる
 
 系列を 1 本ずつ足して話したいときは `bang-chart` に `step` を書く。停止点の `steps` は省けば系列の数になる。

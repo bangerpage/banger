@@ -177,6 +177,7 @@
 - `fontSans` `fontDisplay` `fontMono` は CSS の font-family の並び。使える文字は、名前、引用符、カンマ、ハイフン、ピリオド、空白だけで、300 文字まで。末尾に generic family (`sans-serif` `serif` `monospace`) を入れる。
 - 書体を読み込むときは `fontsHref` に Google Fonts の css2 の URL (`https://fonts.googleapis.com/css2?family=...`) を書く。パラメータは `family` と `display` だけ。他のホストの URL は警告されて無視される。
 - `fontsHref` に書いたファミリ名を `fontSans` などの先頭に書く。書き出し (`snap` と `export`) は読み込み完了を待ってから撮る。
+- `bang-free` の中の CSS では、`fontDisplay` を `var(--bang-font-display)`、`fontSans` を `var(--bang-font-sans)`、`fontMono` を `var(--bang-font-mono)` で使う。
 - Google Fonts に無い書体 (買った書体、会社の書体など) は、woff2 を deck のフォルダの `fonts/` に置き、`fontFiles` に書く。下の「手元のフォント」を見る。
 - 元の資料の書体が Google Fonts に無く、woff2 も手元に無いときは、同じ種類の書体で置き換える (丸ゴシックは Zen Maru Gothic か M PLUS Rounded 1c、角ゴシックは Noto Sans JP か M PLUS 1p、明朝は Noto Serif JP か Shippori Mincho)。字幅が変わるので、大きな文字ほど `banger snap` ではみ出しと折り返しを確かめ、大きさを詰める。置き換えた書体は人に伝える。
 
