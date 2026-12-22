@@ -44,6 +44,8 @@ export interface RunResult {
   } | null;
   snap: { exitCode: number | null; files: number } | null;
   expectations: { stopsAtLeast: boolean; missingText: string[]; nestedFrames: boolean | null } | null;
+  /** What the deck is made of (see `usesOf`); null without a deck. Results saved before this field lack it. */
+  uses?: string[] | null;
   process: ProcessMetrics;
   selfReport: { found: boolean; worked: Section; investigated: Section; beyond: Section; mismatch: string[] };
   valid: boolean;
@@ -122,6 +124,18 @@ export function expectationsFor(
     missingText: task.expect.mustInclude.filter((text) => !deckHtml.includes(text)),
     nestedFrames,
   };
+}
+
+const STRUCTURE = new Set(["bang-root", "bang-theme", "bang-frame", "bang-path", "bang-stop", "bang-notes", "bang-stack", "bang-text"]);
+
+/** The content components and the notable attributes a deck uses, sorted, so a feature nobody picks up shows. */
+export function usesOf(deckHtml: string): string[] {
+  const html = deckHtml.replace(/<!--[\s\S]*?-->/g, "");
+  const found = new Set<string>();
+  for (const tag of html.matchAll(/<(bang-[a-z]+)\b/gi)) if (!STRUCTURE.has(tag[1]!.toLowerCase())) found.add(tag[1]!.toLowerCase());
+  for (const attr of html.matchAll(/\s(data-step|data-effect|data-lit|focus)\s*=/gi)) found.add(attr[1]!.toLowerCase());
+  for (const size of html.matchAll(/\ssize\s*=\s*["']?([34]xl)\b/gi)) found.add(`size=${size[1]!.toLowerCase()}`);
+  return [...found].sort();
 }
 
 export function expectationsMet(e: RunResult["expectations"]): boolean {
@@ -216,6 +230,7 @@ export interface BuildInput {
   snap: RunResult["snap"];
   selfReport: SelfReport | null;
   expectations: RunResult["expectations"];
+  uses: string[] | null;
   validity: ReturnType<typeof judgeValidity>;
   extraInvalid: string[];
   taskHash: string;
@@ -293,6 +308,7 @@ export function buildResult(input: BuildInput): RunResult {
     check: input.check,
     snap: input.snap,
     expectations: input.expectations,
+    uses: input.uses,
     process: metrics,
     selfReport: { ...report, mismatch: selfReportMismatch(report, metrics) },
     valid: input.validity.valid,

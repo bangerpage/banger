@@ -47,6 +47,8 @@ export interface TaskComparison {
   invalidB: Record<string, number>;
   limitHitsA: number;
   limitHitsB: number;
+  /** Per feature, how many of the valid runs that recorded their features used it. */
+  uses: { feature: string; a: string; b: string }[];
 }
 
 export function loadResultSet(resultsDir: string, label: string): RunResult[] {
@@ -91,6 +93,14 @@ function invalidCounts(runs: RunResult[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of runs) for (const reason of r.invalidReasons) out[reason] = (out[reason] ?? 0) + 1;
   return out;
+}
+
+/** Counted, not judged: with a few runs a feature that drops to 0 is a hint to look at the decks. */
+function useRows(a: RunResult[], b: RunResult[]): TaskComparison["uses"] {
+  const lists = (runs: RunResult[]) => runs.flatMap((r) => (r.uses ? [r.uses] : []));
+  const [la, lb] = [lists(a), lists(b)];
+  const share = (runs: string[][], feature: string) => `${runs.filter((uses) => uses.includes(feature)).length}/${runs.length}`;
+  return distinct([...la, ...lb].flat()).map((feature) => ({ feature, a: share(la, feature), b: share(lb, feature) }));
 }
 
 const distinct = (values: string[]): string[] => [...new Set(values)].sort();
@@ -165,6 +175,7 @@ export function compareSets(a: RunResult[], b: RunResult[], opts: { force: boole
       invalidB: invalidCounts(rb.filter((r) => !r.valid)),
       limitHitsA: va.filter((r) => r.agent.limitHit !== null).length,
       limitHitsB: vb.filter((r) => r.agent.limitHit !== null).length,
+      uses: useRows(va, vb),
     };
   });
   return { refusals, notices, marks, tasks };
@@ -190,6 +201,7 @@ export function renderComparison(r: ReturnType<typeof compareSets>, labels: { a:
     }
     out.push(`  invalid runs     A: ${reasonText(t.invalidA)}   B: ${reasonText(t.invalidB)}`);
     out.push(`  limit hits       A: ${t.limitHitsA}   B: ${t.limitHitsB}`);
+    for (const u of t.uses) out.push(`  uses ${u.feature.padEnd(13)} A: ${u.a}   B: ${u.b}`);
   }
   return `${out.join("\n")}\n`;
 }

@@ -10,6 +10,7 @@ import {
   judgeValidity,
   selfReportMismatch,
   summarizeCheck,
+  usesOf,
   type CheckJson,
 } from "./result.js";
 import type { LoadedTask, TaskDef } from "./task.js";
@@ -151,6 +152,15 @@ describe("judgeValidity", () => {
   });
 });
 
+describe("usesOf", () => {
+  it("lists content components and notable attributes once, without structure or comments", () => {
+    const deck = `<bang-frame><!-- <bang-chart> --><bang-title size="3xl">a</bang-title><bang-title size="xl">b</bang-title>
+      <bang-bubble data-step="1" data-effect="pop"><bang-text>c</bang-text></bang-bubble></bang-frame>`;
+    expect(usesOf(deck)).toEqual(["bang-bubble", "bang-title", "data-effect", "data-step", "size=3xl"]);
+    expect(usesOf("")).toEqual([]);
+  });
+});
+
 describe("selfReportMismatch and expectationsFor", () => {
   const section = (chars: number) => ({ chars, text: "x".repeat(chars) });
   const report = (found: boolean, investigated: number): SelfReport => ({ found, worked: section(1), investigated: section(investigated), beyond: section(0) });
@@ -204,6 +214,7 @@ describe("buildResult", () => {
     snap: null,
     selfReport: null,
     expectations: null,
+    uses: null,
     validity: validity(),
     extraInvalid: [],
     leftoverProcesses: false,

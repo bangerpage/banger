@@ -27,6 +27,9 @@ Run these from the repo root:
 # A smoke test: one task, one run, with the default CLI (`next`).
 pnpm eval --task nested-chapters --n 1
 
+# Does the AI pick the right features when nobody names them? The `open-*` tasks give only a memo of the talk.
+pnpm eval --task open-talk --cli 0.7.0
+
 # Try a wording change in the skill without touching tracked files: copy `skill/` somewhere, edit the copy, and measure it.
 cp -R skill /tmp/skill-b
 pnpm eval --skill /tmp/skill-b --label skill-b
@@ -71,6 +74,7 @@ Fields of `result.json` worth knowing:
 - `leftoverProcesses`: true when a process group of the agent, `check` or `snap` still had members after the grace period (`process-leftover`).
 - `deckOutcome`: `ok` (check returned JSON), `no-deck` (no `index.html`) or `unrenderable` (check could not render the deck). The last two are the AI's failures; they stay in the comparison as counts, and their check metrics are left out.
 - `expectations`: whether the deck has the stops, the text and, for a task that asks for it, the nesting the task expects.
+- `uses`: the content components and notable attributes (`data-effect`, `data-lit`, `focus`, `size=3xl` and so on) in the deck. After adding a component, add material that suits it to an `open-*` task without naming it, and see here whether the AI finds it. `eval:compare` prints how many runs used each one.
 - `limitHit`: `turns` or `budget` when the run stopped at a limit. It is recorded, not judged.
 - `visible`: the skills, MCP servers and tools the AI could see. Built-in skills of `claude` cannot be turned off, so they are recorded here, and a comparison stops when the lists differ.
 - `cliVersion` is the CLI the AI used; `graderCliVersion` is the CLI that scored the deck. `model` is the resolved id.

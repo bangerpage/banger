@@ -51,6 +51,18 @@ const set = (values: number[], over: Partial<RunResult> = {}) => values.map((v) 
 const row = (cmp: ReturnType<typeof compareSets>, key = "warningsDeduped") => cmp.tasks[0]!.rows.find((r) => r.key === key)!;
 const force = { force: false };
 
+describe("features used", () => {
+  it("counts the runs that used each feature, leaving out results saved without the list", () => {
+    const a = [run({ uses: ["bang-bubble"] }), run({ uses: [] }), run()];
+    const cmp = compareSets(a, [run({ uses: ["bang-bubble", "bang-chart"] })], force);
+    expect(cmp.tasks[0]!.uses).toEqual([
+      { feature: "bang-bubble", a: "1/2", b: "1/1" },
+      { feature: "bang-chart", a: "0/2", b: "1/1" },
+    ]);
+    expect(renderComparison(cmp, { a: "A", b: "B" })).toMatch(/uses bang-chart\s+A: 0\/2\s+B: 1\/1/);
+  });
+});
+
 describe("verdicts", () => {
   it("calls only ranges that do not overlap a change, and prints the mark", () => {
     const cmp = compareSets(set([0, 1, 1]), set([4, 5, 6]), force);

@@ -1,0 +1,7 @@
+{
+  "id": "open-talk",
+  "title": "A lightning talk from a memo, with the way to show it left open",
+  "prompt": "source/memo.md は、5 分の LT で話す内容のメモです。source/ に登場する 2 人の絵もあります。これを Banger の発表にしてください。見た目と見せ方は任せます。聞いている人の印象に残るようにしてください。",
+  "copy": ["source"],
+  "expect": { "minStops": 5, "mustInclude": ["小さく出そう"] }
+}

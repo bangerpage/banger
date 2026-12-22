@@ -13,6 +13,7 @@ import {
   judgeDeckOutcome,
   judgeValidity,
   summarizeCheck,
+  usesOf,
   type CheckJson,
   type RunResult,
 } from "./result.js";
@@ -247,6 +248,7 @@ export async function runOne(
           snap: null,
           selfReport: null,
           expectations: null,
+          uses: null,
           validity: { valid: false, invalidReasons: earlyInvalid, limitHit: null },
           extraInvalid: earlyInvalid,
           leftoverProcesses: false,
@@ -327,7 +329,7 @@ export async function runOne(
       const html = deckFound ? readFileSync(deckFile, "utf8") : null;
       const expectations = expectationsFor(task.def, deck.deckOutcome === "ok" ? html : null, check?.stops ?? null);
       const validity = judgeValidity({ agent, facts, extraInvalid, cliVersion: run.cliVersion, metrics });
-      staged = buildResult({ ...base, agent, facts, metrics, deck, check, snap, selfReport, expectations, validity, extraInvalid, leftoverProcesses: leftover });
+      staged = buildResult({ ...base, agent, facts, metrics, deck, check, snap, selfReport, expectations, uses: html === null ? null : usesOf(html), validity, extraInvalid, leftoverProcesses: leftover });
 
       if (draft) writeFileSync(join(partial, "draft.md"), scrubText(draft.text, scrub));
       for (const rel of pngsUnder(snapDir)) {
@@ -352,6 +354,7 @@ export async function runOne(
       snap: null,
       selfReport: null,
       expectations: null,
+      uses: null,
       validity: { valid: false, invalidReasons: ["harness-error"], limitHit: null },
       extraInvalid: ["harness-error"],
       leftoverProcesses: agent.leftoverProcesses,

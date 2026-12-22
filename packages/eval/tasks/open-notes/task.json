@@ -1,0 +1,7 @@
+{
+  "id": "open-notes",
+  "title": "A short talk from plain notes, with the way to show it left open",
+  "prompt": "source/notes.md は、社内の勉強会で 5 分話す内容のメモです。これを Banger の発表にしてください。見た目と見せ方は任せます。",
+  "copy": ["source"],
+  "expect": { "minStops": 5, "mustInclude": ["31"] }
+}
