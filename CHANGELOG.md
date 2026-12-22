@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1
+
+### Skill
+
+- The skill helps an AI choose how to show each thing: a table goes from what a frame says (a conversation, one line to remember, a trend, a branching flow and so on) to the component to use and a complete example, and there is a new example of one line that fills the frame. It also says that every frame needs its own `at`, names the theme's font variables (`--bang-font-display`, `--bang-font-sans`, `--bang-font-mono`) for use inside `bang-free`, and explains when `banger snap` takes `--out` and when `--out-dir`.
+
+### Eval harness (@bangerpage/eval, not published)
+
+- Two open tasks, `open-talk` and `open-notes`, give the AI only a memo of the talk and name no component, and each result lists the components and attributes the deck uses (`uses`), so a feature that an AI does not find by itself shows.
+
 ## 0.7.0
 
 ### Runtime (`@bangerpage/core`)
