@@ -1,4 +1,19 @@
-export * from "./state.js";
+export {
+  clamp,
+  frameStep,
+  frameWindow,
+  next,
+  parseAt,
+  parseHash,
+  parseRegion,
+  parseSpan,
+  prev,
+  serializeHash,
+  type BangState,
+  type PathModel,
+  type Region,
+  type StopModel,
+} from "./state.js";
 export * from "./camera.js";
 export { BangElement, StepAware } from "./element.js";
 export { BangFrame } from "./frame.js";
@@ -14,6 +29,7 @@ export { BangList } from "./content/list.js";
 export { BangStat } from "./content/stat.js";
 export { BangImage } from "./content/image.js";
 export { BangChart } from "./content/chart.js";
+export { BangRoadmap, BangLane, BangPlan, BangPeriod } from "./content/roadmap.js";
 export { BangCode } from "./content/code.js";
 export { BangShape } from "./content/shape.js";
 export { BangFree } from "./content/free.js";

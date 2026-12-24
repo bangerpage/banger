@@ -262,6 +262,8 @@ export function translationWarnings(root: Element, languages: readonly string[])
     }
   }
 
+  out.push(...roadmapTranslationWarnings(root.querySelectorAll("bang-roadmap, bang-lane, bang-plan, bang-period"), languages));
+
   for (const stop of root.querySelectorAll("bang-path > bang-stop[focus]")) {
     const frame = frames.find((f) => f.id === stop.getAttribute("frame"));
     const id = stop.getAttribute("focus")?.trim();
@@ -275,6 +277,42 @@ export function translationWarnings(root: Element, languages: readonly string[])
         out.push(`${sel(stop)}: focus="${id}" points into lang="${l}" content, which is hidden in this language; give the element for each language the same id`);
         break;
       }
+    }
+  }
+  return out;
+}
+
+export interface TranslatedNode {
+  localName: string;
+  parentElement: TranslatedNode | null;
+  getAttribute(name: string): string | null;
+}
+
+/**
+ * The `tick` of a roadmap and the `label` of its lanes, plans and periods with no `<name>-<language>` for a later
+ * language (that language shows the first language's text). An element with a deck language in its `lang`, or inside
+ * one, already belongs to one language and needs none.
+ */
+export function roadmapTranslationWarnings(
+  elements: Iterable<TranslatedNode>,
+  languages: readonly string[],
+  describe: (el: TranslatedNode) => string = (el) => selectorOf(el as unknown as Element),
+): string[] {
+  const out: string[] = [];
+  const oneLanguage = (el: TranslatedNode) => {
+    for (let node: TranslatedNode | null = el; node && node.localName !== "bang-frame"; node = node.parentElement) {
+      if (canonicalLanguage(node.getAttribute("lang"), languages)) return true;
+    }
+    return false;
+  };
+  for (const el of elements) {
+    const name = el.localName === "bang-roadmap" ? "tick" : "label";
+    if (!el.getAttribute(name)?.trim() || oneLanguage(el)) continue;
+    const missing = languages.slice(1).filter((l) => !el.getAttribute(`${name}-${l.toLowerCase()}`)?.trim());
+    if (missing.length > 0) {
+      out.push(
+        `${describe(el)}: ${name} has no ${missing.map((l) => `${name}-${l.toLowerCase()}`).join(", ")}; the ${languages[0]} text is shown in ${missing.join(", ")}`,
+      );
     }
   }
   return out;

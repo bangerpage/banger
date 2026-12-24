@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nestedFrameWarnings, overlapWarnings } from "./deck-check.js";
+import { nestedFrameWarnings, overlapWarnings, roadmapTranslationWarnings, type TranslatedNode } from "./deck-check.js";
 
 interface TestFrame {
   el: HTMLElement;
@@ -61,5 +61,30 @@ describe("deck-check", () => {
     expect(nestedFrameWarnings([whole, wrapped])).toEqual([
       'frame "wrapped": <div> sits between it and its parent frame "whole"; put the frame directly inside its parent, or its position is measured from the wrong box',
     ]);
+  });
+
+  it("reports absent roadmap label and tick translations with the base fallback", () => {
+    const node = (localName: string, attrs: Record<string, string>, parentElement: TranslatedNode | null = null) =>
+      ({ localName, parentElement, getAttribute: (n: string) => attrs[n] ?? null, attrs }) as TranslatedNode & { attrs: Record<string, string> };
+    const frame = node("bang-frame", {});
+    const roadmap = node("bang-roadmap", { tick: "{n}週目", id: "r" }, frame);
+    const lane = node("bang-lane", { label: "商品", "label-en": "Product", id: "lane" }, roadmap);
+    const plan = node("bang-plan", { label: "設計", id: "plan" }, lane);
+    const blank = node("bang-plan", { label: "  ", id: "blank" }, lane);
+    const period = node("bang-period", { label: "決める", "label-en": " ", id: "p" }, roadmap);
+    const jaLane = node("bang-lane", { label: "日本だけ", lang: "ja", id: "ja-lane" }, roadmap);
+    const jaPlan = node("bang-plan", { label: "日本の予定", id: "ja-plan" }, jaLane);
+    const describe = (el: TranslatedNode) => `#${el.getAttribute("id")}`;
+    expect(roadmapTranslationWarnings([roadmap, lane, plan, blank, period, jaLane, jaPlan], ["ja", "en"], describe)).toEqual([
+      "#r: tick has no tick-en; the ja text is shown in en",
+      "#plan: label has no label-en; the ja text is shown in en",
+      "#p: label has no label-en; the ja text is shown in en",
+    ]);
+    expect(roadmapTranslationWarnings([plan], ["ja", "en", "fr"], describe)).toEqual([
+      "#plan: label has no label-en, label-fr; the ja text is shown in en, fr",
+    ]);
+    // An unknown lang is not a language branch, so it still needs the translations.
+    const other = node("bang-plan", { label: "x", lang: "de", id: "de" }, lane);
+    expect(roadmapTranslationWarnings([other], ["ja", "en"], describe)).toEqual(["#de: label has no label-en; the ja text is shown in en"]);
   });
 });

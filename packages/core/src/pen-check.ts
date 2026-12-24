@@ -40,6 +40,10 @@ export function penWarnings(root: Element): string[] {
       out.push(`${sel}: <bang-pen> needs target="..." with the id of an element in the same frame; nothing is drawn`);
     } else if (found.kind === "missing") {
       out.push(`${sel}: target="${id}" does not match any element in frame "${found.frame.id || selectorOf(found.frame)}"; nothing is drawn`);
+    } else if (found.kind === "roadmap-part") {
+      out.push(
+        `${sel}: target="${id}" is a lane, plan or period of a bang-roadmap, which a mark cannot point at; nothing is drawn. Point at the bang-roadmap itself, or fade the other plans with data-lit`,
+      );
     } else if (found.kind === "in-child") {
       out.push(
         `${sel}: target="${id}" is inside the child frame "${found.child.id || selectorOf(found.child)}"; a bang-pen marks only the content of its own frame, so put one inside that frame`,

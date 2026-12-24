@@ -1,4 +1,5 @@
 import { inLanguage } from "./language.js";
+import { isRoadmapPart } from "./content/roadmap-parts.js";
 
 export interface BoxLike {
   left: number;
@@ -12,7 +13,9 @@ export type PenTarget =
   | { kind: "misplaced" }
   | { kind: "no-id" }
   | { kind: "missing"; frame: HTMLElement }
-  | { kind: "in-child"; frame: HTMLElement; child: HTMLElement };
+  | { kind: "in-child"; frame: HTMLElement; child: HTMLElement }
+  /** A lane, plan or period of a roadmap: not drawn by itself, so nothing can be pointed at. */
+  | { kind: "roadmap-part"; frame: HTMLElement };
 
 export type Found = { kind: "ok"; el: HTMLElement } | { kind: "in-child"; child: HTMLElement } | { kind: "missing" };
 
@@ -35,7 +38,7 @@ export function findPenTarget(pen: Element): PenTarget {
   const id = pen.getAttribute("target")?.trim() ?? "";
   if (id === "") return { kind: "no-id" };
   const r = findInFrame(frame, id, { skip: pen });
-  if (r.kind === "ok") return { kind: "ok", frame, el: r.el };
+  if (r.kind === "ok") return isRoadmapPart(r.el) ? { kind: "roadmap-part", frame } : { kind: "ok", frame, el: r.el };
   return r.kind === "in-child" ? { kind: "in-child", frame, child: r.child } : { kind: "missing", frame };
 }
 

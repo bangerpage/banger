@@ -14,6 +14,7 @@ import {
 } from "../bubble-geometry.js";
 import { BangElement, defineOnce } from "../element.js";
 import { findInFrame, frameBox } from "../pen-target.js";
+import { isRoadmapPart } from "./roadmap-parts.js";
 
 const EMPTY: BubbleShape = { outline: "", dots: [] };
 
@@ -180,7 +181,7 @@ export class BangBubble extends BangElement {
 
     const id = this.getAttribute("from")?.trim() ?? "";
     const found = id === "" ? null : findInFrame(frame, id, { skip: this });
-    const speaker = found?.kind === "ok" ? found.el : null;
+    const speaker = found?.kind === "ok" && !isRoadmapPart(found.el) ? found.el : null;
     this.observe([frame, words, ...(speaker ? [speaker] : [])]);
 
     const w = this.offsetWidth;

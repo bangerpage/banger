@@ -22,6 +22,8 @@ export interface StopModel {
   steps: number;
   /** The camera motion written on the stop; absent when the stop follows the deck. */
   motion?: Motion;
+  /** The trimmed `window` of the stop: the part of the time axis its frame's roadmaps show. Absent without the attribute. */
+  window?: string;
 }
 
 export interface PathModel {
@@ -86,6 +88,34 @@ export function frameStep(frameId: string, state: BangState, path: PathModel): n
   const here = path.stops[current.stop];
   if (here && here.kind !== "overview" && here.frame === frameId) result = Math.max(result, current.step);
   return result;
+}
+
+/**
+ * The stop that supplies the roadmap window of frame `frameId`: the last stop on that frame up to the current one, else the
+ * first stop on that frame. A stop without `window` still supplies it (the whole range). Undefined when no stop names the frame.
+ */
+export function frameWindowSource(
+  frameId: string,
+  state: BangState,
+  path: PathModel,
+): { stopIndex: number; window: string | undefined } | undefined {
+  const onFrame = (i: number) => {
+    const stop = path.stops[i];
+    return stop !== undefined && stop.kind !== "overview" && stop.frame === frameId;
+  };
+  const current = clamp(state, path);
+  for (let i = current.stop; i >= 0; i--) {
+    if (onFrame(i)) return { stopIndex: i, window: path.stops[i].window };
+  }
+  for (let i = current.stop + 1; i < path.stops.length; i++) {
+    if (onFrame(i)) return { stopIndex: i, window: path.stops[i].window };
+  }
+  return undefined;
+}
+
+/** The `window` the roadmaps of frame `frameId` show at `state`; undefined shows the whole range. */
+export function frameWindow(frameId: string, state: BangState, path: PathModel): string | undefined {
+  return frameWindowSource(frameId, state, path)?.window;
 }
 
 export function parseRegion(value: string | null): Region | null {

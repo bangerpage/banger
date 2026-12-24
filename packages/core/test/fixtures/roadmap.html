@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>roadmap</title></head>
+<body>
+<script type="module" src="/dist/index.js"></script>
+<bang-root theme="light">
+  <bang-frame id="roadmap-year" at="0,0">
+    <bang-title>2027 年の計画</bang-title>
+    <bang-roadmap id="year" from="2027-01" to="2027-12">
+      <bang-lane label="プロダクト">
+        <bang-plan from="2027-01" to="2027-03" label="土台">
+          <bang-plan from="2027-01-01" to="2027-02-06" label="設計"></bang-plan>
+          <bang-plan from="2027-01-25" to="2027-03-18" label="認証と課金"></bang-plan>
+          <bang-plan from="2027-03" to="2027-03" label="社内で試用"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-04" to="2027-06" label="ベータ版">
+          <bang-plan from="2027-04-01" to="2027-05-12" label="招待制で公開"></bang-plan>
+          <bang-plan from="2027-05-01" to="2027-06-15" label="速度の改善"></bang-plan>
+          <bang-plan from="2027-06" to="2027-06" label="料金の検証"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-07" to="2027-12" label="正式版と拡張">
+          <bang-plan from="2027-07-01" to="2027-08-15" label="正式公開"></bang-plan>
+          <bang-plan from="2027-08" to="2027-09" label="外部との連携"></bang-plan>
+          <bang-plan from="2027-10" to="2027-12" label="海外対応"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="営業">
+        <bang-plan from="2027-02" to="2027-05" label="先行の 10 社">
+          <bang-plan from="2027-02-01" to="2027-03-06" label="候補を選ぶ"></bang-plan>
+          <bang-plan from="2027-03-01" to="2027-04-12" label="個別の聞き取り"></bang-plan>
+          <bang-plan from="2027-04-13" to="2027-05-31" label="試用の支援"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-06" to="2027-12" label="販売を広げる">
+          <bang-plan from="2027-06-01" to="2027-07-18" label="事例の公開"></bang-plan>
+          <bang-plan from="2027-07-16" to="2027-09-30" label="代理店の開拓"></bang-plan>
+          <bang-plan from="2027-10" to="2027-12" label="大手への提案"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="採用">
+        <bang-plan from="2027-01" to="2027-04" label="開発 3 人">
+          <bang-plan from="2027-01-01" to="2027-02-14" label="募集を出す"></bang-plan>
+          <bang-plan from="2027-02-07" to="2027-03-31" label="面接"></bang-plan>
+          <bang-plan from="2027-04" to="2027-04" label="入社と研修"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-05" to="2027-09" label="営業と支援 4 人">
+          <bang-plan from="2027-05" to="2027-06" label="営業 2 人"></bang-plan>
+          <bang-plan from="2027-07" to="2027-09" label="支援 2 人"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+    </bang-roadmap>
+  </bang-frame>
+
+  <bang-frame id="roadmap-weeks" at="1,0">
+    <bang-title>発売までの 12 週</bang-title>
+    <bang-roadmap id="weeks" from="1" to="12" tick="{n}週目">
+      <bang-period id="decide" from="1" to="4" label="決める"></bang-period>
+      <bang-period id="make" from="5" to="9" label="作る"></bang-period>
+      <bang-period id="ship" from="10" to="12" label="届ける"></bang-period>
+      <bang-lane label="商品">
+        <bang-plan from="1" to="4" label="味を決める">
+          <bang-plan from="1" to="2" label="豆を選ぶ"></bang-plan>
+          <bang-plan from="2" to="3" label="試し焼き"></bang-plan>
+          <bang-plan from="4" to="4" label="味を決定"></bang-plan>
+        </bang-plan>
+        <bang-plan from="5" to="10" label="焙煎と袋詰め">
+          <bang-plan from="5" to="6" label="少量で生産"></bang-plan>
+          <bang-plan from="6" to="8" label="味の確認"></bang-plan>
+          <bang-plan from="9" to="10" label="本番の生産"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="見た目">
+        <bang-plan from="2" to="5" label="名前とデザイン">
+          <bang-plan from="2" to="3" label="名前の案"></bang-plan>
+          <bang-plan from="3" to="4" label="袋のデザイン"></bang-plan>
+          <bang-plan from="5" to="5" label="色の確認"></bang-plan>
+        </bang-plan>
+        <bang-plan from="6" to="9" label="袋の印刷">
+          <bang-plan from="6" to="8" label="印刷"></bang-plan>
+          <bang-plan from="8" to="9" label="仕上がり確認"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="販売">
+        <bang-plan from="4" to="9" label="お店と話す">
+          <bang-plan from="4" to="5" label="お店の一覧"></bang-plan>
+          <bang-plan from="5" to="7" label="試飲の案内"></bang-plan>
+          <bang-plan from="8" to="9" label="注文を受ける"></bang-plan>
+        </bang-plan>
+        <bang-plan from="10" to="12" label="発売">
+          <bang-plan from="10" to="11" label="お店へ配送"></bang-plan>
+          <bang-plan from="11" to="12" label="店頭で試飲"></bang-plan>
+          <bang-plan from="12" to="12" label="発売日"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+    </bang-roadmap>
+  </bang-frame>
+
+  <bang-frame id="roadmap-decade" at="2,0">
+    <bang-title>10 年のあゆみ</bang-title>
+    <bang-roadmap id="decade" from="2017" to="2026" tick="{n}年">
+      <bang-period id="founding" from="2017" to="2019" label="創業"></bang-period>
+      <bang-period id="pivot" from="2020" to="2023" label="転換"></bang-period>
+      <bang-period id="growth" from="2024" to="2026" label="成長"></bang-period>
+      <bang-lane label="お店">
+        <bang-plan from="2017" to="2019" label="1 号店">
+          <bang-plan from="2017" to="2018" label="開店"></bang-plan>
+          <bang-plan from="2018" to="2019" label="行列ができる"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2020" to="2022" label="休業と縮小">
+          <bang-plan from="2020" to="2021" label="一時休業"></bang-plan>
+          <bang-plan from="2021" to="2022" label="持ち帰り専門"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2023" to="2026" label="5 店舗へ">
+          <bang-plan from="2023" to="2024" label="2 号店"></bang-plan>
+          <bang-plan from="2024" to="2026" label="3 店を追加"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="通信販売">
+        <bang-plan from="2020" to="2023" label="ゼロから立ち上げ">
+          <bang-plan from="2020" to="2021" label="サイト公開"></bang-plan>
+          <bang-plan from="2021" to="2022" label="定期便"></bang-plan>
+          <bang-plan from="2023" to="2023" label="倉庫を移転"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2024" to="2026" label="売上の半分に">
+          <bang-plan from="2024" to="2025" label="法人向け"></bang-plan>
+          <bang-plan from="2025" to="2026" label="海外へ発送"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="仲間">
+        <bang-plan from="2017" to="2020" label="3 人">
+          <bang-plan from="2017" to="2019" label="家族で営業"></bang-plan>
+          <bang-plan from="2019" to="2020" label="初めての社員"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2021" to="2023" label="12 人">
+          <bang-plan from="2021" to="2022" label="通販の担当"></bang-plan>
+          <bang-plan from="2022" to="2023" label="店長を育てる"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2024" to="2026" label="40 人">
+          <bang-plan from="2024" to="2025" label="研修の仕組み"></bang-plan>
+          <bang-plan from="2025" to="2026" label="本部を作る"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+    </bang-roadmap>
+  </bang-frame>
+
+  <bang-path>
+    <bang-stop frame="roadmap-year"></bang-stop>
+    <bang-stop frame="roadmap-year" window="2027-Q1"></bang-stop>
+    <bang-stop frame="roadmap-year" window="2027-Q2"></bang-stop>
+    <bang-stop frame="roadmap-year" window="2027-Q2/2027-Q3"></bang-stop>
+    <bang-stop frame="roadmap-year"></bang-stop>
+    <bang-stop frame="roadmap-weeks"></bang-stop>
+    <bang-stop frame="roadmap-weeks" window="decide"></bang-stop>
+    <bang-stop frame="roadmap-weeks" window="make"></bang-stop>
+    <bang-stop frame="roadmap-weeks" window="ship"></bang-stop>
+    <bang-stop frame="roadmap-weeks"></bang-stop>
+    <bang-stop frame="roadmap-decade"></bang-stop>
+    <bang-stop frame="roadmap-decade" window="founding"></bang-stop>
+    <bang-stop frame="roadmap-decade" window="pivot"></bang-stop>
+    <bang-stop frame="roadmap-decade" window="growth"></bang-stop>
+    <bang-stop frame="roadmap-decade"></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>
