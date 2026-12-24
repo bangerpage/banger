@@ -305,6 +305,8 @@ describe("nested frames", () => {
     );
     const labelSize = (id: string) =>
       fitted.page.evaluate((i) => parseFloat(getComputedStyle(document.getElementById(i)!.shadowRoot!.querySelector(".label")!).fontSize), id);
+    // A web font that arrives between two reads fits the labels again, so read them only once the deck is ready.
+    await call(fitted.page, "root.ready()");
     // 216px is the label's full size; "エンジニアリング戦略" does not fit on one line of a frame at that size.
     expect(await labelSize("b")).toBeLessThan(216);
     expect(await labelSize("a")).toBe(await labelSize("b"));
