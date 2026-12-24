@@ -608,6 +608,21 @@ describe("roadmap", () => {
     // A mark goes once its attribute does.
     await page.evaluate(() => document.getElementById("both")!.removeAttribute("data-step"));
     expect(await marks(0)).toMatchObject({ both: "visible" });
+    await page.evaluate(() => document.getElementById("both")!.setAttribute("data-step", "2"));
+    expect(await marks(0)).toMatchObject({ both: "hidden" });
+    await page.evaluate(() => document.getElementById("both")!.setAttribute("data-step", "soon"));
+    expect(await marks(0)).toMatchObject({ both: "visible" });
+    await page.evaluate(() => document.getElementById("lit")!.removeAttribute("data-lit"));
+    expect(await marks(0)).toMatchObject({ lit: "1" });
+    await page.evaluate(() => document.getElementById("lit")!.setAttribute("data-lit", "2"));
+    expect(await marks(0)).toMatchObject({ lit: "0.5" });
+    await page.evaluate(() => document.getElementById("lit")!.setAttribute("data-lit", "later"));
+    expect(await marks(0)).toMatchObject({ lit: "1" });
+    // Put the deck back so the warnings below see only the authored mistakes.
+    await page.evaluate(() => {
+      document.getElementById("both")!.removeAttribute("data-step");
+      document.getElementById("lit")!.setAttribute("data-lit", "2");
+    });
 
     await go(page, 1);
     const report = await ready(page);
