@@ -102,6 +102,6 @@ export async function collectReady(
 
   (await loadFonts(collectText(root), fontsTimeoutMs)).forEach((w) => warnings.add(w));
   freeWarnings(root).forEach((w) => warnings.add(w));
-  recordedWarnings().forEach((w) => warnings.add(w));
+  recordedWarnings([...root.querySelectorAll("bang-chart")].filter((el) => inLanguage(el))).forEach((w) => warnings.add(w));
   return { ok: failed.length === 0, failed, warnings: [...warnings], notes: [...warnings].filter(isFontNote) };
 }

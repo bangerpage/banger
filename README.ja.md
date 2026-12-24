@@ -165,7 +165,7 @@ skill を入れた AI は、停止点の並びで構成を合意してから `in
 | `bang-path`、`bang-stop` | カメラの停止点の順。フレーム、その一部 (`region`)、その中の 1 つの要素 (`focus`)、見渡し (`overview`) のいずれか。 |
 | `bang-title`、`bang-text`、`bang-list` | 見出し・段落・箇条書き。段階的に出せる。 |
 | `bang-columns`、`bang-stack`、`bang-card` | レイアウト。 |
-| `bang-stat`、`bang-chart`、`bang-image`、`bang-shape` | 大きな数字、グラフ、画像、矢印と印。 |
+| `bang-stat`、`bang-chart`、`bang-image`、`bang-shape` | 大きな数字、グラフ、画像、矢印と印。棒グラフは棒を 1 本ずつ出し、選んだ 1 本を強調できる (`step-unit="point"`、`highlight-point`)。 |
 | `bang-code` | テーマの色で見せるコード。注目する行を段ごとに移せます。 |
 | `bang-free` | 部品で描けない図のための、自由な HTML・CSS・SVG。 |
 | `bang-pen` | 要素の id を指して重ねる、手書き風の丸・下線・矢印。 |

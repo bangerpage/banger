@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banger 0.8.0</title>
+</head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.7.1/dist/index.js"></script>
+<bang-root theme="light" languages="ja en">
+  <bang-frame id="cover" at="0,0" tone="accent">
+    <bang-stack gap="l">
+      <bang-text size="xl">Banger</bang-text>
+      <bang-title size="4xl">0.8.0</bang-title>
+      <bang-text size="l" lang="ja">棒を 1 本ずつ出して、最後に 1 本を指す</bang-text>
+      <bang-text size="l" lang="en">Show the bars one at a time, then point at one</bang-text>
+    </bang-stack>
+  </bang-frame>
+
+  <bang-frame id="chart-points" at="1,0">
+    <bang-title>
+      <span lang="ja">レビュー待ちの中央値 (時間)</span>
+      <span lang="en">Median wait for review (hours)</span>
+    </bang-title>
+    <bang-chart lang="ja" step="1" step-unit="point" highlight-point="2025年">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["2022年", "2023年", "2024年", "2025年"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "data": [72, 40, 18, 4], "label": { "show": true, "position": "top" } }]
+        }
+      </script>
+    </bang-chart>
+    <bang-chart lang="en" step="1" step-unit="point" highlight-point="2025">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["2022", "2023", "2024", "2025"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "data": [72, 40, 18, 4], "label": { "show": true, "position": "top" } }]
+        }
+      </script>
+    </bang-chart>
+    <bang-text size="s">
+      <span lang="ja">step-unit="point" highlight-point="2025年"</span>
+      <span lang="en">step-unit="point" highlight-point="2025"</span>
+    </bang-text>
+  </bang-frame>
+
+  <bang-path>
+    <bang-stop frame="cover">
+      <bang-notes lang="ja">0.8.0 では、bang-chart の棒を 1 本ずつ出して、全部そろったあとで 1 本を強調できます。</bang-notes>
+      <bang-notes lang="en">In 0.8.0, bang-chart can show the bars one at a time and, once they are all there, highlight one.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="chart-points">
+      <bang-notes lang="ja">step="1" と step-unit="point" で、ステップごとに棒が 1 本ずつ増えます。軸の目盛りは最初から最後まで変わりません。4 本そろった次のステップで、highlight-point に書いた「2025年」の棒が強調の色になり、上の数字も大きくなります。停止点の steps は書いていないので、強調まで自動で進みます。</bang-notes>
+      <bang-notes lang="en">With step="1" and step-unit="point", each step adds one bar, and the axis stays the same from the first step to the last. On the step after the fourth bar, the bar named by highlight-point, "2025", turns the highlight color and its number grows. The stop has no steps, so it runs to the highlight by itself.</bang-notes>
+    </bang-stop>
+    <bang-stop overview></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>

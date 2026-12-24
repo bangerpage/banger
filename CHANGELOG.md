@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+### Runtime (`@bangerpage/core`)
+
+- `bang-chart` can reveal the bars of one bar series one step each: `step="1" step-unit="point"` shows the axes and the legend on step 0 and adds one bar per step in category order, while the axis range, the ticks and the bars already shown stay as they are with every bar. A missing value (`null` or `"-"`) keeps its place on the axis and takes no step; 0 and negative values are bars. The point drawing never animates, live or exported.
+- `highlight-point` names one category of that chart, and its bar gets the theme's highlight color (a label outside the bar turns large and takes the color too) on the step after the last bar (four bars from `step="1"` appear on steps 1 to 4 and the highlight on step 5; a stop without `steps` runs to step 5). Without `step`, `highlight-point` shows every bar with the highlight from the start. The name must equal the axis category exactly; a number category is compared as written by `String(number)`. A screen reader reads the chart as one image described by the bars on screen and the highlighted one.
+- `ready()`, and so `banger check`, warns with the chart's selector when `step-unit` is not `point`, when `step-unit="point"` has no valid `step`, when `highlight-point` sits next to a series `step`, when the chart is not one bar series on a category and a value axis with finite values (several series, `stack`, `dataset`, a value axis bound that cuts a bar and so on), and when `highlight-point` matches no category, several categories or a missing value. The chart then draws as without the attribute; a series `step` keeps working as before. A warning of a chart in another language than the one shown is not reported.
+
 ## 0.7.1
 
 ### Skill

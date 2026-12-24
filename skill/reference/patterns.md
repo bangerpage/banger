@@ -61,6 +61,32 @@
 </bang-root>
 ```
 
+## 棒を 1 本ずつ出して強調する
+
+1 つの系列の数を分類の順に 1 本ずつ出し、比べ終えたところで結論の 1 本を指すときは、`bang-chart` に `step="1"` と `step-unit="point"` を書く。軸の目盛りと棒の位置は最初から全部の棒を出したときと同じで、ステップ 0 は軸だけが見える。`highlight-point` に軸の分類名をそのまま (完全一致で) 書くと、全部の棒が出た次のステップでその棒が強調の色になり、棒の外側に置いた数字も同じ色で大きくなる。下の例は 1〜4 段目で棒が出て、5 段目で「2025年」を強調する。停止点の `steps` は省く (省けば強調まで進む。`steps="4"` と書くと強調の前で止まる)。強調する棒が 0 や短い値でも読めるよう、値のラベルは棒の外に置く。
+
+```html
+<bang-root theme="light">
+  <bang-frame id="wait" at="0,0">
+    <bang-title size="m">レビュー待ちの中央値 (時間)</bang-title>
+    <bang-chart step="1" step-unit="point" highlight-point="2025年">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["2022年", "2023年", "2024年", "2025年"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "data": [72, 40, 18, 4], "label": { "show": true, "position": "top" } }]
+        }
+      </script>
+    </bang-chart>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="wait"><bang-notes>4 年分を順に出し、最後に 2025年 を指す</bang-notes></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
+`step` を書かずに `highlight-point` だけを書くと、最初から全部の棒と強調が見える。対象は `bar` の系列 1 つと分類軸・値軸のグラフだけで、複数の系列、`stack`、`dataset` や、名前が軸に無い・同じ名前が 2 つある `highlight-point` は `banger check` が警告し、強調しない。
+
 ## グラフを系列ごとに見せる
 
 系列を 1 本ずつ足して話したいときは `bang-chart` に `step` を書く。停止点の `steps` は省けば系列の数になる。

@@ -69,6 +69,29 @@ describe("skill", () => {
     for (const { tagName } of tagged) if (!structure.includes(tagName)) expect(section, tagName).toContain(`\`${tagName}\``);
   });
 
+  it("bang-chart documents point steps and the intro deck is stamped", () => {
+    const chart = read("skill/reference/components.md").split(/^## /m).find((s) => s.startsWith("bang-chart\n")) ?? "";
+    for (const attr of ["step-unit", "highlight-point"]) {
+      expect(chart.split("\n").some((line) => line.startsWith(`| \`${attr}\` |`)), attr).toBe(true);
+    }
+    const section = (heading: string) => read("skill/reference/patterns.md").split(/^## /m).find((s) => s.startsWith(`${heading}\n`)) ?? "";
+    const points = section("棒を 1 本ずつ出して強調する");
+    for (const needle of ['step="1"', 'step-unit="point"', 'highlight-point="2025年"', '"2025年"', '<bang-stop frame="wait">']) expect(points, needle).toContain(needle);
+    expect(section("グラフを系列ごとに見せる")).toContain('<bang-chart step="1">');
+
+    const deck = read("examples/whats-new-0.8.0/index.html");
+    expect(deck).toContain(`https://cdn.jsdelivr.net/npm/${corePkg.name}@${corePkg.version}/dist/index.js`);
+    expect(read("scripts/gen-skill.mjs").match(/examples\/whats-new-0\.8\.0\/index\.html/g)).toHaveLength(1);
+
+    for (const readme of ["README.md", "README.ja.md"]) {
+      const row = read(readme).split("\n").find((l) => l.startsWith("| `bang-stat`")) ?? "";
+      for (const needle of ['step-unit="point"', "highlight-point"]) expect(row, `${readme} ${needle}`).toContain(needle);
+    }
+    const changelog = read("CHANGELOG.md").split(/^## /m).find((s) => s.startsWith("0.8.0\n")) ?? "";
+    const runtime = changelog.split(/^### /m).find((s) => s.startsWith("Runtime")) ?? "";
+    for (const needle of ["`step-unit", "`highlight-point`"]) expect(runtime, needle).toContain(needle);
+  });
+
   it("the skill names the theme's font variables for use inside bang-free", () => {
     for (const role of Object.keys(resolveTheme({}).fonts)) {
       expect(read("skill/SKILL.md")).toContain(`var(--bang-font-${role})`);

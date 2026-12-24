@@ -65,6 +65,8 @@ makes the deck fail with `chart: unsupported series type: <type>`.
 An option with `baseOption`, `options`, `media` or `timeline` makes the deck fail with `chart: unsupported option key "<key>"`.
 `link` and `sublink` in a `title` are ignored, because a deck must not open windows.
 
+`step` reveals the series one step each:
+
 ```html
 <bang-chart step="1">
   <script type="application/json">
@@ -80,9 +82,41 @@ An option with `baseOption`, `options`, `media` or `timeline` makes the deck fai
 </bang-chart>
 ```
 
+With `step-unit="point"`, `step` reveals the bars of one bar series one step each, in category order, and
+`highlight-point` then highlights one bar on the step after the last bar. The axes and the bars already shown stay
+where they are with every bar, so step 0 shows the axes and the legend. Four bars from `step="1"` appear on steps 1
+to 4 and the highlight on step 5; a stop without `steps` runs to step 5.
+
+```html
+<bang-chart step="1" step-unit="point" highlight-point="2025">
+  <script type="application/json">
+    {
+      "xAxis": { "type": "category", "data": ["2022", "2023", "2024", "2025"] },
+      "yAxis": { "type": "value" },
+      "series": [{ "type": "bar", "data": [72, 40, 18, 4], "label": { "show": true, "position": "top" } }]
+    }
+  </script>
+</bang-chart>
+```
+
+`highlight-point` without `step` and `step-unit` shows every bar with the highlight from the start.
+
+`highlight-point` must equal a category name exactly (case, spaces and all); a number category is compared as
+written by `String(number)`, so the category `2025` matches `highlight-point="2025"` but not `"2025.0"`. A missing
+value (`null` or `"-"`) keeps its place on the axis and takes no step. Values of 0 and below are bars. When the bar
+to highlight can be 0 or short, put its label outside (`"position": "top"` or `"right"`).
+
+The point options need one `bar` series on a category axis and a value axis, with names and finite values. Without
+that (several series, `stack`, `dataset`, `encode`, a value axis `min` or `max` that cuts a bar, `startValue`,
+`scale: true` and so on), a `highlight-point` that matches no category, several categories or a missing value, or a
+`highlight-point` next to a series `step`, the chart warns and draws as without the attribute (`banger check` lists
+it). The point drawing never animates.
+
 | Attribute | Values | Default | Description |
 | --- | --- | --- | --- |
-| `step` | number | - | The step at which the first series appears; later series follow one step each. Without it all series show. |
+| `step` | number | - | The step at which the first series appears; later series follow one step each. Without it all series show. With `step-unit="point"`, the step at which the first bar appears. |
+| `step-unit` | `point` | - | `point` makes `step` reveal the bars of one bar series one at a time instead of whole series. |
+| `highlight-point` | string | - | A category name: that bar is highlighted after every bar has appeared, or from the start without `step`. |
 
 Slots:
 

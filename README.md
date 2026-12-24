@@ -165,7 +165,7 @@ With the skill, the agent agrees on the outline as a list of stops, writes `inde
 | `bang-path`, `bang-stop` | The order of camera stops: a frame, a `region` of it, one element (`focus`), or the `overview`. |
 | `bang-title`, `bang-text`, `bang-list` | Headings, paragraphs and lists, revealed step by step if you like. |
 | `bang-columns`, `bang-stack`, `bang-card` | Layout. |
-| `bang-stat`, `bang-chart`, `bang-image`, `bang-shape` | Big numbers, charts, images, arrows and marks. |
+| `bang-stat`, `bang-chart`, `bang-image`, `bang-shape` | Big numbers, charts, images, arrows and marks. A bar chart can show its bars one per step and then highlight one bar (`step-unit="point"`, `highlight-point`). |
 | `bang-code` | Code in the theme's colors, with the lines to look at moving step by step. |
 | `bang-free` | Free HTML, CSS and SVG for the figure no element can draw. |
 | `bang-pen` | A hand-drawn circle, underline or arrow laid over an element, placed by its id. |
