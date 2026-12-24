@@ -325,7 +325,10 @@ describe("components", () => {
       expect(near(outer(outlined(last)[0].box), fullBars[3])).toBe(true);
       expect(last.paths.some((p) => p.fill === colors[3])).toBe(false);
       expect(axisTexts(last, " h")).toEqual(axisTexts(full, " h"));
-      expect(shownLabels(last, " h")).toEqual(shownLabels(full, " h"));
+      const others = (state: PointState) => shownLabels(state, " h").filter((l) => l.text !== "8 h");
+      expect(others(last)).toEqual(others(full));
+      const height = (state: PointState) => shownLabels(state, " h").find((l) => l.text === "8 h")!.box[3];
+      expect(height(last)).toBeGreaterThan(height(full) * 1.4);
       expect(last.summary.description).toBe("A: 5, B: 0, D: -3, E: 8 (highlighted)");
 
       await go(page, 4, 4);
@@ -634,7 +637,7 @@ describe("components", () => {
             expect(bar, where).toHaveLength(1);
             const hollow = contrast(vars.signal, vars.ink) < 1.5;
             expect(same(bar[0].fill, hollow ? vars.paper : vars.signal), where).toBe(true);
-            expect(same(bar[0].stroke, vars.ink), where).toBe(true);
+            expect(same(bar[0].stroke, hollow ? vars.ink : vars.signal), where).toBe(true);
             if (tone === "accent") expect(hollow, where).toBe(true);
             expect(Math.max(contrast(bar[0].fill, vars.paper), contrast(bar[0].stroke, vars.paper)), where).toBeGreaterThanOrEqual(3);
             const label = state.texts.find((t) => t.text === text && t.shown);
@@ -642,6 +645,7 @@ describe("components", () => {
             const min = tone === "accent" ? 3 : 4.5;
             if (id === "out") {
               expect(contrast(label!.fill, vars.paper), where).toBeGreaterThanOrEqual(min);
+              expect(same(label!.fill, hollow ? vars.ink : vars.signal), where).toBe(true);
               continue;
             }
             const background = state.paths.find((p) => p.width !== 6 && p.shown && same(p.fill, bar[0].fill) && p.stroke === "none");

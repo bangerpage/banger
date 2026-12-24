@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyChartPointView, buildOption, labelColorsSet, unsupportedOptionKey, validateChartOption } from "./chart-impl.js";
+import { applyChartPointView, buildOption, authoredLabel, unsupportedOptionKey, validateChartOption } from "./chart-impl.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -62,7 +62,7 @@ describe("chart-impl", () => {
     });
     const draw = (visible: number, highlightIndex: number | null, option = author(), stepped = true) => {
       const merged = buildOption(option, env, host);
-      applyChartPointView(merged, { source, view: { visible, highlightIndex }, stepped }, host, labelColorsSet(option, highlightIndex));
+      applyChartPointView(merged, { source, view: { visible, highlightIndex }, stepped }, host, authoredLabel(option, highlightIndex));
       const series = (merged.series as Record<string, unknown>[])[0];
       return { merged, series, data: series.data as Record<string, unknown>[] };
     };
@@ -107,9 +107,9 @@ describe("chart-impl", () => {
     it("draws the highlight over the author colour and leaves the other bars alone", () => {
       stub();
       const { data } = draw(3, 2);
-      expect(data[2].itemStyle).toEqual({ color: "#C2330E", opacity: 1, borderColor: "#141414", borderWidth: 6, borderType: "solid" });
+      expect(data[2].itemStyle).toEqual({ color: "#C2330E", opacity: 1, borderColor: "#C2330E", borderWidth: 6, borderType: "solid" });
       expect(data[0].itemStyle).toBeUndefined();
-      expect(data[2].label).toBeUndefined();
+      expect(data[0].label).toBeUndefined();
     });
 
     it("draws a hollow bar where signal-text is too close to ink", () => {
@@ -130,6 +130,19 @@ describe("chart-impl", () => {
       const colored = author();
       colored.series[0].label = { show: true, color: "#ABCDEF" };
       expect(draw(3, 0, colored).data[0].label).toBeUndefined();
+    });
+
+    it("enlarges and colours an outside label of the highlight, except for what the author styled", () => {
+      stub();
+      const label = (extra: Record<string, unknown>) => {
+        const option = author();
+        option.series[0].label = { show: true, position: "top", ...extra };
+        return draw(3, 0, option).data[0].label;
+      };
+      expect(label({})).toEqual({ color: "#C2330E", fontSize: 44, fontWeight: 700 });
+      expect(label({ color: "#ABCDEF" })).toEqual({ fontSize: 44, fontWeight: 700 });
+      expect(label({ fontSize: 30 })).toEqual({ color: "#C2330E" });
+      expect(label({ fontSize: 30, color: "#ABCDEF" })).toBeUndefined();
     });
 
     it("keeps the bar background for a highlight shown from the start", () => {

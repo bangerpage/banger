@@ -39,6 +39,12 @@ export interface ChartPointRender {
   stepped: boolean;
 }
 
+/** Which parts of a bar's label the author styled; the highlight leaves those alone. */
+export interface AuthoredLabel {
+  colors: boolean;
+  font: boolean;
+}
+
 export interface ChartHandle {
   /** Resolves when drawing (and the animation, if enabled) is complete. With `points` it draws without animation. */
   render(option: Plain, env: ChartEnv, points?: ChartPointRender): Promise<void>;
@@ -122,10 +128,16 @@ export function buildOption(option: Plain, env: ChartEnv, host: Element): Plain 
 }
 
 /**
- * The highlighted bar's fill, outline and inside-label text colours. The fill is the theme's `signal-text`; where that
- * is too close to `ink` to tell apart (an accent frame), the bar is drawn hollow in `paper` with the `ink` outline.
+ * The highlighted bar's fill, outline and label text colours. The fill is the theme's `signal-text`; where that is too
+ * close to `ink` to tell apart (an accent frame), the bar is drawn hollow in `paper` with an `ink` outline. Elsewhere
+ * the outline has the colour of the fill, so a bar only a few pixels long still shows that colour.
  */
-export function chartHighlightColors(host: Element): { fill: string; border: string; insideLabel: string } {
+export function chartHighlightColors(host: Element): {
+  fill: string;
+  border: string;
+  insideLabel: string;
+  outsideLabel: string;
+} {
   const ink = resolveVar(host, "--bang-color-ink");
   const paper = resolveVar(host, "--bang-color-paper");
   const signal = resolveVar(host, "--bang-color-signal-text");
@@ -137,8 +149,11 @@ export function chartHighlightColors(host: Element): { fill: string; border: str
   const fillRgb = hollow ? paperRgb : signalRgb;
   let insideLabel = ink;
   if (fillRgb && inkRgb && paperRgb && contrastRatio(fillRgb, paperRgb) > contrastRatio(fillRgb, inkRgb)) insideLabel = paper;
-  return { fill, border: ink, insideLabel };
+  const border = hollow ? ink : signal;
+  return { fill, border, insideLabel, outsideLabel: border };
 }
+
+const HIGHLIGHT_LABEL_SIZE = 44;
 
 const HIDDEN_POINT = { itemStyle: { opacity: 0 }, label: { show: false }, labelLine: { show: false } };
 
@@ -153,10 +168,10 @@ const isInsideLabel = (position: unknown) =>
 /**
  * Turns the merged option of a single bar series into the point drawing: every value stays (so the axes, bar widths and
  * label places match the full chart), the bars not shown yet are transparent with no label, and the highlighted bar
- * gets the highlight fill and outline. `labelColorsSet` is whether the author gave the highlighted bar's label a
- * `color` or `backgroundColor`, read before `buildOption` filled the defaults.
+ * gets the highlight fill, outline and label. `authored` is what the author set on the highlighted bar's label, read
+ * before `buildOption` filled the defaults.
  */
-export function applyChartPointView(merged: Plain, points: ChartPointRender, host: Element, labelColorsSet: boolean): void {
+export function applyChartPointView(merged: Plain, points: ChartPointRender, host: Element, authored: AuthoredLabel): void {
   const { source, view, stepped } = points;
   merged.animation = false;
   const series = asList(merged.series)[0];
@@ -187,21 +202,26 @@ export function applyChartPointView(merged: Plain, points: ChartPointRender, hos
       overlay(item, "itemStyle", { color: colors.fill, opacity: 1, borderColor: colors.border, borderWidth: 6, borderType: "solid" });
       const itemLabel = isPlain(item.label) ? item.label : {};
       const position = itemLabel.position ?? seriesLabel.position;
-      if (!labelColorsSet && isInsideLabel(position)) {
-        overlay(item, "label", { color: colors.insideLabel, backgroundColor: colors.fill });
+      if (isInsideLabel(position)) {
+        if (!authored.colors) overlay(item, "label", { color: colors.insideLabel, backgroundColor: colors.fill });
+      } else {
+        // A short bar has little room for colour, so the number beside it carries the highlight too.
+        if (!authored.colors) overlay(item, "label", { color: colors.outsideLabel });
+        if (!authored.font) overlay(item, "label", { fontSize: HIGHLIGHT_LABEL_SIZE, fontWeight: 700 });
       }
     }
     return item;
   });
 }
 
-/** Whether the author set a text or background colour on the label of the series or of the data item at `index`. */
-export function labelColorsSet(option: Plain, index: number | null): boolean {
+/** What the author set on the label of the series or of the data item at `index`. */
+export function authoredLabel(option: Plain, index: number | null): AuthoredLabel {
   const series = asList(option.series)[0];
-  if (!series || index === null) return false;
-  const has = (label: unknown) => isPlain(label) && (label.color !== undefined || label.backgroundColor !== undefined);
+  if (!series || index === null) return { colors: false, font: false };
   const item = Array.isArray(series.data) ? series.data[index] : undefined;
-  return has(series.label) || (isPlain(item) && has(item.label));
+  const labels = [series.label, isPlain(item) ? item.label : undefined].filter(isPlain);
+  const has = (...keys: string[]) => labels.some((label) => keys.some((key) => label[key] !== undefined));
+  return { colors: has("color", "backgroundColor"), font: has("fontSize", "fontWeight") };
 }
 
 /** Creates an SVG chart in its own box inside `el`, waiting for the fonts the option's text needs before the first draw. */
@@ -220,7 +240,7 @@ export async function createChart(el: HTMLElement, text: string): Promise<ChartH
         return Promise.reject(error);
       }
       const merged = buildOption(option, env, el);
-      if (points) applyChartPointView(merged, points, el, labelColorsSet(option, points.view.highlightIndex));
+      if (points) applyChartPointView(merged, points, el, authoredLabel(option, points.view.highlightIndex));
       return new Promise<void>((resolve) => {
         if (merged.animation === false) {
           chart.setOption(merged, true);

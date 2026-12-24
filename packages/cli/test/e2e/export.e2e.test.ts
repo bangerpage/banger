@@ -422,7 +422,7 @@ describe("check", () => {
       const final = await readFile(join(last, "stop-001-step-005.png"));
       const same = await snapshotsMatch(final, await readFile(join(all, "stop-001-step-005.png")));
       expect(same.match, `${lang}: ${same.differing} of ${same.total} pixels differ`).toBe(true);
-      // The highlight changes one short bar: its fill and a 6px outline around it.
+      // The highlight changes one short bar and the number above it.
       const before = await snapshotsMatch(final, await readFile(join(all, "stop-001-step-004.png")), { maxRatio: 0 });
       expect(before.differing, lang).toBeGreaterThan(500);
     }
