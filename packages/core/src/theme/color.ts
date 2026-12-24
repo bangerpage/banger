@@ -76,3 +76,23 @@ export function shiftUntil(from: Rgb, toward: Rgb, against: Rgb[], min: number):
   }
   return toward;
 }
+
+/**
+ * How far apart two colours are in hue and saturation alone, as the distance on the a/b plane of OKLab: 0 between greys,
+ * about 0.15 between a clear yellow and white. The luminance contrast of such a pair can be near 1.
+ */
+export function chromaDistance(x: Rgb, y: Rgb): number {
+  const ab = ({ r, g, b }: Rgb) => {
+    const [lr, lg, lb] = [r, g, b].map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+    const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+    const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+    return [1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  };
+  const [xa, xb] = ab(x);
+  const [ya, yb] = ab(y);
+  return Math.hypot(xa - ya, xb - yb);
+}

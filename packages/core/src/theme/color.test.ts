@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apcaContrast, contrastRatio, mix, parseHex, relativeLuminance, shiftUntil, toHex } from "./color.js";
+import { apcaContrast, chromaDistance, contrastRatio, mix, parseHex, relativeLuminance, shiftUntil, toHex } from "./color.js";
 
 const rgb = (hex: string) => {
   const parsed = parseHex(hex);
@@ -79,5 +79,13 @@ describe("apcaContrast", () => {
 
   it("reads white on the default signal orange better than near-black", () => {
     expect(Math.abs(apcaContrast(rgb("#FFFFFF"), rgb("#FF4A1C")))).toBeGreaterThan(Math.abs(apcaContrast(rgb("#141414"), rgb("#FF4A1C"))));
+  });
+});
+
+describe("chromaDistance", () => {
+  it("separates hues of the same lightness and ignores lightness between greys", () => {
+    expect(chromaDistance(rgb("#F6C945"), rgb("#F2F5FA"))).toBeGreaterThan(0.1);
+    expect(chromaDistance(rgb("#000000"), rgb("#FFFFFF"))).toBeCloseTo(0, 3);
+    expect(chromaDistance(rgb("#3B2F2F"), rgb("#141413"))).toBeLessThan(0.1);
   });
 });

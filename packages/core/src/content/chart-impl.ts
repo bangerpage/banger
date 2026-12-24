@@ -3,7 +3,7 @@ import { DatasetComponent, GridComponent, LegendComponent, TitleComponent } from
 import * as echarts from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { loadFonts } from "../base-style.js";
-import { contrastRatio, parseHex } from "../theme/color.js";
+import { chromaDistance, contrastRatio, parseHex } from "../theme/color.js";
 import type { ChartPointSource, ChartPointView } from "./chart-points.js";
 
 echarts.use([
@@ -128,8 +128,8 @@ export function buildOption(option: Plain, env: ChartEnv, host: Element): Plain 
 }
 
 /**
- * The highlighted bar's fill, outline and label text colours. The fill is the theme's `signal-text`; where that is too
- * close to `ink` to tell apart (an accent frame), the bar is drawn hollow in `paper` with an `ink` outline. Elsewhere
+ * The highlighted bar's fill, outline and label text colours. The fill is the theme's `signal-text`; where that is
+ * close to `ink` in both lightness and hue (an accent frame), the bar is drawn hollow in `paper` with an `ink` outline. Elsewhere
  * the outline has the colour of the fill, so a bar only a few pixels long still shows that colour.
  */
 export function chartHighlightColors(host: Element): {
@@ -144,7 +144,8 @@ export function chartHighlightColors(host: Element): {
   const inkRgb = parseHex(ink);
   const paperRgb = parseHex(paper);
   const signalRgb = parseHex(signal);
-  const hollow = inkRgb !== null && signalRgb !== null && contrastRatio(signalRgb, inkRgb) < 1.5;
+  const hollow =
+    inkRgb !== null && signalRgb !== null && contrastRatio(signalRgb, inkRgb) < 1.5 && chromaDistance(signalRgb, inkRgb) < 0.1;
   const fill = hollow ? paper : signal;
   const fillRgb = hollow ? paperRgb : signalRgb;
   let insideLabel = ink;

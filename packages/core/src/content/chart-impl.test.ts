@@ -118,6 +118,12 @@ describe("chart-impl", () => {
       expect(data[0].itemStyle).toMatchObject({ color: "#FF4A1C", borderColor: "#FFFFFF" });
     });
 
+    it("fills the bar where signal-text is as light as ink but another hue", () => {
+      stub({ "--bang-color-ink": "#F2F5FA", "--bang-color-paper": "#0F1B2D", "--bang-color-signal-text": "#F6C945" });
+      const { data } = draw(3, 0);
+      expect(data[0].itemStyle).toMatchObject({ color: "#F6C945", borderColor: "#F6C945" });
+    });
+
     it("gives an inside label of the highlight a background and the readable text colour unless the author set one", () => {
       stub();
       const inside = author();
