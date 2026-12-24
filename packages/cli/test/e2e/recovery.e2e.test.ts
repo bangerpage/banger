@@ -42,12 +42,23 @@ afterAll(async () => {
   await rm(work, { recursive: true, force: true });
 });
 
+/**
+ * On a loaded machine (the core e2e taking screenshots at the same time) several fsyncs in a row can outlast the CLI's 5 s
+ * lock wait. That timeout is the CLI's designed answer, not a lost record, so only that exit is retried.
+ */
+async function retryLockWait(run: () => ReturnType<typeof runBin>): ReturnType<typeof runBin> {
+  for (let attempt = 1; ; attempt++) {
+    const result = await run();
+    if (result.code === 0 || attempt === 3 || !result.stderr.includes("another banger process is changing")) return result;
+  }
+}
+
 describe("recovery e2e", () => {
   it("keeps every profile when several logins run at once (AC-RC-15)", async () => {
     const config = join(work, "config-login");
     const names = Array.from({ length: 8 }, (_, i) => `p${i}`);
     const results = await Promise.all(
-      names.map((name) => runBin(["login", "--profile", name, "--token", `bgr_${name}`], { env: { BANGER_HOST: host, XDG_CONFIG_HOME: config } })),
+      names.map((name) => retryLockWait(() => runBin(["login", "--profile", name, "--token", `bgr_${name}`], { env: { BANGER_HOST: host, XDG_CONFIG_HOME: config } }))),
     );
     for (const result of results) expect(result.code, result.stderr).toBe(0);
     const saved = JSON.parse(await readFile(join(config, "banger", "credentials.json"), "utf8")) as { hosts: Record<string, { profiles: Record<string, unknown> }> };
@@ -61,7 +72,9 @@ describe("recovery e2e", () => {
     const config = join(work, "config-publish");
     const names = Array.from({ length: 6 }, (_, i) => `acct${i}`);
     const results = await Promise.all(
-      names.map((name) => runBin(["publish", dir, "--skip-check"], { env: { BANGER_HOST: host, XDG_CONFIG_HOME: config, BANGER_TOKEN: `bgr_${name}` } })),
+      names.map((name) =>
+        retryLockWait(() => runBin(["publish", dir, "--skip-check"], { env: { BANGER_HOST: host, XDG_CONFIG_HOME: config, BANGER_TOKEN: `bgr_${name}` } })),
+      ),
     );
     for (const result of results) expect(result.code, result.stderr).toBe(0);
     const state = JSON.parse(await readFile(join(dir, ".banger", "deck.json"), "utf8")) as { decks: Record<string, { accounts: Record<string, unknown> }>; pending?: unknown };

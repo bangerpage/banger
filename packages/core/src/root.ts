@@ -39,9 +39,12 @@ import { canonicalLanguage, inLanguage, nextLanguage, parseLanguages, resolveLan
 import { newSyncId, openPresenter, PresenterSync, renderPresenter, syncIdOf } from "./presenter.js";
 import { parsePresenterStatus, type PresenterStatus } from "./presenter-status.js";
 import { collectReady, type ReadyReport } from "./ready.js";
+import { readRoadmap, roadmapWarnings, type BangRoadmap } from "./content/roadmap.js";
+import { inRoadmapSkip, isRoadmapPart, isRoadmapStructure } from "./content/roadmap-parts.js";
 import {
   clamp,
   frameStep,
+  frameWindowSource,
   next,
   parseAt,
   parseHash,
@@ -523,6 +526,16 @@ export class BangRoot extends BangElement {
   private themeKey: string | null = null;
   private themeVars: string[] = [];
   private themeWarnings: string[] = [];
+  /** The `bang-stop` element of each stop in `path`, in the same order. */
+  private stopEls: Element[] = [];
+  /** Stops whose `window` cannot apply (an overview, an unknown frame, a frame without a roadmap); rebuilt with the path. */
+  private pathWarnings: string[] = [];
+  /** Frames whose stops provide fewer steps than the content needs; rebuilt with the path from the current roadmap models. */
+  private shortSteps: string[] = [];
+  /** How the windows shown now resolved; replaced on every step change. */
+  private windowWarnings: string[] = [];
+  /** Roadmap diagnostics already printed by this root, so the console shows each once. */
+  private printed = new Set<string>();
 
   private readonly onKeydown = (event: KeyboardEvent) => this.handleKey(event);
   private swipeStart: { id: number; mouse: boolean; x: number; y: number; at: number } | null = null;
@@ -994,7 +1007,7 @@ export class BangRoot extends BangElement {
     const stops = this.path.stops;
     for (let i = 1; i < stops.length; i++) {
       const [a, b] = [stops[i - 1], stops[i]];
-      if (a.kind !== b.kind || a.frame !== b.frame || a.focus !== b.focus || a.steps !== b.steps) continue;
+      if (a.kind !== b.kind || a.frame !== b.frame || a.focus !== b.focus || a.steps !== b.steps || a.window !== b.window) continue;
       if (a.region && b.region && JSON.stringify(a.region) !== JSON.stringify(b.region)) continue;
       const where = a.frame ? ` on frame "${a.frame}"` : "";
       out.push(
@@ -1019,6 +1032,9 @@ export class BangRoot extends BangElement {
     this.zeroDuration("--bang-duration-fast", this.mode === "export" || this.reducedMotion || authorNone);
     // Export and presenter capture must not catch the focus-spotlight fade (it uses the slow token) mid-way.
     this.zeroDuration("--bang-duration-slow", authorNone || this.mode !== "live");
+    // Turning the roadmap transitions off also cancels a move that is running, which a 0s duration would not.
+    if (authorNone || this.mode !== "live" || this.reducedMotion) this.style.setProperty("--bang-roadmap-transition", "none");
+    else this.style.removeProperty("--bang-roadmap-transition");
   }
 
   /**
@@ -1099,7 +1115,7 @@ export class BangRoot extends BangElement {
       el.removeAttribute("data-bang-spot");
     }
     this.spotted = [];
-    const frameEls = [...this.querySelectorAll<HTMLElement & { currentStep?: number }>("bang-frame")];
+    const frameEls = [...this.querySelectorAll<HTMLElement & { currentStep?: number }>("bang-frame")].filter((el) => !inRoadmapSkip(el));
     const seen = new Set<string>();
     const entries: {
       id: string;
@@ -1151,12 +1167,15 @@ export class BangRoot extends BangElement {
     const stops: StopModel[] = [];
     const notes: string[] = [];
     const stepped = new Set<string>();
-    for (const el of this.querySelectorAll("bang-path > bang-stop")) {
+    const stopEls = [...this.querySelectorAll("bang-path > bang-stop")].filter((el) => !inRoadmapSkip(el));
+    const pathWarnings: string[] = [];
+    stopEls.forEach((el, index) => {
       const read = readStop(el, this.currentLanguage);
       let stop = read.stop;
+      const where = `${selectorOf(el)} (stop ${index + 1})`;
       if (read.auto && stop.kind !== "overview") {
         const frame = this.frames.find((f) => f.id === stop.frame);
-        if (frame && !stepped.has(frame.id)) stop = { ...stop, steps: stepsNeeded(frame.el) };
+        if (frame && !stepped.has(frame.id)) stop = { ...stop, steps: stepsNeeded(frame.el, this.currentLanguage) };
       }
       if (stop.kind !== "overview" && stop.frame) stepped.add(stop.frame);
       if (stop.kind !== "overview" && !(stop.frame && seen.has(stop.frame))) {
@@ -1164,13 +1183,25 @@ export class BangRoot extends BangElement {
           `stopframe|${stop.frame}`,
           `[banger] <bang-stop frame="${stop.frame}"> does not match any bang-frame; treated as overview`,
         );
+        if (stop.window !== undefined) pathWarnings.push(`${where}: window has no effect because the stop is treated as overview; it is ignored`);
         stop = { kind: "overview", steps: stop.steps, ...(stop.motion ? { motion: stop.motion } : {}) };
+      } else if (stop.kind === "overview" && stop.window !== undefined) {
+        pathWarnings.push(`${where}: window has no effect on an overview stop; it is ignored`);
+        const { window: _ignored, ...rest } = stop;
+        stop = rest;
+      } else if (stop.kind !== "overview" && stop.window !== undefined) {
+        const frame = this.frames.find((f) => f.id === stop.frame);
+        if (frame && this.roadmapsOf(frame).length === 0) {
+          pathWarnings.push(`${where}: window has no effect because frame "${frame.id}" has no bang-roadmap; it is ignored`);
+        }
       }
       stops.push(stop);
       notes.push(read.notes);
-    }
+    });
     this.path = { stops };
     this.notes = notes;
+    this.stopEls = stopEls;
+    this.pathWarnings = pathWarnings;
     this.firstStop = new Map();
     stops.forEach((stop, i) => {
       if (stop.kind !== "overview" && stop.frame && !this.firstStop.has(stop.frame)) this.firstStop.set(stop.frame, i);
@@ -1186,20 +1217,35 @@ export class BangRoot extends BangElement {
     this.warnShortSteps();
   }
 
+  /** Kept per root and rebuilt with the path: whether a step is short depends on the roadmap lanes and plans drawn now. */
   private warnShortSteps(): void {
+    const out: string[] = [];
     for (const f of this.frames) {
       if (f.id.startsWith("\0")) continue;
       const provided = this.path.stops.filter((s) => s.kind !== "overview" && s.frame === f.id).map((s) => s.steps);
       if (provided.length === 0) continue;
       const max = Math.max(...provided);
-      const needed = stepsNeeded(f.el);
-      if (needed > max) {
-        warnOnce(
-          `steps|${f.id}|${needed}|${max}`,
-          `[banger] frame "${f.id}" needs ${needed} steps but its stops provide at most ${max}`,
-        );
-      }
+      const needed = stepsNeeded(f.el, this.currentLanguage);
+      if (needed > max) out.push(`frame "${f.id}" needs ${needed} steps but its stops provide at most ${max}`);
     }
+    this.shortSteps = out;
+    for (const text of out) this.printOnce(`steps|${text}`, text);
+    for (const text of this.pathWarnings) this.printOnce(`path|${text}`, text);
+    for (const text of roadmapWarnings(this)) this.printOnce(`roadmap|${this.currentLanguage}|${text}`, text);
+  }
+
+  /** Prints a roadmap diagnostic of this root once; `ready()` collects the current ones itself. */
+  private printOnce(key: string, text: string): void {
+    if (this.printed.has(key)) return;
+    this.printed.add(key);
+    console.warn(`[banger] ${text}`);
+  }
+
+  /** The roadmaps a frame draws itself (not those of child frames or of other languages). */
+  private roadmapsOf(frame: FrameEntry): BangRoadmap[] {
+    return [...frame.el.querySelectorAll<BangRoadmap>("bang-roadmap")].filter(
+      (r) => r.closest("bang-frame") === frame.el && inLanguage(r) && !inRoadmapSkip(r) && typeof r.applyWindow === "function",
+    );
   }
 
   private hashState(): BangState {
@@ -1240,6 +1286,8 @@ export class BangRoot extends BangElement {
     const entry = this.frames.find((f) => f.id === frameId);
     if (!entry) return null;
     const found = findInFrame(entry.el, id, { intoChildren: true });
+    // roadmapWarnings explains a focus on a lane, a plan or a period; the camera shows the whole frame.
+    if (found.kind === "ok" && isRoadmapPart(found.el)) return null;
     const target = found.kind === "ok" ? found.el : null;
     if (!target) {
       warnOnce(`focus|${frameId}|${id}`, `[banger] <bang-stop focus="${id}"> does not match an element inside frame "${frameId}"; showing the whole frame`);
@@ -1382,22 +1430,61 @@ export class BangRoot extends BangElement {
       f.el.toggleAttribute("data-bang-fog", fog && (this.revealStop.get(f.id) ?? -1) > this.current.stop);
       const step = frameStep(f.id, this.current, this.path);
       f.el.currentStep = step;
-      for (const el of f.el.querySelectorAll("[data-step]")) {
+      // A lane or plan whose data-step or data-lit was removed or made invalid loses the mark the earlier steps left.
+      for (const el of f.el.querySelectorAll("bang-lane, bang-plan, bang-period")) {
         if (el.closest("bang-frame") !== f.el) continue;
+        if (el.localName === "bang-period" || !Number.isFinite(Number(el.getAttribute("data-step") ?? "x"))) el.removeAttribute("data-bang-hidden");
+        if (el.localName === "bang-period" || parseLit(el.getAttribute("data-lit")) === null) el.removeAttribute("data-bang-faded");
+      }
+      const skipped = (el: Element) => el.closest("bang-frame") !== f.el || el.localName === "bang-period" || inRoadmapSkip(el);
+      for (const el of f.el.querySelectorAll("[data-step]")) {
+        if (skipped(el)) continue;
         const n = Number(el.getAttribute("data-step"));
         if (Number.isFinite(n)) el.toggleAttribute("data-bang-hidden", step < n);
       }
       for (const el of f.el.querySelectorAll("[data-lit]")) {
-        if (el.closest("bang-frame") !== f.el) continue;
+        if (skipped(el)) continue;
         const range = parseLit(el.getAttribute("data-lit"));
         el.toggleAttribute("data-bang-faded", range !== null && !isLit(range, step));
       }
       for (const el of f.el.querySelectorAll("[step]")) {
-        if (el.closest("bang-frame") !== f.el) continue;
+        if (skipped(el)) continue;
         if ("frameStep" in el) (el as StepAware).frameStep = step;
       }
     }
+    this.applyWindows();
     this.applySpotlight();
+  }
+
+  /** Gives each frame's roadmaps the window of the stop that supplies it, and keeps how those windows resolved for `ready()`. */
+  private applyWindows(): void {
+    const out: string[] = [];
+    const language = this.currentLanguage;
+    for (const f of this.frames) {
+      const roadmaps = this.roadmapsOf(f);
+      if (roadmaps.length === 0) continue;
+      const source = frameWindowSource(f.id, this.current, this.path);
+      const raw = source?.window;
+      const results = roadmaps.map((r) => ({ r, w: r.applyWindow(raw, language) }));
+      if (!source || raw === undefined) continue;
+      const stopEl = this.stopEls[source.stopIndex];
+      const where = `${stopEl ? selectorOf(stopEl) : "bang-stop"} (stop ${source.stopIndex + 1})`;
+      const report = (key: string, text: string) => {
+        out.push(text);
+        this.printOnce(`window|${source.stopIndex}|${language}|${key}`, text);
+      };
+      const valid = results.filter((x) => x.w !== null);
+      if (valid.length > 0 && valid.every((x) => x.w?.issue === "unknown-period")) {
+        report("unknown", `${where}: window does not name a bang-period of a roadmap in frame "${f.id}" and is not a unit; the whole range is shown`);
+      }
+      for (const { r, w } of valid) {
+        const sel = selectorOf(r);
+        if (w?.issue === "invalid") report(`invalid|${sel}`, `${where}: window is not a unit, two units joined by /, or a bang-period id of ${sel}, or its end is before its start; the whole range is shown`);
+        else if (w?.issue === "outside") report(`outside|${sel}`, `${where}: window lies outside the from and to of ${sel}; the whole range is shown`);
+        else if (w?.issue === "clipped") report(`clipped|${sel}`, `${where}: window reaches outside the from and to of ${sel}; only the part inside is shown`);
+      }
+    }
+    this.windowWarnings = out;
   }
 
   /** On a focus stop, fades every top-level frame but the one holding the stop and, inside it, everything off the path from it to the focused element (the frames on that path stay). */
@@ -1554,10 +1641,24 @@ export class BangRoot extends BangElement {
     // A label fit queued by a resize or a font load may not have run yet, so fit every set of labels on the final layout.
     const groups = new Map(this.frames.map((f) => [f.el.parentElement, f.el] as const));
     for (const el of groups.values()) (el as { fitLabel?: () => void }).fitLabel?.();
+    const roadmaps = this.frames.flatMap((f) => this.roadmapsOf(f));
+    // A step or a window changed while waiting draws again; measure the latest drawing.
+    await Promise.all(roadmaps.map((r) => r.updateComplete));
+    for (const r of roadmaps) r.fitLabels();
+    await Promise.all(roadmaps.map((r) => r.updateComplete));
     await this.measurePens();
     this.refreshPose();
     const diagnostics = this.seenDiagnostics();
-    const warnings = new Set([...report.warnings, ...frameOverflowWarnings(this.frames), ...bubbleWarnings(this)]);
+    const warnings = new Set([
+      ...report.warnings,
+      ...frameOverflowWarnings(this.frames),
+      ...bubbleWarnings(this),
+      ...roadmapWarnings(this),
+      ...this.pathWarnings,
+      ...this.shortSteps,
+      ...this.windowWarnings,
+      ...roadmaps.flatMap((r) => r.layoutWarnings()),
+    ]);
     for (const d of diagnostics) if (d.severity === "warning") warnings.add(d.message);
     return { ...report, warnings: [...warnings], diagnostics };
   }
@@ -1724,10 +1825,17 @@ const topOf = (entry: FrameEntry): FrameEntry => (entry.parent ? topOf(entry.par
 
 const depthOf = (entry: FrameEntry): number => (entry.parent ? depthOf(entry.parent) + 1 : 0);
 
-function stepsNeeded(frame: Element): number {
+/** Counts only the lanes and plans the current roadmap models draw, and nothing in a branch a roadmap leaves undrawn. */
+function stepsNeeded(frame: Element, language: string): number {
+  const adopted = new Set<Element>();
+  for (const roadmap of frame.querySelectorAll("bang-roadmap")) {
+    if (roadmap.closest("bang-frame") !== frame || !inLanguage(roadmap) || inRoadmapSkip(roadmap)) continue;
+    for (const el of readRoadmap(roadmap, language).adopted) adopted.add(el);
+  }
   let needed = 0;
   for (const el of frame.querySelectorAll("*")) {
     if (!inLanguage(el) || el.closest("bang-frame") !== frame) continue;
+    if (isRoadmapStructure(el) ? !adopted.has(el) : inRoadmapSkip(el)) continue;
     const data = Number(el.getAttribute("data-step"));
     if (el.hasAttribute("data-step") && Number.isFinite(data)) needed = Math.max(needed, data);
     const lit = parseLit(el.getAttribute("data-lit"));

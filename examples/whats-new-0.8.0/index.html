@@ -12,8 +12,8 @@
     <bang-stack gap="l">
       <bang-text size="xl">Banger</bang-text>
       <bang-title size="4xl">0.8.0</bang-title>
-      <bang-text size="l" lang="ja">棒を 1 本ずつ出して、最後に 1 本を指す</bang-text>
-      <bang-text size="l" lang="en">Show the bars one at a time, then point at one</bang-text>
+      <bang-text size="l" lang="ja">棒は 1 本ずつ出し、計画は期間に寄って話す</bang-text>
+      <bang-text size="l" lang="en">Bars one at a time, and plans that zoom to a period</bang-text>
     </bang-stack>
   </bang-frame>
 
@@ -46,14 +46,83 @@
     </bang-text>
   </bang-frame>
 
+  <bang-frame id="roadmap" at="2,0">
+    <bang-title>
+      <span lang="ja">2027 年の計画</span>
+      <span lang="en">The 2027 plan</span>
+    </bang-title>
+    <bang-roadmap from="2027-01" to="2027-12">
+      <bang-lane label="プロダクト" label-en="Product">
+        <bang-plan from="2027-01" to="2027-03" label="土台" label-en="Foundation">
+          <bang-plan from="2027-01-01" to="2027-02-06" label="設計" label-en="Design"></bang-plan>
+          <bang-plan from="2027-01-25" to="2027-03-18" label="認証と課金" label-en="Sign-in and billing"></bang-plan>
+          <bang-plan from="2027-03" to="2027-03" label="社内で試用" label-en="Internal trial"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-04" to="2027-06" label="ベータ版" label-en="Beta">
+          <bang-plan from="2027-04-01" to="2027-05-12" label="招待制で公開" label-en="Invite-only launch"></bang-plan>
+          <bang-plan from="2027-05-01" to="2027-06-15" label="速度の改善" label-en="Speed work"></bang-plan>
+          <bang-plan from="2027-06" to="2027-06" label="料金の検証" label-en="Pricing test"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-07" to="2027-12" label="正式版と拡張" label-en="Release and growth">
+          <bang-plan from="2027-07-01" to="2027-08-15" label="正式公開" label-en="Public release"></bang-plan>
+          <bang-plan from="2027-08" to="2027-09" label="外部との連携" label-en="Integrations"></bang-plan>
+          <bang-plan from="2027-10" to="2027-12" label="海外対応" label-en="Going abroad"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="営業" label-en="Sales">
+        <bang-plan from="2027-02" to="2027-05" label="先行の 10 社" label-en="First 10 customers">
+          <bang-plan from="2027-02-01" to="2027-03-06" label="候補を選ぶ" label-en="Pick candidates"></bang-plan>
+          <bang-plan from="2027-03-01" to="2027-04-12" label="個別の聞き取り" label-en="Interviews"></bang-plan>
+          <bang-plan from="2027-04-13" to="2027-05-31" label="試用の支援" label-en="Trial support"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-06" to="2027-12" label="販売を広げる" label-en="Wider sales">
+          <bang-plan from="2027-06-01" to="2027-07-18" label="事例の公開" label-en="Case studies"></bang-plan>
+          <bang-plan from="2027-07-16" to="2027-09-30" label="代理店の開拓" label-en="Resellers"></bang-plan>
+          <bang-plan from="2027-10" to="2027-12" label="大手への提案" label-en="Large accounts"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+      <bang-lane label="採用" label-en="Hiring">
+        <bang-plan from="2027-01" to="2027-04" label="開発 3 人" label-en="3 engineers">
+          <bang-plan from="2027-01-01" to="2027-02-14" label="募集を出す" label-en="Post the jobs"></bang-plan>
+          <bang-plan from="2027-02-07" to="2027-03-31" label="面接" label-en="Interviews"></bang-plan>
+          <bang-plan from="2027-04" to="2027-04" label="入社と研修" label-en="Onboarding"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2027-05" to="2027-09" label="営業と支援 4 人" label-en="4 in sales and support">
+          <bang-plan from="2027-05" to="2027-06" label="営業 2 人" label-en="2 in sales"></bang-plan>
+          <bang-plan from="2027-07" to="2027-09" label="支援 2 人" label-en="2 in support"></bang-plan>
+        </bang-plan>
+      </bang-lane>
+    </bang-roadmap>
+  </bang-frame>
+
   <bang-path>
     <bang-stop frame="cover">
-      <bang-notes lang="ja">0.8.0 では、bang-chart の棒を 1 本ずつ出して、全部そろったあとで 1 本を強調できます。</bang-notes>
-      <bang-notes lang="en">In 0.8.0, bang-chart can show the bars one at a time and, once they are all there, highlight one.</bang-notes>
+      <bang-notes lang="ja">0.8.0 では、bang-chart の棒を 1 本ずつ出して、全部そろったあとで 1 本を強調できます。もう 1 つ、計画の時間の軸だけを伸び縮みさせる bang-roadmap が入りました。</bang-notes>
+      <bang-notes lang="en">In 0.8.0, bang-chart can show the bars one at a time and, once they are all there, highlight one. There is also bang-roadmap, which stretches only the time axis of a plan.</bang-notes>
     </bang-stop>
     <bang-stop frame="chart-points">
       <bang-notes lang="ja">step="1" と step-unit="point" で、ステップごとに棒が 1 本ずつ増えます。軸の目盛りは最初から最後まで変わりません。4 本そろった次のステップで、highlight-point に書いた「2025年」の棒が強調の色になり、上の数字も大きくなります。停止点の steps は書いていないので、強調まで自動で進みます。</bang-notes>
       <bang-notes lang="en">With step="1" and step-unit="point", each step adds one bar, and the axis stays the same from the first step to the last. On the step after the fourth bar, the bar named by highlight-point, "2025", turns the highlight color and its number grows. The stop has no steps, so it runs to the highlight by itself.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="roadmap">
+      <bang-notes lang="ja">0.8.0 のもう 1 つは bang-roadmap です。まず 2027 年の全体を見せます。行は 3 つで、大まかな予定だけが太い帯で並びます。</bang-notes>
+      <bang-notes lang="en">The other part of 0.8.0 is bang-roadmap. First the whole of 2027: three lanes, with only the broad plans as thick bands.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="roadmap" window="2027-Q1">
+      <bang-notes lang="ja">停止点に window="2027-Q1" と書くと、時間の軸だけが第 1 四半期まで伸びます。行の名前と文字の大きさはそのままで、期間が全体の半分以下になったので、月の目盛りと細かな予定が出ます。</bang-notes>
+      <bang-notes lang="en">With window="2027-Q1" on the stop, only the time axis stretches to the first quarter. The lane names and the text size stay, and because the window is at most half of the year, the months and the detailed plans appear.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="roadmap" window="2027-Q2">
+      <bang-notes lang="ja">次の四半期へは、帯と区切り線と見出しが一緒に横へ滑ります。</bang-notes>
+      <bang-notes lang="en">To the next quarter, the bands, the lines and the headings slide sideways together.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="roadmap" window="2027-Q2/2027-Q3">
+      <bang-notes lang="ja">window="2027-Q2/2027-Q3" のように 2 つの単位を / でつなぐと、両端を含む期間になります。ちょうど半年なので、詳細は出たままです。</bang-notes>
+      <bang-notes lang="en">Two units joined by a slash, such as window="2027-Q2/2027-Q3", include both ends. It is exactly half a year, so the details stay open.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="roadmap">
+      <bang-notes lang="ja">window を書かない停止点で全体に戻ります。詳細は畳まれ、大まかな予定の帯が行の高さいっぱいに戻ります。</bang-notes>
+      <bang-notes lang="en">A stop without window goes back to the whole year. The details fold away and the broad bands fill the lanes again.</bang-notes>
     </bang-stop>
     <bang-stop overview></bang-stop>
   </bang-path>

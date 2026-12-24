@@ -59,3 +59,20 @@ describe("readStop motion", () => {
     warn.mockRestore();
   });
 });
+
+describe("readStop window", () => {
+  it("keeps the optional trimmed roadmap window on each stop kind", () => {
+    const attrs: Record<string, string>[] = [
+      { overview: "", window: " 2028-Q1 " },
+      { frame: "a", focus: "x", window: "2028-Q1" },
+      { frame: "a", region: "0,0,0.5,0.5", window: "2028-Q2 / 2028-Q3" },
+      { frame: "a", window: "build" },
+    ];
+    const stops = attrs.map((a) => readStop(fake(a, [])).stop);
+    expect(stops.map((s) => s.kind)).toEqual(["overview", "focus", "region", "frame"]);
+    expect(stops.map((s) => s.window)).toEqual(["2028-Q1", "2028-Q1", "2028-Q2 / 2028-Q3", "build"]);
+    expect("window" in readStop(fake({ frame: "a" }, [])).stop).toBe(false);
+    expect(readStop(fake({ frame: "a", window: "  " }, [])).stop.window).toBe("");
+    expect(readStop(fake({ frame: "a", window: "" }, [])).stop.window).toBe("");
+  });
+});

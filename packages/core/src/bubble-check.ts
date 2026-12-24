@@ -5,6 +5,7 @@ import { OVERFLOW_TOLERANCE_PX, overflowOf } from "./free-check.js";
 import { inLanguage } from "./language.js";
 import { revealStep } from "./pen-check.js";
 import { findInFrame } from "./pen-target.js";
+import { isRoadmapPart } from "./content/roadmap-parts.js";
 
 /** Mistakes in how each `bang-bubble` is placed or aimed. Call after the balloons are measured. Reads only; never changes the DOM. */
 export function bubbleWarnings(root: Element): string[] {
@@ -45,7 +46,9 @@ export function bubbleWarnings(root: Element): string[] {
     const found = findInFrame(frame, id, { skip: bubble });
     const name = frame.id || selectorOf(frame);
     if (found.kind === "missing") out.push(`${sel}: from="${id}" does not match any element in frame "${name}"; the balloon has no tail`);
-    else if (found.kind === "in-child") {
+    else if (found.kind === "ok" && isRoadmapPart(found.el)) {
+      out.push(`${sel}: from="${id}" is a lane, plan or period of a bang-roadmap, which a balloon cannot point at, so it has no tail; give the bang-roadmap an id and point at it instead`);
+    } else if (found.kind === "in-child") {
       out.push(`${sel}: from="${id}" is inside the child frame "${found.child.id || selectorOf(found.child)}"; put the bang-bubble inside that frame`);
     } else {
       const step = revealStep(bubble, frame);

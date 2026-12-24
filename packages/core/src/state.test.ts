@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   clamp,
   frameStep,
+  frameWindow,
+  frameWindowSource,
   next,
   parseAt,
   parseHash,
@@ -128,6 +130,45 @@ describe("state", () => {
       expect(parseSpan("0,1")).toEqual([1, 1]);
       expect(parseSpan("1.5,1")).toEqual([1, 1]);
       expect(parseSpan(null)).toEqual([1, 1]);
+    });
+  });
+
+  describe("frameWindow", () => {
+    const roadmapPath: PathModel = {
+      stops: [
+        { kind: "frame", frame: "a", steps: 0, window: "2028-Q1" },
+        { kind: "frame", frame: "a", steps: 0, window: "2028-Q2" },
+        { kind: "overview", steps: 0 },
+        { kind: "frame", frame: "b", steps: 0, window: "3" },
+        { kind: "frame", frame: "a", steps: 0 },
+        { kind: "frame", frame: "c", steps: 0, window: "x" },
+      ],
+    };
+    const at = (stop: number) => ({ stop, step: 0 });
+
+    it("derives a frame window from the path prefix", () => {
+      // Before any stop on the frame: its first stop.
+      expect(frameWindowSource("a", at(0), roadmapPath)).toEqual({ stopIndex: 0, window: "2028-Q1" });
+      expect(frameWindowSource("b", at(0), roadmapPath)).toEqual({ stopIndex: 3, window: "3" });
+      // The last stop on the frame up to the current one, through an overview and other frames.
+      expect(frameWindow("a", at(1), roadmapPath)).toBe("2028-Q2");
+      expect(frameWindowSource("a", at(2), roadmapPath)).toEqual({ stopIndex: 1, window: "2028-Q2" });
+      expect(frameWindowSource("a", at(3), roadmapPath)).toEqual({ stopIndex: 1, window: "2028-Q2" });
+      // A later stop without window resets to the whole range.
+      expect(frameWindowSource("a", at(4), roadmapPath)).toEqual({ stopIndex: 4, window: undefined });
+      expect(frameWindow("a", at(5), roadmapPath)).toBeUndefined();
+      // Jumping straight to a later frame: the stops before still supply the earlier frames.
+      expect(frameWindowSource("a", at(3), roadmapPath)?.stopIndex).toBe(1);
+      expect(frameWindowSource("c", at(1), roadmapPath)).toEqual({ stopIndex: 5, window: "x" });
+      // Out of range states clamp; a frame without stops has none.
+      expect(frameWindowSource("b", at(99), roadmapPath)).toEqual({ stopIndex: 3, window: "3" });
+      expect(frameWindowSource("a", at(-4), roadmapPath)).toEqual({ stopIndex: 0, window: "2028-Q1" });
+      expect(frameWindowSource("zz", at(2), roadmapPath)).toBeUndefined();
+      expect(frameWindow("a", at(0), { stops: [] })).toBeUndefined();
+    });
+
+    it("keeps the window out of the hash", () => {
+      expect(serializeHash(parseHash("#stop=1&step=0", roadmapPath))).toBe("#stop=1&step=0");
     });
   });
 });

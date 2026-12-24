@@ -162,10 +162,11 @@ With the skill, the agent agrees on the outline as a list of stops, writes `inde
 | --- | --- |
 | `bang-root` | The deck. Picks the theme. |
 | `bang-frame` | A 1920x1080 area on the canvas, placed with `at="col,row"`. Written directly inside another `bang-frame`, it becomes a child placed in the parent's cells. |
-| `bang-path`, `bang-stop` | The order of camera stops: a frame, a `region` of it, one element (`focus`), or the `overview`. |
+| `bang-path`, `bang-stop` | The order of camera stops: a frame, a `region` of it, one element (`focus`), or the `overview`. A stop's `window` picks the part of a roadmap's time axis to show. |
 | `bang-title`, `bang-text`, `bang-list` | Headings, paragraphs and lists, revealed step by step if you like. |
 | `bang-columns`, `bang-stack`, `bang-card` | Layout. |
 | `bang-stat`, `bang-chart`, `bang-image`, `bang-shape` | Big numbers, charts, images, arrows and marks. A bar chart can show its bars one per step and then highlight one bar (`step-unit="point"`, `highlight-point`). |
+| `bang-roadmap`, `bang-lane`, `bang-plan`, `bang-period` | A roadmap: lanes of plans on a date or number axis. Stops with `window="2028-Q1"` or `window="2028-Q2/2028-Q3"` slide and stretch only the time axis, so the lane names and the text size stay; details inside a plan open when the window is at most half of the whole range. |
 | `bang-code` | Code in the theme's colors, with the lines to look at moving step by step. |
 | `bang-free` | Free HTML, CSS and SVG for the figure no element can draw. |
 | `bang-pen` | A hand-drawn circle, underline or arrow laid over an element, placed by its id. |

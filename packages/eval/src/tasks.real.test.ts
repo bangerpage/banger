@@ -16,7 +16,7 @@ function files(dir: string): string[] {
 describe("the real tasks", () => {
   it("has every task, each with its copied material present", () => {
     const tasks = loadTasks(tasksDir);
-    expect(tasks.map((t) => t.def.id)).toEqual(["beyond-frame", "nested-chapters", "open-notes", "open-talk"]);
+    expect(tasks.map((t) => t.def.id)).toEqual(["beyond-frame", "nested-chapters", "open-notes", "open-plan", "open-talk"]);
     for (const task of tasks) for (const entry of task.def.copy) expect(existsSync(join(task.dir, entry))).toBe(true);
   });
 

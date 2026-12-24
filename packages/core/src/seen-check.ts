@@ -347,6 +347,9 @@ export function measureSeenItems(ctx: SeenContext): SeenItem[] {
     if (ink.width === 0 || ink.height === 0) return;
     const v = ctx.visible;
     if (Math.min(ink.right, v.right) - Math.max(ink.left, v.left) <= 0 || Math.min(ink.bottom, v.bottom) - Math.max(ink.top, v.top) <= 0) return;
+    // A roadmap's axis and lanes clip what slides past their edges (data-bang-clip); text outside the clip is not seen.
+    const clip = parent.closest("[data-bang-clip]")?.getBoundingClientRect();
+    if (clip && (Math.min(ink.right, clip.right) - Math.max(ink.left, clip.left) <= 0 || Math.min(ink.bottom, clip.bottom) - Math.max(ink.top, clip.top) <= 0)) return;
     if (cumulativeOpacity(parent) < MIN_SEEN_OPACITY) return;
     const block = blockOf(parent);
     if (!block) return;

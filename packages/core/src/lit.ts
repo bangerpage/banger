@@ -34,6 +34,8 @@ export function litNeeded(range: LitRange): number {
 export function litWarnings(root: Element): string[] {
   const out: string[] = [];
   for (const el of root.querySelectorAll("[data-lit]")) {
+    // roadmapWarnings explains data-lit on a period without repeating the value.
+    if (el.localName === "bang-period") continue;
     if (el.localName === "bang-frame") {
       out.push(`${selectorOf(el)}: data-lit has no effect on a bang-frame; put it on the content inside`);
       continue;

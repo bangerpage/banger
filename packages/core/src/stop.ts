@@ -60,6 +60,15 @@ export class BangStop extends BangElement {
    */
   @property() motion?: "smooth" | "swift" | "none";
 
+  /**
+   * The part of the time axis the `bang-roadmap` of the frame shows at this stop: a unit (`2028-Q1`, `2028-03`, `2028`,
+   * `7`), two units joined by `/` with both included (`2028-Q2/2028-Q3`, `1/4`), or the `id` of a `bang-period`. The
+   * roadmap slides and stretches only its time axis; the lane names and the text size stay. Without it the whole range
+   * shows. A later stop on the frame without `window` shows the whole range again. Works on `frame`, `region` and `focus`
+   * stops; an overview has no window.
+   */
+  @property() window?: string;
+
   render() {
     return html`<slot></slot>`;
   }
@@ -80,7 +89,8 @@ export function readStop(el: Element, language = ""): { stop: StopModel; notes: 
   const steps = pickInt(el, "steps", 0, MAX_STEPS, 0);
   const frame = el.getAttribute("frame") ?? undefined;
   const motion = pickOptional(el, "motion", MOTIONS);
-  const m = motion ? { motion } : {};
+  const rawWindow = el.getAttribute("window");
+  const m = { ...(motion ? { motion } : {}), ...(rawWindow !== null ? { window: rawWindow.trim() } : {}) };
   if (el.hasAttribute("overview") || frame === undefined) {
     if (!el.hasAttribute("overview")) {
       warnOnce("stop-no-frame", "[banger] <bang-stop> has neither frame nor overview; treated as overview");

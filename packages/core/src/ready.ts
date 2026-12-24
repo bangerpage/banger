@@ -3,6 +3,7 @@ import { fontsSettled, isFontNote, loadFonts } from "./base-style.js";
 import { READY_TIMEOUT_MS, selectorOf } from "./element.js";
 import { freeWarnings } from "./free-check.js";
 import { inLanguage } from "./language.js";
+import { inRoadmapSkip } from "./content/roadmap-parts.js";
 import type { Diagnostic } from "./seen-check.js";
 
 export function withTimeout<T>(promise: Promise<T>, ms: number, message = "timed out"): Promise<T> {
@@ -74,7 +75,7 @@ export function collectText(root: Element): string {
     }
     if (node instanceof Element) {
       if (node.localName === "script" || node.localName === "style" || node.localName === "bang-notes") return;
-      if (!inLanguage(node)) return;
+      if (!inLanguage(node) || inRoadmapSkip(node)) return;
       if (node.shadowRoot) node.shadowRoot.childNodes.forEach(visit);
     }
     node.childNodes.forEach(visit);
@@ -94,7 +95,7 @@ export async function collectReady(
 
   const items: ReadyItem[] = [];
   for (const el of root.querySelectorAll("*")) {
-    if (!inLanguage(el)) continue;
+    if (!inLanguage(el) || inRoadmapSkip(el)) continue;
     const ready = (el as Element & { renderReady?: unknown }).renderReady;
     if (ready instanceof Promise) items.push({ selector: selectorOf(el), tag: el.localName, ready });
   }
@@ -102,6 +103,6 @@ export async function collectReady(
 
   (await loadFonts(collectText(root), fontsTimeoutMs)).forEach((w) => warnings.add(w));
   freeWarnings(root).forEach((w) => warnings.add(w));
-  recordedWarnings([...root.querySelectorAll("bang-chart")].filter((el) => inLanguage(el))).forEach((w) => warnings.add(w));
+  recordedWarnings([...root.querySelectorAll("bang-chart")].filter((el) => inLanguage(el) && !inRoadmapSkip(el))).forEach((w) => warnings.add(w));
   return { ok: failed.length === 0, failed, warnings: [...warnings], notes: [...warnings].filter(isFontNote) };
 }

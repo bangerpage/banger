@@ -30,6 +30,8 @@ bang-root[data-mode="live"] [data-effect="slide-left"][data-bang-hidden]:not(ban
 bang-root[data-mode="live"] [data-effect="slide-right"][data-bang-hidden]:not(bang-pen) { translate: 96px 0; }
 bang-root[data-mode="live"] [data-effect="pop"][data-bang-hidden]:not(bang-pen) { scale: 0.85; }
 bang-root[data-bang-settling] [data-step], bang-root[data-bang-settling] [data-lit] { transition: none !important; }
+/* A roadmap slides its time axis inside its shadow DOM; this inherited value turns those transitions off (and cancels a running one) while the deck settles. bang-root sets the same value on itself when the motion is off. */
+bang-root[data-bang-settling] bang-roadmap { --bang-roadmap-transition: none; }
 [data-bang-faded], [data-bang-ahead] { opacity: ${FADED_OPACITY}; }
 /* A label frame's direct children already fade with the camera through ::slotted, which a document rule outranks; multiply the two. */
 :where(bang-frame[label]) > [data-bang-faded], :where(bang-frame[label]) > [data-bang-ahead] { opacity: calc((0.12 + 0.88 * var(--bang-near, 1)) * ${FADED_OPACITY}); }
@@ -51,9 +53,9 @@ bang-frame[data-bang-dim], bang-frame [data-bang-dim]:not([data-bang-hidden], [d
 /* Layouts keep their natural height so the frame can centre them; only those holding a chart or image grow. Set here because document rules outrank :host. */
 /* A band spans its stack even when the stack centres or end-aligns its children. */
 bang-stack > bang-card[kind="band"] { align-self: stretch; }
-bang-stack:has(bang-chart, bang-image, bang-free:not([overlay])), bang-columns:has(bang-chart, bang-image, bang-free:not([overlay])), bang-card:has(bang-chart, bang-image, bang-free:not([overlay])) { flex: 1 1 0; }
+bang-stack:has(bang-chart, bang-image, bang-free:not([overlay]), bang-roadmap), bang-columns:has(bang-chart, bang-image, bang-free:not([overlay]), bang-roadmap), bang-card:has(bang-chart, bang-image, bang-free:not([overlay]), bang-roadmap) { flex: 1 1 0; }
 /* A column that holds a free box takes the full row height even when the columns centre or end-align their cells; otherwise the box fills a content-high cell and collapses to 0. */
-bang-columns > :has(bang-free:not([overlay])) { align-self: stretch; }
+bang-columns > :has(bang-free:not([overlay]), bang-roadmap), bang-columns > bang-roadmap { align-self: stretch; }
 /* An arrow or mark between cards sits on the row's centre line, even when the columns stretch their cells. */
 bang-columns > bang-shape { align-self: center; justify-self: center; }
 /* The frame centres its children; when it opens with a title, free space is split between these two auto margins so the title stays on top and the rest is centred below it. Overlays (bang-free[overlay], bang-pen) are not counted by position; :where() keeps each :nth-child(of) at the specificity of :first-child / :last-child. */
