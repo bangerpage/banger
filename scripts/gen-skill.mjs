@@ -114,6 +114,7 @@ function filesToStamp() {
     join(repoRoot, "examples/whats-new-0.5.0/index.html"),
     join(repoRoot, "examples/whats-new-0.6.0/index.html"),
     join(repoRoot, "examples/whats-new-0.7.0/index.html"),
+    join(repoRoot, "examples/whats-new-0.8.0/index.html"),
     join(repoRoot, "README.md"),
     join(repoRoot, "README.ja.md"),
     join(repoRoot, "packages/core/README.md"),

@@ -34,6 +34,22 @@ async function deckCopy(name: string, transform: (html: string) => string = (htm
   return file;
 }
 
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
+
+/** A copy of the 0.8 intro deck that loads the built standalone runtime from its own folder, optionally transformed. */
+async function pointDeckCopy(name: string, transform: (html: string) => string = (html) => html): Promise<string> {
+  const dir = join(work, name);
+  await mkdir(dir, { recursive: true });
+  await copyFile(join(repoRoot, "packages/core/dist/standalone.js"), join(dir, "standalone.js"));
+  const html = (await readFile(join(repoRoot, "examples/whats-new-0.8.0/index.html"), "utf8")).replace(
+    /https:\/\/cdn\.jsdelivr\.net\/npm\/[^"']+\/dist\/index\.js/,
+    "./standalone.js",
+  );
+  const file = join(dir, "index.html");
+  await writeFile(file, transform(html));
+  return file;
+}
+
 const withBrokenImage = (html: string) => html.replace("<bang-title>", '<bang-image src="missing.png" alt="x"></bang-image><bang-title>');
 
 describe("export", () => {
@@ -385,6 +401,98 @@ describe("check", () => {
     const result = JSON.parse(json.stdout) as { notes: string[]; warnings: string[] };
     expect(result.warnings).toEqual([]);
     expect(result.notes.every((note) => note.startsWith("font load failed: ") || note === "fonts timed out")).toBe(true);
+  });
+
+  it("the 0.8 point chart checks and exports its final highlight", async () => {
+    const deck = await pointDeckCopy("point-deck");
+    const checked = await runBin(["check", deck, "--json"]);
+    expect(checked.code, checked.stdout + checked.stderr).toBe(0);
+    expect((JSON.parse(checked.stdout) as { warnings: string[] }).warnings).toEqual([]);
+
+    const counts: Record<string, string[]> = {};
+    for (const lang of ["ja", "en"]) {
+      const last = join(work, `point-last-${lang}`);
+      const all = join(work, `point-all-${lang}`);
+      const runLast = await runBin(["snap", deck, "--lang", lang, "--out-dir", last]);
+      const runAll = await runBin(["snap", deck, "--lang", lang, "--steps", "all", "--out-dir", all]);
+      expect(runLast.code, runLast.stderr).toBe(0);
+      expect(runAll.code, runAll.stderr).toBe(0);
+      counts[lang] = (await readdir(all)).filter((n) => n.endsWith(".png")).sort();
+      expect((await readdir(last)).filter((n) => n.endsWith(".png")).sort()).toEqual(["stop-000-step-000.png", "stop-001-step-005.png", "stop-002-step-000.png"]);
+      const final = await readFile(join(last, "stop-001-step-005.png"));
+      const same = await snapshotsMatch(final, await readFile(join(all, "stop-001-step-005.png")));
+      expect(same.match, `${lang}: ${same.differing} of ${same.total} pixels differ`).toBe(true);
+      // The highlight changes one short bar: its fill and a 6px outline around it.
+      const before = await snapshotsMatch(final, await readFile(join(all, "stop-001-step-004.png")), { maxRatio: 0 });
+      expect(before.differing, lang).toBeGreaterThan(500);
+    }
+    expect(counts.en).toEqual(counts.ja);
+    expect(counts.ja.filter((n) => n.startsWith("stop-001-"))).toHaveLength(6);
+
+    const last = join(work, "point-last.pdf");
+    const all = join(work, "point-all.pdf");
+    expect((await runBin(["export", deck, "--pdf", "--out", last])).code).toBe(0);
+    expect((await runBin(["export", deck, "--pdf", "--steps", "all", "--out", all])).code).toBe(0);
+    const lastPdf = await extractPdf(last);
+    const allPdf = await extractPdf(all);
+    expect(lastPdf.pages).toBe(3);
+    expect(allPdf.pages).toBe(8);
+    const has = (text: string, value: string) => text.split(/\s+/).includes(value);
+    expect(has(lastPdf.texts[1], "72") && has(lastPdf.texts[1], "18")).toBe(true);
+    expect([1, 2, 3, 4, 5, 6].map((i) => [has(allPdf.texts[i], "72"), has(allPdf.texts[i], "18")])).toEqual([
+      [false, false],
+      [true, false],
+      [true, false],
+      [true, true],
+      [true, true],
+      [true, true],
+    ]);
+
+    const wrong = await pointDeckCopy("point-deck-wrong", (html) =>
+      html
+        .replace('languages="ja en"', 'languages="ja"')
+        .replace(/<bang-chart lang="en"[\s\S]*?<\/bang-chart>\s*/, "")
+        .replace(/\s*<[a-z-]+ (size="l" )?lang="en">[^<]*<\/[a-z-]+>/g, "")
+        .replace('highlight-point="2025年"', 'highlight-point="2026年"'),
+    );
+    const report = await runBin(["check", wrong, "--json"]);
+    expect(report.code).toBe(1);
+    const result = JSON.parse(report.stdout) as { warnings: string[]; failed: string[] };
+    expect(result.failed).toEqual([]);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain("bang-chart:nth-of-type(1): bang-chart: highlight-point matches no category; ignoring highlight-point");
+    expect(result.warnings[0]).not.toContain("2026");
+    const wrongSnap = join(work, "point-wrong");
+    expect((await runBin(["snap", wrong, "--out-dir", wrongSnap])).code).toBe(0);
+    expect((await readdir(wrongSnap)).filter((n) => n.endsWith(".png")).sort()).toContain("stop-001-step-004.png");
+  });
+
+  it("a deck over 10,000 states stops before any state is checked or written", async () => {
+    const runtime = join(repoRoot, "packages/core/dist/standalone.js");
+    const make = async (name: string, overview: boolean) => {
+      const dir = join(work, name);
+      await mkdir(dir, { recursive: true });
+      await copyFile(runtime, join(dir, "standalone.js"));
+      const frames = Array.from({ length: 10 }, (_, i) => `<bang-frame id="f${i}" at="${i},0"><bang-text>${i}</bang-text></bang-frame>`).join("");
+      const stops = Array.from({ length: 10 }, (_, i) => `<bang-stop frame="f${i}" steps="999"></bang-stop>`).join("");
+      const file = join(dir, "index.html");
+      await writeFile(
+        file,
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>states</title></head><body><script type="module" src="./standalone.js"></script>
+<bang-root>${frames}<bang-path>${stops}${overview ? '<bang-stop overview steps="0"></bang-stop>' : ""}</bang-path></bang-root></body></html>`,
+      );
+      return file;
+    };
+    const within = await make("states-10000", false);
+    const over = await make("states-10001", true);
+    const fine = await runBin(["check", within]);
+    expect(fine.stdout + fine.stderr).not.toContain("states (stops plus steps)");
+    for (const args of [["check", over], ["snap", over, "--out-dir", join(work, "states-snap")], ["export", over, "--pdf", "--out", join(work, "states.pdf")]]) {
+      const result = await runBin(args);
+      expect(result.code, args[0]).toBe(1);
+      expect(result.stdout + result.stderr, args[0]).toContain("the deck has 10001 states (stops plus steps); banger renders at most 10000");
+    }
+    expect(await exists(join(work, "states.pdf"))).toBe(false);
   });
 
   it("lists the problems and exits 1; --json gives the same as data (AC-WARN-2)", async () => {

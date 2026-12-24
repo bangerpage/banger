@@ -295,6 +295,7 @@ describe("listDeck and readDeck", () => {
       nested: ["index.html"],
       showcase: ["index.html"],
       "whats-new-0.5.0": ["index.html"],
+      "whats-new-0.8.0": ["index.html"],
     };
     for (const [name, paths] of Object.entries(expected)) {
       const { files, leftOut } = listDeck(join(examples, name));
