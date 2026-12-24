@@ -14,23 +14,44 @@ export const TONES = ["default", "muted", "accent"] as const;
 
 const warned = new Set<string>();
 const recorded = new Set<string>();
+let owned = new WeakMap<Element, Map<string, string>>();
 
-/** Warns once per key so a re-render loop cannot flood the console. The message is also kept for `ready()`. */
-export function warnOnce(key: string, message: string): void {
+const stripPrefix = (message: string) => message.replace(/^\[banger\] /, "");
+
+/**
+ * Warns once per key so a re-render loop cannot flood the console. The message is also kept for `ready()`.
+ * With `owner`, the key is looked up only among that element's warnings, and `ready()` reports it only when it passes
+ * that element to `recordedWarnings` (so a chart in another language stays out of the report).
+ */
+export function warnOnce(key: string, message: string, owner?: Element): void {
+  if (owner) {
+    let mine = owned.get(owner);
+    if (!mine) {
+      mine = new Map();
+      owned.set(owner, mine);
+    }
+    if (mine.has(key)) return;
+    mine.set(key, stripPrefix(message));
+    console.warn(message);
+    return;
+  }
   if (warned.has(key)) return;
   warned.add(key);
-  recorded.add(message.replace(/^\[banger\] /, ""));
+  recorded.add(stripPrefix(message));
   console.warn(message);
 }
 
-/** Every message `warnOnce` has printed on this page, without the `[banger]` prefix. */
-export function recordedWarnings(): string[] {
-  return [...recorded];
+/** Every message `warnOnce` has printed on this page without an owner, plus those of `owners`, without the `[banger]` prefix. */
+export function recordedWarnings(owners: Iterable<Element> = []): string[] {
+  const out = new Set(recorded);
+  for (const owner of owners) for (const message of owned.get(owner)?.values() ?? []) out.add(message);
+  return [...out];
 }
 
 export function resetWarnings(): void {
   warned.clear();
   recorded.clear();
+  owned = new WeakMap();
 }
 
 const tagOf = (el: AttrSource) => el.localName ?? "element";

@@ -714,7 +714,7 @@ export class BangRoot extends BangElement {
     this.currentLanguage = lang;
     this.setAttribute("lang", lang);
     document.documentElement.lang = lang;
-    for (const el of this.querySelectorAll("[step]")) (el as Partial<StepAware>).requestUpdate?.();
+    for (const el of this.querySelectorAll("[step], bang-chart")) (el as Partial<StepAware>).requestUpdate?.();
     for (const f of this.frames) (f.el as Partial<BangElement>).requestUpdate?.();
     this.buildPath();
     void this.commit(this.current, { animate: false, source: "hash", overview: this.inOverview });

@@ -42,11 +42,73 @@
       </script>
     </bang-chart>
   </bang-frame>
+  <bang-frame id="point-vertical" at="4,0">
+    <bang-chart id="points" step="1" step-unit="point" highlight-point="E">
+      <script type="application/json">
+        {
+          "legend": {},
+          "xAxis": { "type": "category", "data": ["A", "B", "C", "D", "E"] },
+          "yAxis": { "type": "value" },
+          "series": [
+            {
+              "type": "bar",
+              "name": "Hours",
+              "label": { "show": true, "position": "top", "formatter": "{c} h" },
+              "data": [
+                { "value": 5, "itemStyle": { "color": "#110001" } },
+                { "value": 0, "itemStyle": { "color": "#110002" } },
+                null,
+                { "value": -3, "itemStyle": { "color": "#110004" } },
+                { "value": 8, "itemStyle": { "color": "#110005" } }
+              ]
+            }
+          ]
+        }
+      </script>
+    </bang-chart>
+  </bang-frame>
+  <bang-frame id="point-horizontal" at="5,0">
+    <bang-chart id="points-horizontal" step="2" step-unit="point" highlight-point="Zero">
+      <script type="application/json">
+        {
+          "legend": {},
+          "xAxis": { "type": "value", "min": 0, "max": 20 },
+          "yAxis": { "type": "category", "data": ["One", "Zero", "Three"] },
+          "series": [
+            {
+              "type": "bar",
+              "name": "Minutes",
+              "label": { "show": true, "position": "right", "formatter": "{c} min" },
+              "data": [
+                { "value": 12, "itemStyle": { "color": "#220001" } },
+                { "value": 0, "itemStyle": { "color": "#220002" } },
+                { "value": 7, "itemStyle": { "color": "#220003" } }
+              ]
+            }
+          ]
+        }
+      </script>
+    </bang-chart>
+  </bang-frame>
+  <bang-frame id="point-static" at="6,0">
+    <bang-chart id="points-static" highlight-point="b" aria-label="Static sample">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["a", "b", "c"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "label": { "show": true, "formatter": "{c} pt" }, "data": [3, 6, 2] }]
+        }
+      </script>
+    </bang-chart>
+  </bang-frame>
   <bang-path>
     <bang-stop frame="good" steps="3"><bang-notes>Series one by one</bang-notes></bang-stop>
     <bang-stop frame="bad"><bang-notes>Broken JSON</bang-notes></bang-stop>
     <bang-stop frame="radar"><bang-notes>Unsupported type</bang-notes></bang-stop>
     <bang-stop frame="custom"><bang-notes>Author font size</bang-notes></bang-stop>
+    <bang-stop frame="point-vertical"><bang-notes>Bars one by one</bang-notes></bang-stop>
+    <bang-stop frame="point-horizontal"><bang-notes>Horizontal bars from step 2</bang-notes></bang-stop>
+    <bang-stop frame="point-static"><bang-notes>Highlight from the start</bang-notes></bang-stop>
     <bang-stop overview><bang-notes>All</bang-notes></bang-stop>
   </bang-path>
 </bang-root>
