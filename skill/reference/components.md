@@ -102,9 +102,9 @@ to 4 and the highlight on step 5; a stop without `steps` runs to step 5.
 `highlight-point` without `step` and `step-unit` shows every bar with the highlight from the start.
 
 `highlight-point` must equal a category name exactly (case, spaces and all); a number category is compared as
-written by `String(number)`, so the category `2025` matches `highlight-point="2025"` but not `"2025.0"`. A missing value (`null` or `"-"`) keeps
-its place on the axis and takes no step. Values of 0 and below are bars. When the bar to highlight can be 0 or short,
-put its label outside (`"position": "top"` or `"right"`).
+written by `String(number)`, so the category `2025` matches `highlight-point="2025"` but not `"2025.0"`. A missing
+value (`null` or `"-"`) keeps its place on the axis and takes no step. Values of 0 and below are bars. When the bar
+to highlight can be 0 or short, put its label outside (`"position": "top"` or `"right"`).
 
 The point options need one `bar` series on a category axis and a value axis, with names and finite values. Without
 that (several series, `stack`, `dataset`, `encode`, a value axis `min` or `max` that cuts a bar, `startValue`,

@@ -86,9 +86,9 @@ const INTEGER = /^-?\d+$/;
  * `highlight-point` without `step` and `step-unit` shows every bar with the highlight from the start.
  *
  * `highlight-point` must equal a category name exactly (case, spaces and all); a number category is compared as
- * written by `String(number)`, so the category `2025` matches `highlight-point="2025"` but not `"2025.0"`. A missing value (`null` or `"-"`) keeps
- * its place on the axis and takes no step. Values of 0 and below are bars. When the bar to highlight can be 0 or short,
- * put its label outside (`"position": "top"` or `"right"`).
+ * written by `String(number)`, so the category `2025` matches `highlight-point="2025"` but not `"2025.0"`. A missing
+ * value (`null` or `"-"`) keeps its place on the axis and takes no step. Values of 0 and below are bars. When the bar
+ * to highlight can be 0 or short, put its label outside (`"position": "top"` or `"right"`).
  *
  * The point options need one `bar` series on a category axis and a value axis, with names and finite values. Without
  * that (several series, `stack`, `dataset`, `encode`, a value axis `min` or `max` that cuts a bar, `startValue`,
@@ -323,8 +323,16 @@ export class BangChart extends StepAware {
         warnOnce(mode.warning, `[banger] ${selectorOf(this)}: ${CHART_POINT_WARNINGS[mode.warning]}`, this);
       }
     }
-    const pending = (this.handle ??= createChart(container, parsed.text));
-    const handle = await pending;
+    let pending: ReturnType<typeof createChart>;
+    let handle: Awaited<ReturnType<typeof createChart>>;
+    try {
+      pending = this.handle ??= createChart(container, parsed.text);
+      handle = await pending;
+    } catch (error) {
+      if (!points) throw error;
+      this.updatePointSummary(null, null, snapshot.name, snapshot.lang);
+      throw new Error("chart: point rendering failed");
+    }
     if (!this.current(revision) || pending !== this.handle) return;
     const option = structuredClone(parsed.option);
     if (!points) {

@@ -493,6 +493,9 @@ describe("check", () => {
       expect(result.stdout + result.stderr, args[0]).toContain("the deck has 10001 states (stops plus steps); banger renders at most 10000");
     }
     expect(await exists(join(work, "states.pdf"))).toBe(false);
+    const snapDir = join(work, "states-snap");
+    const snapped = (await exists(snapDir)) ? await readdir(snapDir) : [];
+    expect(snapped.filter((name) => name.endsWith(".png"))).toEqual([]);
   });
 
   it("lists the problems and exits 1; --json gives the same as data (AC-WARN-2)", async () => {

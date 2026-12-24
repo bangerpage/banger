@@ -140,9 +140,14 @@ function bound(value: unknown, lowest: number | undefined, highest: number | und
 
 /** False when the value axis bounds would cut a bar off, flatten one to the base line or move the axis. */
 function boundsKeepBars(valueAxis: Plain, values: readonly (number | null)[]): boolean {
-  const present = values.filter((v): v is number => v !== null);
-  const lowest = present.length > 0 ? Math.min(...present) : undefined;
-  const highest = present.length > 0 ? Math.max(...present) : undefined;
+  // A loop, not Math.min(...values): spreading a very large array overflows the call stack.
+  let lowest: number | undefined;
+  let highest: number | undefined;
+  for (const v of values) {
+    if (v === null) continue;
+    if (lowest === undefined || v < lowest) lowest = v;
+    if (highest === undefined || v > highest) highest = v;
+  }
   const lo = bound(valueAxis.min, lowest, highest);
   const hi = bound(valueAxis.max, lowest, highest);
   if (lo === false || hi === false) return false;
