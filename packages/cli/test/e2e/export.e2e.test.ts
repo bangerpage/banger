@@ -418,7 +418,11 @@ describe("check", () => {
       expect(runLast.code, runLast.stderr).toBe(0);
       expect(runAll.code, runAll.stderr).toBe(0);
       counts[lang] = (await readdir(all)).filter((n) => n.endsWith(".png")).sort();
-      expect((await readdir(last)).filter((n) => n.endsWith(".png")).sort()).toEqual(["stop-000-step-000.png", "stop-001-step-005.png", "stop-002-step-000.png"]);
+      expect((await readdir(last)).filter((n) => n.endsWith(".png")).sort()).toEqual([
+        "stop-000-step-000.png",
+        "stop-001-step-005.png",
+        ...[2, 3, 4, 5, 6, 7].map((i) => `stop-00${i}-step-000.png`),
+      ]);
       const final = await readFile(join(last, "stop-001-step-005.png"));
       const same = await snapshotsMatch(final, await readFile(join(all, "stop-001-step-005.png")));
       expect(same.match, `${lang}: ${same.differing} of ${same.total} pixels differ`).toBe(true);
@@ -435,8 +439,8 @@ describe("check", () => {
     expect((await runBin(["export", deck, "--pdf", "--steps", "all", "--out", all])).code).toBe(0);
     const lastPdf = await extractPdf(last);
     const allPdf = await extractPdf(all);
-    expect(lastPdf.pages).toBe(3);
-    expect(allPdf.pages).toBe(8);
+    expect(lastPdf.pages).toBe(8);
+    expect(allPdf.pages).toBe(13);
     const has = (text: string, value: string) => text.split(/\s+/).includes(value);
     expect(has(lastPdf.texts[1], "72") && has(lastPdf.texts[1], "18")).toBe(true);
     expect([1, 2, 3, 4, 5, 6].map((i) => [has(allPdf.texts[i], "72"), has(allPdf.texts[i], "18")])).toEqual([

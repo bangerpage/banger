@@ -162,10 +162,11 @@ skill を入れた AI は、停止点の並びで構成を合意してから `in
 | --- | --- |
 | `bang-root` | 発表全体。テーマを選ぶ。 |
 | `bang-frame` | キャンバスの上の 1920x1080 の領域。`at="列,行"` で置く。別の `bang-frame` の直下に書くと子になり、親のマスに置かれる。 |
-| `bang-path`、`bang-stop` | カメラの停止点の順。フレーム、その一部 (`region`)、その中の 1 つの要素 (`focus`)、見渡し (`overview`) のいずれか。 |
+| `bang-path`、`bang-stop` | カメラの停止点の順。フレーム、その一部 (`region`)、その中の 1 つの要素 (`focus`)、見渡し (`overview`) のいずれか。停止点の `window` で、ロードマップの時間の軸のどの期間を見せるかを選ぶ。 |
 | `bang-title`、`bang-text`、`bang-list` | 見出し・段落・箇条書き。段階的に出せる。 |
 | `bang-columns`、`bang-stack`、`bang-card` | レイアウト。 |
 | `bang-stat`、`bang-chart`、`bang-image`、`bang-shape` | 大きな数字、グラフ、画像、矢印と印。棒グラフは棒を 1 本ずつ出し、選んだ 1 本を強調できる (`step-unit="point"`、`highlight-point`)。 |
+| `bang-roadmap`、`bang-lane`、`bang-plan`、`bang-period` | ロードマップ。日付か番号の軸の上に、行ごとの予定を並べる。停止点の `window="2028-Q1"` や `window="2028-Q2/2028-Q3"` で、時間の軸だけが滑って伸び縮みし、行の名前と文字の大きさは変わらない。予定の中の詳細は、見せる期間が全体の半分以下のときに開く。 |
 | `bang-code` | テーマの色で見せるコード。注目する行を段ごとに移せます。 |
 | `bang-free` | 部品で描けない図のための、自由な HTML・CSS・SVG。 |
 | `bang-pen` | 要素の id を指して重ねる、手書き風の丸・下線・矢印。 |

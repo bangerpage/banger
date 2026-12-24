@@ -32,7 +32,8 @@ description: HTML 1 枚で「めくらない」プレゼンテーション (キ�
 | 良い例と悪い例 | `bang-shape` の `ok` と `ng` | ○ と ✖ で良し悪しを分ける |
 | 順に進む手順 | `bang-card` と `bang-shape` の矢印 | 矢印でカードをつなぐ |
 | 分岐のある流れ | `bang-free` に HTML と CSS で描く | 分岐を図で見せる |
-| 予定、かかる時間 | `bang-free` の grid | 時間に比例した帯で見せる |
+| 予定・計画 (全体から期間に寄る) | `bang-roadmap` と `bang-lane` `bang-plan` `bang-period`、停止点の `window` | 予定を並べて期間に寄る |
+| かかる時間や割合 | `bang-free` の grid | 時間に比例した帯で見せる |
 | コード、設定の変更 | `bang-code` | コードを段ごとに見せる |
 | 図や文の 1 か所を指す | `bang-pen` | 対象を指して丸囲みと矢印を重ねる |
 | 並べたもののうち、いま話している 1 つ | `data-lit` | 段に合わせて濃くする |

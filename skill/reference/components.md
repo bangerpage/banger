@@ -259,6 +259,19 @@ An image that fills the space left in its container.
 | `alt` | string | - | Text alternative. |
 | `fit` | `contain`, `cover` | `contain` | How the image fits its box. |
 
+## bang-lane
+
+One lane of a `bang-roadmap`: its name on the left and its plans as `bang-plan` children. Lanes keep their order and
+their height in every window.
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `label` | string | - | The lane's name, shown in the column on the left. In a deck with `languages`, write `label-<language>` (for example `label-en`) for each other language; a language without one shows `label`. |
+
+Slots:
+
+- default: `bang-plan` elements.
+
 ## bang-list
 
 A bulleted or numbered list. Write items as `li` children.
@@ -347,6 +360,79 @@ Required: `target`, the `id` of the element to point at; write no coordinates. P
 | `target` | string, required | - | Required. The `id` of the element in the same frame to point at. |
 | `kind` | `circle`, `underline`, `arrow` | `circle` | The shape: a ring around the target, a line under its text, or an arrow pointing at it. |
 | `tone` | `default`, `muted`, `accent` | `accent` | Colour. |
+
+## bang-period
+
+A named stretch of a `bang-roadmap`'s axis, such as a phase of weeks 1 to 4. Periods replace the automatic upper ticks
+with their labels, may have different lengths and gaps between them, and a stop's `window` can name one by its `id`.
+The `id` must not start with a digit (or with `-` or `+` and a digit) and must not hold spaces, `/` or `#`.
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `from` | string | - | The first unit of the period, included. |
+| `to` | string | - | The last unit of the period, included. |
+| `label` | string | - | The period's name, shown above the axis. In a deck with `languages`, write `label-<language>` for each other language. |
+
+## bang-plan
+
+A plan in a `bang-lane`: a band from `from` to `to`, both included. A `bang-plan` inside a plan is a detail, drawn
+as a thinner band under the plans only while the window is at most half of the whole range. Deeper plans are not drawn.
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `from` | string | - | The first unit of the plan, included, in the axis's kind (a date or a whole number). |
+| `to` | string | - | The last unit of the plan, included. |
+| `label` | string | - | The text in the band; a label that does not fit is hidden and still read out. In a deck with `languages`, write `label-<language>` for each other language. |
+
+Slots:
+
+- default: Detail `bang-plan` elements.
+
+## bang-roadmap
+
+A roadmap: lanes of plans on a time axis. A stop's `window` picks the part of the axis to show, and only the time axis
+slides and stretches to it: the lane names, the text size and the rows of the plans stay, so the stops of one frame
+can show the whole year, a quarter and the next quarter while the lanes stay put.
+
+`from` and `to` are the whole range, both included: dates (`2028`, `2028-03`, `2028-03-15`, `2028-Q1`) or whole numbers
+(`1` to `12`, for weeks or sprints). Write each lane as a `bang-lane` and its plans as `bang-plan` inside it; a
+`bang-plan` inside a plan is a detail, shown only while the window is at most half of the whole range. Plans that
+overlap take rows of their own, kept the same in every window.
+
+```html
+<bang-frame id="plan" at="0,0">
+  <bang-title>2028 plan</bang-title>
+  <bang-roadmap from="2028-01" to="2028-12">
+    <bang-lane label="Product">
+      <bang-plan from="2028-01" to="2028-03" label="Foundation">
+        <bang-plan from="2028-01" to="2028-02-05" label="Design"></bang-plan>
+      </bang-plan>
+    </bang-lane>
+  </bang-roadmap>
+</bang-frame>
+<bang-path>
+  <bang-stop frame="plan"></bang-stop>
+  <bang-stop frame="plan" window="2028-Q1"></bang-stop>
+  <bang-stop frame="plan" window="2028-Q2/2028-Q3"></bang-stop>
+</bang-path>
+```
+
+The axis shows quarters and months on a date axis (years when more than 366 days are shown), and `tick` on a number
+axis. `bang-period` children name stretches of the axis (`1` to `4`, "Decide") instead, and a stop's `window` can name
+a period by its `id`. `data-step` and `data-lit` on a `bang-lane` or `bang-plan` reveal and fade it as on other
+elements. Point `focus` or a `bang-pen` at the `bang-roadmap` itself, not at its lanes or plans.
+
+On an axis with more than about 21 years of months, or more than 256 numbers, a move between windows switches without sliding.
+
+| Attribute | Values | Default | Description |
+| --- | --- | --- | --- |
+| `from` | string | - | The first unit of the axis, included: a date (`2028`, `2028-03`, `2028-03-15`, `2028-Q1`) or a whole number. |
+| `to` | string | - | The last unit of the axis, included; the same kind as `from`. |
+| `tick` | string | - | The text of each number on a number axis, with `{n}` for the number: `tick="Week {n}"`. In a deck with `languages`, write `tick-<language>` (for example `tick-en`) for each other language. Without it the number shows alone. |
+
+Slots:
+
+- default: `bang-lane` and `bang-period` elements.
 
 ## bang-root
 
@@ -444,6 +530,7 @@ A point where the camera stops: a whole frame, an element or a region of a frame
 | `overview` | boolean | `false` | Show every frame instead of one. |
 | `steps` | number | - | How many of the frame's steps are revealed by the end of this stop, counted from the frame's step 0, not added to the previous stop: two stops that each reveal one more step are `steps="1"` and `steps="2"`. Without it, the first stop on a frame takes as many steps as the frame's content asks for (`data-step`, and the `step` of lists and charts), and later stops on that frame take none. |
 | `motion` | `smooth`, `swift`, `none` | - | The camera's motion as it arrives at this stop: `smooth`, `swift` or `none` (`none` cuts). Without it the stop follows the `motion` of `bang-root`. Only the camera's arrival changes; the fade of revealed steps and of the focus spotlight stays as the `motion` of `bang-root` sets it. The viewer's `m` key wins over it, and a viewer whose system asks for reduced motion, export, snap, check, PDF and the presenter window never animate. |
+| `window` | string | - | The part of the time axis the `bang-roadmap` of the frame shows at this stop: a unit (`2028-Q1`, `2028-03`, `2028`, `7`), two units joined by `/` with both included (`2028-Q2/2028-Q3`, `1/4`), or the `id` of a `bang-period`. The roadmap slides and stretches only its time axis; the lane names and the text size stay. Without it the whole range shows. A later stop on the frame without `window` shows the whole range again. Works on `frame`, `region` and `focus` stops; an overview has no window. |
 
 Slots:
 

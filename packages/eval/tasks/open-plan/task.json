@@ -1,0 +1,7 @@
+{
+  "id": "open-plan",
+  "title": "A 12-week rollout from a plain memo, with the way to show it left open",
+  "prompt": "source/plan.md は、新しい受付システムの試験導入から全体展開までの 12 週のメモです。社内の定例で 5 分話すので、これを Banger の発表にしてください。見た目と見せ方は任せます。",
+  "copy": ["source"],
+  "expect": { "minStops": 5, "mustInclude": ["試験導入"] }
+}

@@ -696,3 +696,66 @@
   </bang-path>
 </bang-root>
 ```
+
+## 予定を並べて期間に寄る
+
+1 年の計画を見せてから四半期に寄り、次の四半期へ移るときは `bang-roadmap` を使う。カメラで寄ると文字も大きくなって行の名前が画面の外に出るが、停止点の `window` で見せる期間を選ぶと、時間の軸だけが伸び縮みし、行の名前と文字の大きさは変わらない。`from` と `to` に全体の期間 (両端を含む) を書き、行を `bang-lane`、予定を `bang-plan` で書く。予定の中の `bang-plan` は詳細で、見せる期間が全体の半分以下のときだけ細い帯で出る。重なる予定は自動で段を分け、段はどの期間でも同じ。`window` は単位 (`2028-Q1`、`2028-03`、`2028`)、両端を含む `a/b`、`bang-period` の `id` のどれか。`window` の無い停止点は全体に戻る。同じフレームで `window` だけが違う停止点を続けて書いてよい。
+
+```html
+<bang-root languages="ja en">
+  <bang-frame id="plan" at="0,0">
+    <bang-title>2028 年の計画</bang-title>
+    <bang-roadmap from="2028-01" to="2028-12">
+      <bang-lane label="プロダクト" label-en="Product">
+        <bang-plan from="2028-01" to="2028-03" label="土台" label-en="Foundation">
+          <bang-plan from="2028-01-01" to="2028-02-05" label="設計" label-en="Design"></bang-plan>
+          <bang-plan from="2028-02-06" to="2028-03-31" label="社内で試用" label-en="Internal trial"></bang-plan>
+        </bang-plan>
+        <bang-plan from="2028-04" to="2028-12" label="正式版" label-en="Release"></bang-plan>
+      </bang-lane>
+      <bang-lane label="営業" label-en="Sales">
+        <bang-plan from="2028-02" to="2028-06" label="先行の 10 社" label-en="First 10 customers"></bang-plan>
+      </bang-lane>
+    </bang-roadmap>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="plan"></bang-stop>
+    <bang-stop frame="plan" window="2028-Q1"></bang-stop>
+    <bang-stop frame="plan" window="2028-Q2/2028-Q3"></bang-stop>
+    <bang-stop frame="plan"></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
+週や回のように番号で数える計画は、`from` と `to` に整数を書く。長さの違う区切りは `bang-period` で書き、`window` にその `id` を書くと区切りへ寄れる。目盛りの文字は `tick` に `{n}` を入れて書き、ほかの言語は `tick-en` のように書く。
+
+```html
+<bang-root languages="ja en">
+  <bang-frame id="launch" at="0,0">
+    <bang-title>発売までの 12 週</bang-title>
+    <bang-roadmap from="1" to="12" tick="{n}週目" tick-en="Week {n}">
+      <bang-period id="decide" from="1" to="4" label="決める" label-en="Decide"></bang-period>
+      <bang-period id="make" from="5" to="9" label="作る" label-en="Make"></bang-period>
+      <bang-period id="ship" from="10" to="12" label="届ける" label-en="Ship"></bang-period>
+      <bang-lane label="商品" label-en="Product">
+        <bang-plan from="1" to="4" label="味を決める" label-en="Pick the taste">
+          <bang-plan from="1" to="2" label="豆を選ぶ" label-en="Choose beans"></bang-plan>
+        </bang-plan>
+        <bang-plan from="5" to="10" label="焙煎と袋詰め" label-en="Roast and pack"></bang-plan>
+      </bang-lane>
+      <bang-lane label="販売" label-en="Sales">
+        <bang-plan from="4" to="9" label="お店と話す" label-en="Talk to shops"></bang-plan>
+        <bang-plan from="10" to="12" label="発売" label-en="Launch"></bang-plan>
+      </bang-lane>
+    </bang-roadmap>
+  </bang-frame>
+  <bang-path>
+    <bang-stop frame="launch"></bang-stop>
+    <bang-stop frame="launch" window="decide"></bang-stop>
+    <bang-stop frame="launch" window="make"></bang-stop>
+    <bang-stop frame="launch" window="ship"></bang-stop>
+  </bang-path>
+</bang-root>
+```
+
+行や予定を順に出すときは `data-step`、話している予定だけを濃くするときは `data-lit` を `bang-lane` と `bang-plan` に書く。`bang-pen` と停止点の `focus` は `bang-roadmap` 自体に向け、行や予定には向けない。月の目盛りが約 21 年分を超える軸と、番号の目盛りが 256 個を超える軸では、期間の移動が滑らずに切り替わる。
