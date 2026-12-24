@@ -123,7 +123,11 @@ export function buildOption(option: Plain, env: ChartEnv, host: Element): Plain 
     fillDefaults(title, { textStyle: text, subtextStyle: text });
   }
   for (const legend of asList(merged.legend)) fillDefaults(legend, { textStyle: text });
-  for (const series of asList(merged.series)) fillDefaults(series, { label: text });
+  for (const series of asList(merged.series)) {
+    // The first bar series is filled with `ink`, so an `ink` label inside it would not show; ECharts picks a colour that does.
+    const inside = series.type === "bar" && isInsideLabel(isPlain(series.label) ? series.label.position : undefined);
+    fillDefaults(series, { label: inside ? { fontSize: CHART_FONT_SIZE } : text });
+  }
   return merged;
 }
 

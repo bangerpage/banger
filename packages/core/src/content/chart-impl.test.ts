@@ -26,6 +26,17 @@ describe("chart-impl", () => {
     }
   });
 
+  it("buildOption leaves the colour of a label inside a bar to ECharts, and sets it everywhere else", () => {
+    vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "#141414" }));
+    const label = (series: Record<string, unknown>) =>
+      (buildOption({ series: [series] }, env, {} as Element).series as { label: object }[])[0].label;
+    expect(label({ type: "bar", label: { show: true } })).toEqual({ show: true, fontSize: 28 });
+    expect(label({ type: "bar", label: { show: true, position: "insideTop" } })).not.toHaveProperty("color");
+    expect(label({ type: "bar", label: { show: true, color: "#ABCDEF" } })).toHaveProperty("color", "#ABCDEF");
+    expect(label({ type: "bar", label: { show: true, position: "top" } })).toHaveProperty("color", "#141414");
+    expect(label({ type: "pie", label: { show: true } })).toHaveProperty("color", "#141414");
+  });
+
   it("validateChartOption keeps the type in the reason unless asked to leave it out", () => {
     expect(() => validateChartOption({ series: [{ type: "radar" }] })).toThrow("chart: unsupported series type: radar");
     expect(() => validateChartOption({ series: [{ type: "radar" }] }, true)).toThrow(/^chart: unsupported series type$/);
