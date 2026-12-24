@@ -14,6 +14,7 @@ import {
   roadmapHalfOrLess,
   roadmapRetains,
   roadmapSlides,
+  roadmapTickInterval,
   roadmapTicks,
   UNIT_START,
   type RoadmapAxis,
@@ -598,6 +599,7 @@ export class BangRoadmap extends BangElement {
   private language: string | null = null;
   private drawnView: View | null = null;
   private lastLayoutWarnings: string[] = [];
+  private readonly printed = new Set<string>();
   private resizes?: ResizeObserver;
   private readonly onFonts = () => this.refit();
 
@@ -688,9 +690,12 @@ export class BangRoadmap extends BangElement {
           ]
         : [{ unit: "number", row: "bottom", used: bottomShown }];
     for (const { unit, row, used } of units) {
-      const selected = used ? roadmapTicks(axis, window, unit, width) : [];
-      const byStart = new Map(selected.map((r) => [r.start, r]));
       const keep = slides && roadmapRetains(axis, unit);
+      const interval = roadmapTickInterval(axis, window, unit, width);
+      // While sliding, every tick of the window's interval across the whole axis is drawn, so a move between windows of
+      // the same interval slides the same nodes in and out through the track clip instead of fading them.
+      const selected = used ? (keep ? roadmapTicks(axis, axis.range, unit, Infinity, interval) : roadmapTicks(axis, window, unit, width)) : [];
+      const byStart = new Map(selected.map((r) => [r.start, r]));
       const nodes = keep ? roadmapTicks(axis, axis.range, unit, Infinity) : selected;
       for (const node of nodes) {
         const chosen = byStart.get(node.start);
@@ -713,6 +718,15 @@ export class BangRoadmap extends BangElement {
   protected willUpdate(changed: PropertyValues): void {
     super.willUpdate(changed);
     const model = readRoadmap(this, this.currentLanguage());
+    // A bang-root prints and reports the diagnostics of its roadmaps; one outside any root prints its own.
+    if (!this.closest("bang-root")) {
+      for (const i of model.issues) {
+        const key = `${model.language}\u0000${i.code}\u0000${i.attr}\u0000${i.message}`;
+        if (this.printed.has(key)) continue;
+        this.printed.add(key);
+        console.warn(`[banger] ${i.message}`);
+      }
+    }
     const view = model.axis ? this.buildView(model, model.axis) : null;
     const before = this.drawnView;
     // A new track width on the same window only picks other ticks; that shows at once.
@@ -742,7 +756,8 @@ export class BangRoadmap extends BangElement {
     const tick = (t: TickNode) => {
       const p = place(t.range);
       const style = `left:${p.a}%;width:${p.b - p.a}%;${t.row === "bottom" ? `top:${hasTop ? 54 : 0}px` : ""}`;
-      const off = !t.shown || p.out || (t.row === "bottom" && !view.bottomShown);
+      // While sliding, a tick outside the window stays drawn: the track clip hides it, so it can slide in.
+      const off = !t.shown || (p.out && !view.slides) || (t.row === "bottom" && !view.bottomShown);
       return html`<div
         class="tick ${t.row} ${off ? "off" : ""}"
         style=${style}
@@ -765,7 +780,7 @@ export class BangRoadmap extends BangElement {
       const p = place(plan.clipped);
       const label = plan.label;
       const dates = plan.from === plan.to ? plan.from : `${plan.from} – ${plan.to}`;
-      const cls = `slot ${kind}${marks.hidden || (p.out && !view.slides) ? " hidden" : ""}${unopened ? " off" : ""}${marks.faded ? " faded" : ""}`;
+      const cls = `slot ${kind}${marks.hidden || (p.out && !view.slides) ? " hidden" : ""}${unopened ? " off" : marks.faded ? " faded" : ""}`;
       return html`<span
         class=${cls}
         style="left:${p.a}%;width:${p.b - p.a}%;${vertical.css}"
@@ -809,10 +824,10 @@ export class BangRoadmap extends BangElement {
               lane.plans,
               (plan) => plan.el,
               (plan) => {
-                const marks = markOf(plan.el, { hidden: laneMarks.hidden, faded: false });
-                const own = { hidden: marks.hidden, faded: marks.faded && !laneMarks.faded };
+                // No drawn element sits inside another faded one, so each band takes the inherited fade itself, once.
+                const marks = markOf(plan.el, laneMarks);
                 return html`<li aria-hidden=${marks.hidden ? "true" : nothing}>
-                  ${band(plan, "big", bigVertical(plan.row), own, false)}
+                  ${band(plan, "big", bigVertical(plan.row), marks, false)}
                   ${plan.children.length === 0
                     ? nothing
                     : html`<ul role="list">
@@ -820,11 +835,10 @@ export class BangRoadmap extends BangElement {
                           plan.children,
                           (d) => d.el,
                           (d) => {
-                            const dm = markOf(d.el, { hidden: marks.hidden, faded: marks.faded || laneMarks.faded });
-                            const dOwn = { hidden: dm.hidden, faded: dm.faded && !(marks.faded || laneMarks.faded) };
+                            const dm = markOf(d.el, marks);
                             const hide = dm.hidden || !view.open;
                             return html`<li aria-hidden=${hide ? "true" : nothing}>
-                              ${band(d, "detail", detailVertical(d.row), dOwn, !view.open)}
+                              ${band(d, "detail", detailVertical(d.row), dm, !view.open)}
                             </li>`;
                           },
                         )}

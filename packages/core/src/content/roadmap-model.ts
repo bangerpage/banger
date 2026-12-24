@@ -244,12 +244,16 @@ export function roadmapUnitCount(axis: RoadmapAxis, range: RoadmapRange, unit: R
  * so the same n always picks the same ticks. The first tick starts at or before `visible.start`. An infinite width lists
  * every unit (check `roadmapUnitCount` first).
  */
-export function roadmapTicks(axis: RoadmapAxis, visible: RoadmapRange, unit: RoadmapUnit, width: number): RoadmapRange[] {
+export function roadmapTicks(
+  axis: RoadmapAxis,
+  visible: RoadmapRange,
+  unit: RoadmapUnit,
+  width: number,
+  interval = roadmapTickInterval(axis, visible, unit, width),
+): RoadmapRange[] {
   const math = unitMath(axis, unit);
   const count = roadmapUnitCount(axis, visible, unit);
-  const fit = Number.isFinite(width) ? Math.max(1, Math.floor(width / TICK_PX)) : Infinity;
-  const interval = Math.max(1, Math.ceil(count / fit), Math.ceil(count / MAX_TICKS));
-  const size = math.step * interval;
+  const size = math.step * Math.max(interval, Math.ceil(count / MAX_TICKS));
   const first = math.floor(visible.start);
   let serial = math.origin + floorDiv(first - math.origin, size) * size;
   const out: RoadmapRange[] = [];
@@ -258,6 +262,13 @@ export function roadmapTicks(axis: RoadmapAxis, visible: RoadmapRange, unit: Roa
     serial += size;
   }
   return out;
+}
+
+/** Every how many units `roadmapTicks` draws a tick across `visible` on a track `width` layout px wide. */
+export function roadmapTickInterval(axis: RoadmapAxis, visible: RoadmapRange, unit: RoadmapUnit, width: number): number {
+  const count = roadmapUnitCount(axis, visible, unit);
+  const fit = Number.isFinite(width) ? Math.max(1, Math.floor(width / TICK_PX)) : Infinity;
+  return Math.max(1, Math.ceil(count / fit), Math.ceil(count / MAX_TICKS));
 }
 
 /** Whether the axis-wide count of `unit` is small enough to keep a node for each unit. */
@@ -296,15 +307,4 @@ export function roadmapSlides(axis: RoadmapAxis, visible: RoadmapRange, units: r
 /** The UTC year and month (0-11) of a day number, for labels. */
 export function roadmapDateParts(day: number): { year: number; month: number; date: number } {
   return dateParts(day);
-}
-
-/** The text of a unit as written in a stop's `window` (inclusive end), for the accessible names of bands. */
-export function roadmapUnitText(kind: RoadmapAxis["kind"], range: RoadmapRange): { from: string; to: string } {
-  if (kind === "number") return { from: String(range.start), to: String(range.end - 1) };
-  const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-  const day = (d: number) => {
-    const p = dateParts(d);
-    return `${pad(p.year, 4)}-${pad(p.month + 1)}-${pad(p.date)}`;
-  };
-  return { from: day(range.start), to: day(range.end - 1) };
 }

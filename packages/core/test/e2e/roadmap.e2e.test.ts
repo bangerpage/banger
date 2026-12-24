@@ -71,15 +71,24 @@ const readable = (page: Page, id: string) =>
     return [...r.shadowRoot!.querySelectorAll(".tick")].filter((t) => !t.hasAttribute("aria-hidden")).map((t) => t.textContent!.trim());
   }, id);
 
-/** The axis texts drawn (not `off`), in order. */
+/** The axis texts drawn (not `off`) inside the window, in order; drawn ticks outside it wait behind the track clip. */
 const drawnTicks = (page: Page, id: string, row: "top" | "bottom") =>
   page.evaluate(
     ([id, row]) => {
       const r = document.getElementById(id)!;
-      return [...r.shadowRoot!.querySelectorAll(`.tick.${row}:not(.off)`)].map((t) => t.textContent!.trim());
+      return [...r.shadowRoot!.querySelectorAll<HTMLElement>(`.tick.${row}:not(.off)`)]
+        .filter((t) => Number(t.dataset.b) > 0.001 && Number(t.dataset.a) < 99.999)
+        .map((t) => t.textContent!.trim());
     },
     [id, row] as const,
   );
+
+/** The opacity of each named axis text (ticks and headings), as drawn now. */
+const tickOpacity = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const r = document.getElementById(id)!;
+    return Object.fromEntries([...r.shadowRoot!.querySelectorAll(".tick")].map((t) => [t.textContent!.trim(), getComputedStyle(t).opacity]));
+  }, id);
 
 const detailOpen = (page: Page, id: string) =>
   page.evaluate((id) => {
@@ -323,6 +332,10 @@ describe("roadmap", () => {
         });
         expect(await animations(page, "y"), state).toBeGreaterThan(0);
         const at = [await leftsAt(page, "y", 0.25), await leftsAt(page, "y", 0.5), await leftsAt(page, "y", 0.75)];
+        // Q1 and Q2 share the unit and the interval: the headings slide through the track clip rather than fade.
+        await leftsAt(page, "y", 0.5);
+        const mid = await tickOpacity(page, "y");
+        for (const name of ["Q1", "Q2", "Jan", "Feb", "Mar", "Apr", "May", "Jun"]) expect(mid[name], name).toBe("1");
         await finish(page, "y");
         const after = await lefts(page, "y");
         for (const now of at) {
@@ -546,8 +559,9 @@ describe("roadmap", () => {
     </bang-lane>
   </bang-roadmap>
   <bang-pen target="p1"></bang-pen>
-  <bang-bubble from="p"><bang-text>Hi</bang-text></bang-bubble>
-  <bang-bubble from="lit"><bang-text>Yo</bang-text></bang-bubble>
+  <bang-bubble id="b-period" from="p" at="300,900"><bang-text>Hi</bang-text></bang-bubble>
+  <bang-bubble id="b-plan" from="lit" at="900,900"><bang-text>Hi</bang-text></bang-bubble>
+  <bang-bubble id="b-none" at="1500,900"><bang-text>Hi</bang-text></bang-bubble>
 </bang-frame>
 <bang-frame id="b" at="1,0">
   <bang-roadmap id="bad" from="9" to="1"><bang-lane label="X" data-step="7"></bang-lane></bang-roadmap>
@@ -601,6 +615,13 @@ describe("roadmap", () => {
     expect(warnings).toContain("bang-pen");
     expect(warnings).toMatch(/target="p1" is a lane, plan or period of a bang-roadmap/);
     expect(warnings).toMatch(/from="lit" is a lane, plan or period of a bang-roadmap/);
+    expect(warnings).toMatch(/from="p" is a lane, plan or period of a bang-roadmap/);
+    // Balloons aimed at a plan or a period draw the same outline as one without a speaker: no tail.
+    const outlines = await page.evaluate(() =>
+      ["b-period", "b-plan", "b-none"].map((id) => document.getElementById(id)!.shadowRoot!.querySelector("path")!.getAttribute("d")),
+    );
+    expect(outlines[0]).toBe(outlines[2]);
+    expect(outlines[1]).toBe(outlines[2]);
     expect(warnings).toMatch(/focus="d1" names a lane, plan or period/);
     expect(report.warnings.filter((w) => w.includes("bang-period#p") && w.includes("data-lit"))).toEqual([
       "bang-period#p: data-lit has no effect on a bang-period; put it on a bang-lane or bang-plan",
@@ -624,6 +645,30 @@ describe("roadmap", () => {
       const p = await deck.page.evaluate(() => (document.querySelector("bang-root") as unknown as { getPath(): { steps: number }[] }).getPath());
       expect(p[0].steps).toBe(expected);
     }
+
+    // A fade on a lane reaches its name, plans and details; a fade on a plan reaches its details; each is applied once.
+    const fade = `
+<bang-frame id="a" at="0,0">
+  <bang-roadmap id="fr" from="1" to="8">
+    <bang-lane label="Faded lane" data-lit="1"><bang-plan from="1" to="2" label="LP"><bang-plan from="1" to="1" label="LD"></bang-plan></bang-plan></bang-lane>
+    <bang-lane label="Plain lane"><bang-plan from="1" to="2" label="PP" data-lit="1"><bang-plan from="1" to="1" label="PD"></bang-plan></bang-plan><bang-plan from="3" to="4" label="Q"></bang-plan></bang-lane>
+  </bang-roadmap>
+</bang-frame>
+<bang-path><bang-stop frame="a" window="1/4"></bang-stop></bang-path>`;
+    const faded = await openHtml(deckHtml(fade));
+    await ready(faded.page);
+    const opacity = () =>
+      faded.page.evaluate(() => {
+        const r = document.getElementById("fr")!.shadowRoot!;
+        const out: Record<string, string> = {};
+        for (const n of r.querySelectorAll(".lane-name")) out[n.textContent!.trim()] = getComputedStyle(n).opacity;
+        for (const s of r.querySelectorAll(".slot")) out[s.querySelector(".text")!.textContent!.trim()] = getComputedStyle(s).opacity;
+        return out;
+      });
+    expect(await opacity()).toEqual({ "Faded lane": "0.5", "Plain lane": "1", LP: "0.5", LD: "0.5", PP: "0.5", PD: "0.5", Q: "1" });
+    await go(faded.page, 0, 1);
+    await finish(faded.page, "fr");
+    expect(await opacity()).toEqual({ "Faded lane": "1", "Plain lane": "1", LP: "1", LD: "1", PP: "1", PD: "1", Q: "1" });
   });
 
   it("attributes and clears current window warnings", async () => {
@@ -671,6 +716,7 @@ describe("roadmap", () => {
 <script type="module" src="/dist/index.js"></script>
 <bang-root id="good" theme="light" style="position:absolute;inset:0 50% 0 0"><bang-frame id="g" at="0,0"><bang-roadmap from="1" to="3"><bang-lane label="L"></bang-lane></bang-roadmap></bang-frame><bang-path><bang-stop frame="g"></bang-stop></bang-path></bang-root>
 <bang-root id="broken" theme="light" style="position:absolute;inset:0 0 0 50%"><bang-frame id="x" at="0,0"><bang-roadmap id="wrong" from="3" to="1"><bang-lane label="L"></bang-lane></bang-roadmap></bang-frame><bang-path><bang-stop frame="x"></bang-stop></bang-path></bang-root>
+<bang-roadmap id="alone" from="3" to="1" style="position:absolute;width:400px;height:200px"><bang-lane label="L"></bang-lane></bang-roadmap>
 </body></html>`;
     const pair = await openHtml(two);
     const of = (id: string) => pair.page.evaluate((id) => (document.getElementById(id) as unknown as { ready(): Promise<Report> }).ready(), id);
@@ -683,6 +729,14 @@ describe("roadmap", () => {
     await pair.page.evaluate(() => document.getElementById("broken")!.append(document.createElement("bang-frame")));
     await pair.page.waitForTimeout(100);
     await isolated();
+    // A roadmap outside any bang-root prints its own diagnostics, once, and no root reports them.
+    await pair.page.evaluate(async () => {
+      const alone = document.getElementById("alone") as unknown as { requestUpdate(): void; updateComplete: Promise<unknown> };
+      alone.requestUpdate();
+      await alone.updateComplete;
+    });
+    expect(pair.warnings.filter((w) => w.includes("bang-roadmap#alone: from and to"))).toHaveLength(1);
+    for (const id of ["good", "broken"]) expect((await of(id)).warnings.filter((w) => w.includes("alone"))).toEqual([]);
   });
 
   it("switches localized labels and ticks with language branches", async () => {
@@ -721,7 +775,7 @@ describe("roadmap", () => {
     await ready(th.page);
     const yearTicks = await th.page.evaluate(() => {
       const r = document.getElementById("th")!.shadowRoot!;
-      return [...r.querySelectorAll<HTMLElement>(".tick.top:not(.off)")].map((t) => ({ text: t.textContent!.trim(), a: Number(t.dataset.a) }));
+      return [...r.querySelectorAll<HTMLElement>(".tick.top:not(.off)")].filter((t) => Number(t.dataset.b) > 0.001 && Number(t.dataset.a) < 99.999).map((t) => ({ text: t.textContent!.trim(), a: Number(t.dataset.a) }));
     });
     const texts = yearTicks.map((t) => t.text).join(" ");
     expect(texts).toContain("2027");
@@ -737,7 +791,7 @@ describe("roadmap", () => {
       const r = document.getElementById("th")!.shadowRoot!;
       const format = new Intl.DateTimeFormat("th-TH", { timeZone: "UTC", calendar: "gregory", month: "short" });
       const want = [0, 1, 2].map((m) => format.format(new Date(Date.UTC(2027, m, 1))));
-      const got = [...r.querySelectorAll<HTMLElement>(".tick.bottom:not(.off)")].map((t) => ({ text: t.textContent!.trim(), a: Number(t.dataset.a) }));
+      const got = [...r.querySelectorAll<HTMLElement>(".tick.bottom:not(.off)")].filter((t) => Number(t.dataset.b) > 0.001 && Number(t.dataset.a) < 99.999).map((t) => ({ text: t.textContent!.trim(), a: Number(t.dataset.a) }));
       return { want, got };
     });
     expect(months.got.map((m) => m.text)).toEqual(months.want);

@@ -10,6 +10,7 @@ import {
   roadmapHalfOrLess,
   roadmapRetains,
   roadmapSlides,
+  roadmapTickInterval,
   roadmapTicks,
   roadmapUnitCount,
   type RoadmapAxis,
@@ -131,6 +132,11 @@ describe("roadmap model", () => {
     expect(starts(288)).toEqual([1, 11, 21]);
     // A tick that starts before the visible range is listed so the first partial unit has its tick.
     expect(roadmapTicks(weeks, { start: 6, end: 9 }, "number", 96)).toEqual([{ start: 4, end: 7 }, { start: 7, end: 10 }]);
+    // The interval a window picks, listed across the whole axis, lands on the same ticks as the window's own list.
+    const every = roadmapTickInterval(weeks, { start: 6, end: 9 }, "number", 96);
+    expect(every).toBe(3);
+    const whole = roadmapTicks(weeks, weeks.range, "number", Infinity, every).map((t) => t.start);
+    expect(whole).toEqual([1, 4, 7, 10, 13, 16, 19, 22, 25, 28]);
 
     const y2027 = axis("2027-01", "2027-12");
     expect(roadmapTicks(y2027, y2027.range, "quarter", Infinity).map((t) => t.start)).toEqual([
