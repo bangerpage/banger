@@ -407,7 +407,8 @@ describe("check", () => {
     const deck = await pointDeckCopy("point-deck");
     const checked = await runBin(["check", deck, "--json"]);
     expect(checked.code, checked.stdout + checked.stderr).toBe(0);
-    expect((JSON.parse(checked.stdout) as { warnings: string[] }).warnings).toEqual([]);
+    const { warnings, stops } = JSON.parse(checked.stdout) as { warnings: string[]; stops: number };
+    expect(warnings).toEqual([]);
 
     const counts: Record<string, string[]> = {};
     for (const lang of ["ja", "en"]) {
@@ -419,9 +420,7 @@ describe("check", () => {
       expect(runAll.code, runAll.stderr).toBe(0);
       counts[lang] = (await readdir(all)).filter((n) => n.endsWith(".png")).sort();
       expect((await readdir(last)).filter((n) => n.endsWith(".png")).sort()).toEqual([
-        "stop-000-step-000.png",
-        "stop-001-step-005.png",
-        ...[2, 3, 4, 5, 6, 7].map((i) => `stop-00${i}-step-000.png`),
+        ...Array.from({ length: stops }, (_, i) => `stop-${String(i).padStart(3, "0")}-step-00${i === 1 ? 5 : 0}.png`),
       ]);
       const final = await readFile(join(last, "stop-001-step-005.png"));
       const same = await snapshotsMatch(final, await readFile(join(all, "stop-001-step-005.png")));
@@ -439,8 +438,8 @@ describe("check", () => {
     expect((await runBin(["export", deck, "--pdf", "--steps", "all", "--out", all])).code).toBe(0);
     const lastPdf = await extractPdf(last);
     const allPdf = await extractPdf(all);
-    expect(lastPdf.pages).toBe(8);
-    expect(allPdf.pages).toBe(13);
+    expect(lastPdf.pages).toBe(stops);
+    expect(allPdf.pages).toBe(stops + 5);
     const has = (text: string, value: string) => text.split(/\s+/).includes(value);
     expect(has(lastPdf.texts[1], "72") && has(lastPdf.texts[1], "18")).toBe(true);
     expect([1, 2, 3, 4, 5, 6].map((i) => [has(allPdf.texts[i], "72"), has(allPdf.texts[i], "18")])).toEqual([
@@ -455,7 +454,7 @@ describe("check", () => {
     const wrong = await pointDeckCopy("point-deck-wrong", (html) =>
       html
         .replace('languages="ja en"', 'languages="ja"')
-        .replace(/<bang-chart lang="en"[\s\S]*?<\/bang-chart>\s*/, "")
+        .replace(/<bang-chart lang="en"[\s\S]*?<\/bang-chart>\s*/g, "")
         .replace(/\s*<[a-z-]+ (size="l" )?lang="en">[^<]*<\/[a-z-]+>/g, "")
         .replace('highlight-point="2025年"', 'highlight-point="2026年"'),
     );

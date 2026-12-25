@@ -6,7 +6,7 @@
   <title>Banger 0.8.0</title>
 </head>
 <body>
-<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.8.0-rc.2/dist/index.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.8.0/dist/index.js"></script>
 <bang-root theme="light" languages="ja en">
   <bang-frame id="cover" at="0,0" tone="accent">
     <bang-stack gap="l">
@@ -46,7 +46,33 @@
     </bang-text>
   </bang-frame>
 
-  <bang-frame id="roadmap" at="2,0">
+  <bang-frame id="chart-inside" at="2,0">
+    <bang-title>
+      <span lang="ja">棒の中の値が読めるようになった</span>
+      <span lang="en">Values inside the bars are now readable</span>
+    </bang-title>
+    <bang-chart lang="ja">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["2022年", "2023年", "2024年", "2025年"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "data": [72, 40, 28, 21], "label": { "show": true } }]
+        }
+      </script>
+    </bang-chart>
+    <bang-chart lang="en">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["2022", "2023", "2024", "2025"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "data": [72, 40, 28, 21], "label": { "show": true } }]
+        }
+      </script>
+    </bang-chart>
+    <bang-text size="s">"label": { "show": true }</bang-text>
+  </bang-frame>
+
+  <bang-frame id="roadmap" at="0,1">
     <bang-title>
       <span lang="ja">2027 年の計画</span>
       <span lang="en">The 2027 plan</span>
@@ -95,21 +121,109 @@
     </bang-roadmap>
   </bang-frame>
 
+  <bang-frame id="write" at="1,1">
+    <bang-title>
+      <span lang="ja">見せる期間は停止点の window に書く</span>
+      <span lang="en">The stop's window picks the period</span>
+    </bang-title>
+    <bang-code syntax="html" size="s">
+      <script type="text/plain">
+        <bang-roadmap from="2027-01" to="2027-12">
+          <bang-lane label="Product">
+            <bang-plan from="2027-01" to="2027-03" label="Foundation">
+              <bang-plan from="2027-01" to="2027-01" label="Design"></bang-plan>
+            </bang-plan>
+          </bang-lane>
+        </bang-roadmap>
+
+        <bang-stop frame="roadmap"></bang-stop>
+        <bang-stop frame="roadmap" window="2027-Q1"></bang-stop>
+      </script>
+    </bang-code>
+  </bang-frame>
+
+  <bang-frame id="weeks" at="2,1">
+    <bang-title>
+      <span lang="ja">12 週の導入計画</span>
+      <span lang="en">A 12-week rollout</span>
+    </bang-title>
+    <bang-roadmap from="1" to="12" tick="{n}週目" tick-en="Week {n}">
+      <bang-period id="prepare" from="1" to="3" label="準備" label-en="Prepare"></bang-period>
+      <bang-period id="trial" from="4" to="8" label="試験導入" label-en="Trial"></bang-period>
+      <bang-period id="rollout" from="9" to="12" label="全体展開" label-en="Rollout"></bang-period>
+      <bang-lane label="開発" label-en="Engineering">
+        <bang-plan from="1" to="3" label="環境を作る" label-en="Set up"></bang-plan>
+        <bang-plan from="4" to="8" label="2 チームで試す" label-en="Two teams try it">
+          <bang-plan from="4" to="5" label="使い始める" label-en="First use"></bang-plan>
+          <bang-plan from="6" to="8" label="不具合を直す" label-en="Fix problems"></bang-plan>
+        </bang-plan>
+        <bang-plan from="9" to="12" label="全チームに広げる" label-en="All teams"></bang-plan>
+      </bang-lane>
+      <bang-lane label="支援" label-en="Support">
+        <bang-plan from="2" to="5" label="手引きを書く" label-en="Write the guide"></bang-plan>
+        <bang-plan from="6" to="12" label="質問に答える" label-en="Answer questions"></bang-plan>
+      </bang-lane>
+    </bang-roadmap>
+  </bang-frame>
+
+  <bang-frame id="check" at="0,2">
+    <bang-title>
+      <span lang="ja">名前や期間の間違いは check が見つける</span>
+      <span lang="en">check finds a wrong name or period</span>
+    </bang-title>
+    <bang-code syntax="bash" size="s">
+      <script type="text/plain">
+        $ banger check
+        warning: bang-frame#wait > bang-chart:nth-of-type(1): bang-chart:
+          highlight-point matches no category; ignoring highlight-point
+        warning: bang-frame#plan > bang-roadmap:nth-of-type(1)
+          > bang-lane:nth-of-type(1) > bang-plan:nth-of-type(2):
+          the plan reaches outside the roadmap's from and to;
+          only the part inside is drawn
+        warning: bang-root:nth-of-type(1) > bang-path:nth-of-type(1)
+          > bang-stop:nth-of-type(3) (stop 3):
+          window lies outside the from and to of
+          bang-frame#plan > bang-roadmap:nth-of-type(1);
+          the whole range is shown
+        3 problems in 3 stops
+      </script>
+    </bang-code>
+  </bang-frame>
+
+  <bang-frame id="update" at="1,2" tone="accent">
+    <bang-stack gap="l">
+      <bang-title size="xl">
+        <span lang="ja">更新のしかた</span>
+        <span lang="en">How to update</span>
+      </bang-title>
+      <bang-code syntax="bash" size="m">
+        <script type="text/plain">
+          npm install -g @bangerpage/cli@latest
+          banger skill install
+        </script>
+      </bang-code>
+    </bang-stack>
+  </bang-frame>
+
   <bang-path>
     <bang-stop frame="cover">
       <bang-notes lang="ja">0.8.0 では、bang-chart の棒を 1 本ずつ出して、全部そろったあとで 1 本を強調できます。もう 1 つ、計画の時間の軸だけを伸び縮みさせる bang-roadmap が入りました。</bang-notes>
       <bang-notes lang="en">In 0.8.0, bang-chart can show the bars one at a time and, once they are all there, highlight one. There is also bang-roadmap, which stretches only the time axis of a plan.</bang-notes>
     </bang-stop>
     <bang-stop frame="chart-points">
-      <bang-notes lang="ja">step="1" と step-unit="point" で、ステップごとに棒が 1 本ずつ増えます。軸の目盛りは最初から最後まで変わりません。4 本そろった次のステップで、highlight-point に書いた「2025年」の棒が強調の色になり、上の数字も大きくなります。停止点の steps は書いていないので、強調まで自動で進みます。</bang-notes>
-      <bang-notes lang="en">With step="1" and step-unit="point", each step adds one bar, and the axis stays the same from the first step to the last. On the step after the fourth bar, the bar named by highlight-point, "2025", turns the highlight color and its number grows. The stop has no steps, so it runs to the highlight by itself.</bang-notes>
+      <bang-notes lang="ja">step="1" と step-unit="point" で、ステップごとに棒が 1 本ずつ増えます。軸の目盛りは最初から最後まで変わりません。4 本そろった次のステップで、highlight-point に書いた「2025年」の棒が強調の色になり、上の数字も大きくなります。停止点に steps を書かなくても、強調までのステップ数は自動で決まります。</bang-notes>
+      <bang-notes lang="en">With step="1" and step-unit="point", each step adds one bar, and the axis stays the same from the first step to the last. On the step after the fourth bar, the bar named by highlight-point, "2025", turns the highlight color and its number grows. The stop needs no steps attribute: the steps up to the highlight are counted for you.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="chart-inside">
+      <bang-notes lang="ja">label に位置も色も書かないと、値は棒の中に出ます。これまでは棒と同じ色で描かれていて読めませんでした。0.8.0 では、棒の色に重ねても読める色になります。</bang-notes>
+      <bang-notes lang="en">A label with no position and no color goes inside the bar. It used to be drawn in the same color as the bar, so nobody could read it. In 0.8.0 it gets a color that reads on the bar.</bang-notes>
     </bang-stop>
     <bang-stop frame="roadmap">
       <bang-notes lang="ja">0.8.0 のもう 1 つは bang-roadmap です。まず 2027 年の全体を見せます。行は 3 つで、大まかな予定だけが太い帯で並びます。</bang-notes>
       <bang-notes lang="en">The other part of 0.8.0 is bang-roadmap. First the whole of 2027: three lanes, with only the broad plans as thick bands.</bang-notes>
     </bang-stop>
     <bang-stop frame="roadmap" window="2027-Q1">
-      <bang-notes lang="ja">停止点に window="2027-Q1" と書くと、時間の軸だけが第 1 四半期まで伸びます。行の名前と文字の大きさはそのままで、期間が全体の半分以下になったので、月の目盛りと細かな予定が出ます。</bang-notes>
+      <bang-notes lang="ja">停止点に window="2027-Q1" と書くと、時間の軸だけが伸びて、第 1 四半期が幅いっぱいに広がります。行の名前と文字の大きさはそのままで、期間が全体の半分以下になったので、月の目盛りと細かな予定が出ます。</bang-notes>
       <bang-notes lang="en">With window="2027-Q1" on the stop, only the time axis stretches to the first quarter. The lane names and the text size stay, and because the window is at most half of the year, the months and the detailed plans appear.</bang-notes>
     </bang-stop>
     <bang-stop frame="roadmap" window="2027-Q2">
@@ -123,6 +237,30 @@
     <bang-stop frame="roadmap">
       <bang-notes lang="ja">window を書かない停止点で全体に戻ります。詳細は畳まれ、大まかな予定の帯が行の高さいっぱいに戻ります。</bang-notes>
       <bang-notes lang="en">A stop without window goes back to the whole year. The details fold away and the broad bands fill the lanes again.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="write">
+      <bang-notes lang="ja">行は bang-lane、予定は bang-plan で書きます。予定の中に書いた bang-plan が、期間に寄ったときに出る細かな予定です。同じフレームの停止点を続けて書き、window だけを変えます。</bang-notes>
+      <bang-notes lang="en">A lane is bang-lane and a plan is bang-plan. A bang-plan inside another is a detail that shows when the talk zooms in. Write stops on the same frame one after another and change only window.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="weeks">
+      <bang-notes lang="ja">日付の代わりに、週や回の番号でも書けます。上の「準備・試験導入・全体展開」は bang-period で付けた区切りで、長さも名前も自由です。</bang-notes>
+      <bang-notes lang="en">The axis can also count weeks or sprints instead of dates. Prepare, Trial and Rollout at the top are bang-period elements, with any length and any name.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="weeks" window="trial">
+      <bang-notes lang="ja">window="trial" のように区切りの id を書くと、その区切りに寄ります。</bang-notes>
+      <bang-notes lang="en">Put the id of a period in window, such as window="trial", to zoom to it.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="weeks" window="rollout">
+      <bang-notes lang="ja">次の区切りは長さが違うので、横に滑りながら幅も変わります。</bang-notes>
+      <bang-notes lang="en">The next period has a different length, so the axis slides and changes its scale together.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="check">
+      <bang-notes lang="ja">横軸に無い名前を強調しようとしたグラフと、全体の期間からはみ出した予定や window のある deck に、実際に check を実行した結果です。長い行は折り返しています。</bang-notes>
+      <bang-notes lang="en">This is a real run on a deck with a highlight that names no bar, and a plan and a window that go outside the roadmap. Long lines are wrapped to fit.</bang-notes>
+    </bang-stop>
+    <bang-stop frame="update">
+      <bang-notes lang="ja">CLI と skill を両方更新してください。</bang-notes>
+      <bang-notes lang="en">Update both the CLI and the skill.</bang-notes>
     </bang-stop>
     <bang-stop overview></bang-stop>
   </bang-path>
