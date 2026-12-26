@@ -10,6 +10,7 @@ import {
   rmSync,
   statSync,
   unlinkSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { CliError, cannotWrite, errnoOf } from "../errors.js";
@@ -122,7 +123,8 @@ export function writeFileAtomic(file: string, text: string, mode?: number): void
   try {
     const fd = openSync(temp, "w", mode ?? 0o666);
     try {
-      writeSync(fd, text);
+      // Unlike writeSync, this keeps writing until every byte is out.
+      writeFileSync(fd, text);
       if (mode !== undefined) fchmodSync(fd, mode);
       fsyncSync(fd);
     } finally {

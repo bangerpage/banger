@@ -82,10 +82,21 @@ describe("checkForUpdate", () => {
     expect(JSON.parse(readFileSync(cacheFile, "utf8")).latest).toBe("0.3.0");
   });
 
-  it("keeps the old cache when the fetch fails", async () => {
+  it.each([
+    ["throws", new Error("offline")],
+    ["returns no version", undefined],
+  ])("records the attempt and keeps the cached version when the fetch %s", async (_name, latest) => {
     seed("0.1.0", 0);
+    await run({ latest }).done;
+    expect(JSON.parse(readFileSync(cacheFile, "utf8"))).toEqual({ checkedAt: 10 * DAY, latest: "0.1.0" });
+  });
+
+  it("does not try again within a day after a failed first check", async () => {
     await run({ latest: new Error("offline") }).done;
-    expect(JSON.parse(readFileSync(cacheFile, "utf8"))).toEqual({ checkedAt: 0, latest: "0.1.0" });
+    const { done, fetchLatest } = run({ latest: "0.2.0", now: 10 * DAY + 1000 });
+    await done;
+    expect(fetchLatest).not.toHaveBeenCalled();
+    expect(output).toBe("");
   });
 
   it("ignores a corrupt cache", async () => {

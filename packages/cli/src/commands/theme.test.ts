@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -117,6 +117,31 @@ describe("theme command", () => {
       expect(await exitCode(["apply", themeFile, deckFile]), name).toBe(1);
       expect(readFileSync(deckFile, "utf8"), name).toBe(html);
     }
+  });
+
+  it("apply replaces the deck with a new file, keeping its permissions and a symlink to it", async () => {
+    const themeFile = join(dir, "theme.json");
+    const deckFile = join(dir, "deck.html");
+    const link = join(dir, "link.html");
+    await runTheme(["init", themeFile, "--from", "midnight"]);
+    writeFileSync(deckFile, deck);
+    chmodSync(deckFile, 0o640);
+    symlinkSync(deckFile, link);
+    const before = statSync(deckFile).ino;
+    expect(await exitCode(["apply", themeFile, link])).toBe(0);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readFileSync(deckFile, "utf8")).toContain('theme="custom"');
+    expect(statSync(deckFile).mode & 0o777).toBe(0o640);
+    // Written through a temporary file, never truncated in place.
+    expect(statSync(deckFile).ino).not.toBe(before);
+  });
+
+  it("init --force replaces theme.json through a temporary file", async () => {
+    const file = join(dir, "theme.json");
+    writeFileSync(file, "mine");
+    const before = statSync(file).ino;
+    expect(await exitCode(["init", file, "--force"])).toBe(0);
+    expect(statSync(file).ino).not.toBe(before);
   });
 
   it("apply exits 2 for missing files and wrong argument counts", async () => {

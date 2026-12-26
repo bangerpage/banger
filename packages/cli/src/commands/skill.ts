@@ -96,6 +96,10 @@ function runPack(rest: string[]): number {
 
 export function runSkill(argv: string[]): number {
   const [sub, ...rest] = argv;
+  if (argv.includes("--help")) {
+    process.stdout.write(`${USAGE}\n`);
+    return 0;
+  }
   if (sub === "pack") return runPack(rest);
   if (sub !== "install") throw new CliError(2, USAGE);
   const { values, positionals } = parseArgsStrict(rest, {

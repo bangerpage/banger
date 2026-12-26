@@ -22,7 +22,7 @@ describe("capture", () => {
   it("checkPageReport passes what the runtime reports", () => {
     const report = { path: [{ steps: 0 }, { steps: 3 }], languages: ["ja", "en-US"], language: "ja" };
     expect(checkPageReport(report)).toEqual(report);
-    expect(checkPageReport({ path: [], languages: [], language: "" }).language).toBe("");
+    expect(checkPageReport({ ...report, languages: [], language: "" }).language).toBe("");
   });
 
   it("checkPageReport rejects languages that would leave the output folder, and unbounded step counts", () => {
@@ -38,6 +38,12 @@ describe("capture", () => {
     ]) {
       expect(() => checkPageReport(bad), JSON.stringify(bad)).toThrow(CliError);
     }
+  });
+
+  it("checkPageReport rejects a deck without stops and says where they go", () => {
+    expect(() => checkPageReport({ path: [], languages: [], language: "" })).toThrow(
+      expect.objectContaining({ exitCode: 1, message: expect.stringContaining("<bang-stop> elements inside a <bang-path>") }),
+    );
   });
 
   it("expandStates", () => {

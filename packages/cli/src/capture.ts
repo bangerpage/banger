@@ -84,6 +84,9 @@ export function checkPageReport(report: { path: unknown; languages: unknown; lan
   };
   const { path, languages, language } = report;
   if (!Array.isArray(path) || path.length > MAX_STOPS) fail("list of stops");
+  if ((path as unknown[]).length === 0) {
+    throw new CliError(1, "the deck has no stops; put <bang-stop> elements inside a <bang-path> in <bang-root>.");
+  }
   let total = 0;
   for (const stop of path as { steps?: unknown }[]) {
     const steps = stop?.steps;

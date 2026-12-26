@@ -8,6 +8,8 @@ const calls: string[] = [];
 /** Runs once, right after the given read of a path ending in `.lock` returns: the moment a rival can act. */
 let afterLockRead: { nth: number; run: () => void } | undefined;
 let lockReads = 0;
+/** Makes `writeSync` write at most this many characters and report success, as a nearly full disk can. */
+let shortWrite: number | undefined;
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
   return {
@@ -21,6 +23,7 @@ vi.mock("node:fs", async (importOriginal) => {
       }
       return result;
     }) as typeof actual.readFileSync,
+    writeSync: ((fd: number, data: string) => actual.writeSync(fd, data.slice(0, shortWrite))) as typeof actual.writeSync,
     fsyncSync: (fd: number) => {
       calls.push("fsync");
       return actual.fsyncSync(fd);
@@ -40,6 +43,7 @@ beforeEach(() => {
   calls.length = 0;
   lockReads = 0;
   afterLockRead = undefined;
+  shortWrite = undefined;
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -176,6 +180,13 @@ describe("writeFileAtomic (AC-RC-17)", () => {
     expect(readFileSync(file, "utf8")).toBe("{}\n");
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readdirSync(dir)).toEqual(["out.json"]);
+  });
+
+  it("writes the whole text even when one write call stops short", () => {
+    const file = join(dir, "out.json");
+    shortWrite = 3;
+    writeFileAtomic(file, '{"token":"abcdef"}\n');
+    expect(readFileSync(file, "utf8")).toBe('{"token":"abcdef"}\n');
   });
 
   it("leaves no temporary file and throws CliError(2) when it cannot write", () => {

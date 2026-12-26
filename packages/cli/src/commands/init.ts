@@ -21,6 +21,10 @@ export function initDeck(opts: { starter: string; dir: string; force?: boolean }
 }
 
 export function runInit(argv: string[]): number {
+  if (argv.includes("--help")) {
+    process.stdout.write(`${USAGE}\n`);
+    return 0;
+  }
   const { values, positionals } = parseArgsStrict(argv, { force: { type: "boolean" } });
   if (positionals.length > 1) throw new CliError(2, USAGE);
   // bin.js is bundled into dist/, and the build copies the skill (with its starter) to dist/skill.

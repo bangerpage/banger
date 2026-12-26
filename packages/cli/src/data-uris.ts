@@ -31,8 +31,44 @@ export interface ExtractedFile {
   uses: number;
 }
 
+/** A quote written as a character reference, as in `style="background:url(&quot;data:...&quot;)"`. */
+const QUOTE_REFERENCE = /&(?:quot|apos|#0*3[49]|#x0*2[27]);$/i;
+
+const NAMED_REFERENCES: Record<string, string> = { quot: '"', apos: "'", amp: "&", lt: "<", gt: ">" };
+
+function decodeReferences(value: string): string {
+  return value.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(quot|apos|amp|lt|gt));/gi, (whole, dec?: string, hex?: string, name?: string) => {
+    if (name) return NAMED_REFERENCES[name.toLowerCase()] as string;
+    const code = dec ? Number(dec) : parseInt(hex as string, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
+type Ranges = ReadonlyArray<readonly [start: number, end: number]>;
+
+function rangesOf(text: string, pattern: RegExp, group: number): Ranges {
+  return [...text.matchAll(pattern)].flatMap((m) => {
+    const range = m.indices?.[group];
+    return range ? [range] : [];
+  });
+}
+
+const within = (ranges: Ranges, at: number) => ranges.some(([start, end]) => at >= start && at < end);
+
 /** Where the URI starting at `start` ends: at the quote or parenthesis that opened it, else at whitespace or `>`. */
-function uriEnd(text: string, start: number): number {
+function uriEnd(text: string, start: number, inSrcset: boolean): number {
+  if (inSrcset) {
+    // HTML ends a candidate's URL at whitespace, and its trailing commas are not part of it.
+    let end = start;
+    while (end < text.length && !/[\s"']/.test(text[end] as string)) end++;
+    while (text[end - 1] === ",") end--;
+    return end;
+  }
+  const reference = QUOTE_REFERENCE.exec(text.slice(Math.max(0, start - 10), start))?.[0];
+  if (reference) {
+    const end = text.indexOf(reference, start);
+    if (end >= 0) return end;
+  }
   const before = text[start - 1];
   const close = before === '"' || before === "'" || before === "`" ? before : before === "(" ? ")" : null;
   let i = start;
@@ -67,10 +103,14 @@ export function extractDataUris(html: string, { minBytes = 2048 }: { minBytes?: 
   let out = "";
   let pos = 0;
   const pattern = /data:[a-z]+\/[a-z0-9.+-]+[;,]/gi;
+  // Character references are not decoded inside <style> and <script>.
+  const rawText = rangesOf(html, /<(style|script)\b[^>]*>([\s\S]*?)<\/\1\s*>/dgi, 2);
+  const srcsets = rangesOf(html, /\s(?:image)?srcset\s*=\s*(["'])([\s\S]*?)\1/dgi, 2);
   for (let m = pattern.exec(html); m; m = pattern.exec(html)) {
     const start = m.index;
-    const end = uriEnd(html, start);
-    const decoded = decode(html.slice(start, end));
+    const end = uriEnd(html, start, within(srcsets, start));
+    const uri = html.slice(start, end);
+    const decoded = decode(within(rawText, start) ? uri : decodeReferences(uri));
     if (!decoded || decoded.bytes.length < minBytes) continue;
     const hash = createHash("sha256").update(decoded.bytes).digest("hex");
     let file = files.get(hash);

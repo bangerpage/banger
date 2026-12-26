@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
-import { initDeck } from "./init.js";
+import { initDeck, runInit } from "./init.js";
 
 let dir: string;
 let starter: string;
@@ -28,5 +28,17 @@ describe("initDeck", () => {
     expect(readFileSync(join(dir, "index.html"), "utf8")).toBe("mine");
     initDeck({ starter, dir, force: true });
     expect(readFileSync(join(dir, "index.html"), "utf8")).toBe("<bang-root></bang-root>");
+  });
+});
+
+describe("runInit", () => {
+  it("prints the usage and exits 0 for --help", () => {
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      expect(runInit(["--help"])).toBe(0);
+      expect(write).toHaveBeenCalledWith("usage: banger init [dir] [--force]\n");
+    } finally {
+      write.mockRestore();
+    }
   });
 });

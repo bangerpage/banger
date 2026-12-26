@@ -78,10 +78,11 @@ export function checkForUpdate(opts: UpdateCheckOptions): Promise<void> {
   }
   if (cache && now - cache.checkedAt < INTERVAL_MS) return Promise.resolve();
   return (opts.fetchLatest ?? fetchFromRegistry)()
+    .catch(() => undefined)
     .then((latest) => {
-      if (!latest) return;
+      // A failed check counts too: on a network that cannot reach the registry, every command would wait for it again.
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, `${JSON.stringify({ checkedAt: now, latest } satisfies Cache)}\n`);
+      writeFileSync(file, `${JSON.stringify({ checkedAt: now, latest: latest ?? cache?.latest ?? "" } satisfies Cache)}\n`);
     })
     .catch(() => undefined);
 }

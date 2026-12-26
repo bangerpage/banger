@@ -18,8 +18,8 @@ export async function runPreview(argv: string[]): Promise<number> {
     "allow-host": { type: "string", multiple: true },
   });
   const file = deckFile(positionals, USAGE);
-  const port = values.port === undefined ? 4321 : Number(values.port);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new CliError(2, `invalid --port: ${values.port}`);
+  const port = values.port === undefined ? 4321 : /^\d+$/.test(values.port) ? Number(values.port) : Number.NaN;
+  if (!Number.isInteger(port) || port > 65535) throw new CliError(2, `invalid --port: ${values.port}`);
   const allowHosts = values["allow-host"] ?? [];
   for (const name of allowHosts) {
     if (!HOST_NAME.test(name)) throw new CliError(2, `invalid --allow-host: ${name} (give a host name without a scheme or port)`);

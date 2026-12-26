@@ -1,13 +1,37 @@
 import type { Browser } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { BrowserNotFoundError, BrowserSandboxError, installHint, launchBrowser, sandboxEnabled } from "./browser.js";
+import { BrowserLaunchError, BrowserNotFoundError, BrowserSandboxError, installHint, launchBrowser, sandboxEnabled } from "./browser.js";
 
 const fake = { name: "fake" } as unknown as Browser;
-const fail = () => Promise.reject(new Error("no browser"));
+const failWith = (message: string) => () => Promise.reject(new Error(message));
+const fail = failWith("browserType.launch: Executable doesn't exist at /ms-playwright/chrome");
+const noChrome = failWith("browserType.launch: Chromium distribution 'chrome' is not found at /opt/google/chrome/chrome");
 
 describe("browser", () => {
   it("throws BrowserNotFoundError when both launchers fail", async () => {
     await expect(launchBrowser({ launchers: { chrome: fail, chromium: fail } })).rejects.toBeInstanceOf(BrowserNotFoundError);
+  });
+
+  it("says why a browser that is there did not start", async () => {
+    const box = failWith("browserType.launch: \n╔══════╗\n║ Host system is missing dependencies to run browsers. ║\n╚══════╝");
+    const library = failWith(
+      "browserType.launch: Target page, context or browser has been closed\nBrowser logs:\n" +
+        "[pid=1][err] chrome: error while loading shared libraries: libnss3.so: cannot open shared object file",
+    );
+    const error = await launchBrowser({ launchers: { chrome: box, chromium: library } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BrowserLaunchError);
+    expect(error).toMatchObject({ exitCode: 2 });
+    expect((error as Error).message).toContain("Google Chrome: Host system is missing dependencies to run browsers.");
+    expect((error as Error).message).toContain("Chromium: Target page, context or browser has been closed: ");
+    expect((error as Error).message).toContain("libnss3.so");
+  });
+
+  it("reports a failed launch, not a missing browser, when only one of the two is absent", async () => {
+    const timeout = failWith("browserType.launch: Timeout 180000ms exceeded.\nCall log:\n  - launching");
+    await expect(launchBrowser({ launchers: { chrome: timeout, chromium: fail } })).rejects.toThrow(
+      "the browser could not start (Google Chrome: Timeout 180000ms exceeded.)",
+    );
+    await expect(launchBrowser({ launchers: { chrome: noChrome, chromium: fail } })).rejects.toBeInstanceOf(BrowserNotFoundError);
   });
 
   it("falls back to chromium when chrome fails", async () => {

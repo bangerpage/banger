@@ -5,7 +5,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgsStrict } from "../args.js";
-import { CliError, readInput } from "../errors.js";
+import { CliError, printable, readInput } from "../errors.js";
 import { openInBrowser } from "../platform/browser-login.js";
 import { allStoredTokens, platformHost, storedUsername } from "../platform/client.js";
 import { bundledSkill, cliVersion } from "./skill.js";
@@ -564,11 +564,13 @@ function sendViaWeb(draft: Draft, client: ClientInfo, deps: FeedbackDeps): numbe
 
 async function sendToInbox(body: string, file: string, deps: FeedbackDeps): Promise<number> {
   const fetchImpl = deps.fetchImpl ?? fetch;
+  const host = platformHost();
   let status = 0;
+  let timedOut = false;
   let id: string | undefined;
   try {
     // No authorization and no cookie: the message is anonymous. A redirect is an error, not something to follow.
-    const response = await fetchImpl(`${platformHost()}/api/v1/feedback`, {
+    const response = await fetchImpl(`${host}/api/v1/feedback`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body,
@@ -581,14 +583,15 @@ async function sendToInbox(body: string, file: string, deps: FeedbackDeps): Prom
         const data = (await response.json()) as { id?: unknown } | null;
         if (data && typeof data.id === "string") id = data.id;
       } catch {
-        // Not JSON: treated as unavailable below.
+        // Not JSON: there is no id to show.
       }
     }
-  } catch {
+  } catch (error) {
     status = 0;
+    timedOut = error instanceof Error && error.name === "TimeoutError";
   }
   if (id !== undefined) {
-    out(`sent to the banger.page feedback inbox (id: ${id})\n`);
+    out(printable(`sent to the banger.page feedback inbox (id: ${id})\n`));
     return 0;
   }
   if (status === 400) {
@@ -597,6 +600,13 @@ async function sendToInbox(body: string, file: string, deps: FeedbackDeps): Prom
   if (status === 413) throw new CliError(1, "the inbox says the message is too long (HTTP 413); shorten the draft");
   if (status === 429) throw new CliError(2, "too many messages from this network (HTTP 429); try again later, or use --via gh or --via web");
   const path = resolve(file);
+  if (timedOut || (status >= 200 && status < 300)) {
+    const what = timedOut ? `no answer within ${LIMITS.inboxTimeoutMs / 1000} s` : `HTTP ${status} without an id`;
+    throw new CliError(
+      2,
+      `the message may have reached the banger.page feedback inbox (${what})\nyour draft is saved at ${path}\nrun the same command again before sending it another way (the inbox keeps one copy of the same text):\n  banger feedback send ${path} --via inbox`,
+    );
+  }
   const reason = status === 0 ? "no answer" : `HTTP ${status}`;
   throw new CliError(
     2,

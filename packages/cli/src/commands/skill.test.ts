@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "../errors.js";
-import { MARKER, NEXT_STEPS, installSkill, packSkill } from "./skill.js";
+import { MARKER, NEXT_STEPS, installSkill, packSkill, runSkill } from "./skill.js";
 import { inflateRawSync } from "node:zlib";
 
 vi.mock("node:fs", async (original) => {
@@ -142,5 +142,18 @@ describe("packSkill", () => {
   it("refuses a source without SKILL.md", () => {
     rmSync(join(source, "SKILL.md"));
     expect(() => packSkill(source, join(dir, "x.zip"))).toThrow(CliError);
+  });
+});
+
+describe("runSkill --help", () => {
+  it.each([[["--help"]], [["install", "--help"]], [["pack", "--help"]]])("%j prints the usage and exits 0", (argv) => {
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      expect(runSkill(argv)).toBe(0);
+      expect(write).toHaveBeenCalledOnce();
+      expect(String(write.mock.calls[0]?.[0])).toContain("usage: banger skill install");
+    } finally {
+      write.mockRestore();
+    }
   });
 });

@@ -648,9 +648,6 @@ describe("inbox route (AC-8, AC-9, AC-15)", () => {
     ["503", { status: 503 }],
     ["403", { status: 403 }],
     ["a network error", { fetchError: new Error("down") }],
-    ["a timeout", { fetchError: Object.assign(new Error("t"), { name: "TimeoutError" }) }],
-    ["an HTML 200", { status: 200, body: "<html>SECRET-BODY</html>" }],
-    ["a 200 without an id", { status: 200, body: {} }],
   ])("%s is 'not available yet' with the draft path and the other routes", async (_name, opts) => {
     const f = fakes(opts);
     const file = draftFile();
@@ -662,6 +659,29 @@ describe("inbox route (AC-8, AC-9, AC-15)", () => {
     expect(error.message).toContain("--via gh");
     expect(error.message).toContain("--via web");
     expect(existsSync(file)).toBe(true);
+  });
+
+  it.each([
+    ["a timeout", { fetchError: Object.assign(new Error("t"), { name: "TimeoutError" }) }],
+    ["an HTML 200", { status: 200, body: "<html>SECRET-BODY</html>" }],
+    ["a 200 without an id", { status: 200, body: {} }],
+  ])("%s may have arrived: it asks for the same command, not another route", async (_name, opts) => {
+    const file = draftFile();
+    const error = await failure(runFeedback(["send", file, "--via", "inbox", "--yes"], fakes(opts).deps));
+    expect(error.exitCode).toBe(2);
+    expect(`${stdout}${stderr}${error.message}`).not.toContain("SECRET-BODY");
+    expect(error.message).toContain("may have reached");
+    expect(error.message).toContain(`banger feedback send ${file} --via inbox`);
+    expect(error.message).not.toContain("--via gh");
+  });
+
+  it("a bad BANGER_HOST is reported as itself, and nothing is posted", async () => {
+    process.env.BANGER_HOST = "http://example.test";
+    const f = fakes();
+    const error = await failure(runFeedback(["send", draftFile(), "--via", "inbox", "--yes"], f.deps));
+    expect(error.message).toContain("BANGER_HOST");
+    expect(error.message).not.toContain("not available yet");
+    expect(f.fetches).toEqual([]);
   });
 
   it.each([

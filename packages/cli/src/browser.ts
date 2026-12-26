@@ -1,10 +1,19 @@
 import { createRequire } from "node:module";
 import { chromium, type Browser } from "playwright-core";
+import { CliError } from "./errors.js";
 
 export class BrowserNotFoundError extends Error {
   constructor() {
     super("no browser found (tried Google Chrome and the bundled Chromium)");
     this.name = "BrowserNotFoundError";
+  }
+}
+
+/** A browser is there but did not start, so installing one is not the fix. */
+export class BrowserLaunchError extends CliError {
+  constructor(reasons: string) {
+    super(2, `the browser could not start (${reasons})`);
+    this.name = "BrowserLaunchError";
   }
 }
 
@@ -34,11 +43,25 @@ export function sandboxEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 const SANDBOX_FAILURE = /sandbox/i;
+/** How Playwright words a browser that is not there at all. */
+const NO_EXECUTABLE = /executable doesn't exist|distribution '[^']*' is (not found|not supported)/i;
+
+/** The first line of a launch error that says something, plus the loader's line when a shared library is missing. */
+function launchReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const lines = message
+    .replace(/^browserType\.launch:/, "")
+    .split("\n")
+    .map((line) => line.replace(/[\u2500-\u257f]/g, "").trim())
+    .filter((line) => line !== "");
+  const library = lines.find((line) => line.includes("error while loading shared libraries"));
+  return [...new Set([lines[0] ?? "unknown error", ...(library ? [library] : [])])].join(": ");
+}
 export const SANDBOX_OFF_WARNING = "BANGER_NO_SANDBOX=1: the browser runs without its sandbox";
 
 /**
  * Tries Google Chrome first, then Chromium. Throws `BrowserSandboxError` when a browser was found but could not start its
- * sandbox, and `BrowserNotFoundError` when neither starts for another reason.
+ * sandbox, `BrowserLaunchError` when one failed for another reason, and `BrowserNotFoundError` when neither is there.
  */
 export async function launchBrowser(
   opts: { headless?: boolean; launchers?: BrowserLaunchers; sandbox?: boolean; warn?: (message: string) => void } = {},
@@ -52,12 +75,15 @@ export async function launchBrowser(
   };
   if (!sandbox) (opts.warn ?? ((m) => process.stderr.write(`banger: ${m}\n`)))(SANDBOX_OFF_WARNING);
   let sandboxFailed = false;
-  for (const launch of [launchers.chrome, launchers.chromium]) {
+  const failures: string[] = [];
+  for (const [name, launch] of [["Google Chrome", launchers.chrome], ["Chromium", launchers.chromium]] as const) {
     try {
       return await launch(sandbox);
     } catch (error) {
       if (sandbox && error instanceof Error && SANDBOX_FAILURE.test(error.message)) sandboxFailed = true;
+      if (!(error instanceof Error && NO_EXECUTABLE.test(error.message))) failures.push(`${name}: ${launchReason(error)}`);
     }
   }
-  throw sandboxFailed ? new BrowserSandboxError() : new BrowserNotFoundError();
+  if (sandboxFailed) throw new BrowserSandboxError();
+  throw failures.length > 0 ? new BrowserLaunchError(failures.join("; ")) : new BrowserNotFoundError();
 }
