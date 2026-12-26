@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nestedFrameWarnings, overlapWarnings, roadmapTranslationWarnings, type TranslatedNode } from "./deck-check.js";
+import { nestedFrameWarnings, overlapWarnings, roadmapTranslationWarnings, translationWarnings, type TranslatedNode } from "./deck-check.js";
 
 interface TestFrame {
   el: HTMLElement;
@@ -86,5 +86,17 @@ describe("deck-check", () => {
     // An unknown lang is not a language branch, so it still needs the translations.
     const other = node("bang-plan", { label: "x", lang: "de", id: "de" }, lane);
     expect(roadmapTranslationWarnings([other], ["ja", "en"], describe)).toEqual(["#de: label has no label-en; the ja text is shown in en"]);
+  });
+});
+
+describe("translationWarnings bang-notes", () => {
+  const stop = (...langs: (string | null)[]) => {
+    const children = langs.map((lang) => ({ localName: "bang-notes", getAttribute: (n: string) => (n === "lang" ? lang : null) }));
+    const el = { localName: "bang-stop", id: "s", children, getAttribute: () => null };
+    return { querySelectorAll: (s: string) => (s.includes("bang-path > bang-stop") ? [el] : []) } as unknown as Element;
+  };
+
+  it("accepts notes without lang as the other languages' notes", () => {
+    expect(translationWarnings(stop(null, "ja"), ["ja", "en"])).toEqual([]);
   });
 });

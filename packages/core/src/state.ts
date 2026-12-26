@@ -33,6 +33,22 @@ export interface PathModel {
 const INTEGER = /^-?\d+$/;
 const EPSILON = 1e-9;
 
+const MAX_DATA_STEP = 999;
+
+export function isDataStep(raw: string): boolean {
+  return /^\d{1,3}$/.test(raw.trim());
+}
+
+/**
+ * The step at which `data-step` shows its element; null without a number. A fraction rounds up, because a path only
+ * has whole steps, and the count stops at the most steps a stop can have.
+ */
+export function dataStepOf(el: { getAttribute(name: string): string | null }): number | null {
+  const raw = el.getAttribute("data-step");
+  const n = raw === null ? NaN : Number(raw);
+  return Number.isFinite(n) ? Math.min(Math.ceil(n), MAX_DATA_STEP) : null;
+}
+
 function stepsOf(path: PathModel, stop: number): number {
   return path.stops[stop]?.steps ?? 0;
 }

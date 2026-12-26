@@ -83,7 +83,7 @@ export function languageCss(languages: readonly string[]): string {
         .join(", ")})`;
       const root = `bang-root[lang="${c}" i]`;
       return (
-        `${root} bang-frame ${others} { display: none !important; }\n` +
+        `${root} bang-frame ${others}:not(bang-frame) { display: none !important; }\n` +
         `${root} bang-list[data-bang-grouped] > li:not(li:not(${others}) ~ li) { margin-top: 0; }`
       );
     })

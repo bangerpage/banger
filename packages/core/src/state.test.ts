@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   clamp,
+  dataStepOf,
   frameStep,
   frameWindow,
   frameWindowSource,
+  isDataStep,
   next,
   parseAt,
   parseHash,
@@ -170,5 +172,18 @@ describe("state", () => {
     it("keeps the window out of the hash", () => {
       expect(serializeHash(parseHash("#stop=1&step=0", roadmapPath))).toBe("#stop=1&step=0");
     });
+  });
+});
+
+describe("data-step values", () => {
+  const el = (raw: string | null) => ({ getAttribute: () => raw });
+
+  it("rounds a fraction up to the step at which the element shows", () => {
+    expect(["1", "1.5", "0.2", "5000", "abc", null].map((raw) => dataStepOf(el(raw)))).toEqual([1, 2, 1, 999, null, null]);
+  });
+
+  it("accepts integers from 0 to 999 only", () => {
+    expect(["0", " 3 ", "999"].every(isDataStep)).toBe(true);
+    expect(["1.5", "-1", "1000", "", "two"].some(isDataStep)).toBe(false);
   });
 });

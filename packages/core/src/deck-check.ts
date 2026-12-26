@@ -226,6 +226,8 @@ export function translationWarnings(root: Element, languages: readonly string[])
       }
     }
     for (const [tag, byLanguage] of counts) {
+      // readStop falls back to the notes without lang, so a default covers every language that has none of its own.
+      if (tag === "bang-notes" && [...parent.children].some((c) => c.localName === "bang-notes" && !c.getAttribute("lang"))) continue;
       const values = languages.map((l) => byLanguage.get(l) ?? 0);
       if (values.some((v) => v !== values[0])) {
         out.push(

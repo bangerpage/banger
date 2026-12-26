@@ -89,6 +89,15 @@ describe("font notes", () => {
   });
 });
 
+describe("baseCss settling", () => {
+  it("stops the fade of everything that has a step transition while the deck settles", async () => {
+    const { baseCss } = await import("./base-style.js");
+    const rule = baseCss.split("\n").find((l) => l.startsWith("bang-root[data-bang-settling] :is("));
+    for (const target of ["[data-step]", "[data-lit]", "bang-list > li", "bang-list > bang-list"]) expect(rule).toContain(target);
+    expect(rule).toContain("transition: none !important");
+  });
+});
+
 describe("baseCss data-effect", () => {
   it("AC-MOTION-5 poses every effect in the live view only, with individual properties", async () => {
     const { baseCss } = await import("./base-style.js");

@@ -29,13 +29,13 @@ bang-root[data-mode="live"] [data-effect="rise"][data-bang-hidden]:not(bang-pen)
 bang-root[data-mode="live"] [data-effect="slide-left"][data-bang-hidden]:not(bang-pen) { translate: -96px 0; }
 bang-root[data-mode="live"] [data-effect="slide-right"][data-bang-hidden]:not(bang-pen) { translate: 96px 0; }
 bang-root[data-mode="live"] [data-effect="pop"][data-bang-hidden]:not(bang-pen) { scale: 0.85; }
-bang-root[data-bang-settling] [data-step], bang-root[data-bang-settling] [data-lit] { transition: none !important; }
+bang-root[data-bang-settling] :is([data-step], [data-lit], bang-list > li, bang-list > bang-list) { transition: none !important; }
 /* A roadmap slides its time axis inside its shadow DOM; this inherited value turns those transitions off (and cancels a running one) while the deck settles. bang-root sets the same value on itself when the motion is off. */
 bang-root[data-bang-settling] bang-roadmap { --bang-roadmap-transition: none; }
 [data-bang-faded], [data-bang-ahead] { opacity: ${FADED_OPACITY}; }
 /* A label frame's direct children already fade with the camera through ::slotted, which a document rule outranks; multiply the two. */
 :where(bang-frame[label]) > [data-bang-faded], :where(bang-frame[label]) > [data-bang-ahead] { opacity: calc((0.12 + 0.88 * var(--bang-near, 1)) * ${FADED_OPACITY}); }
-[data-bang-hidden], [data-bang-later] { opacity: 0; pointer-events: none; }
+[data-bang-hidden], [data-bang-later] { opacity: 0 !important; pointer-events: none; }
 /* Not-yet-shown elements also leave the tab order, the accessibility tree and selection. visibility follows the opacity transition, so a hiding element stays operable until it has faded. Export keeps them visible: snap, check and PDF measure them. */
 bang-root:not([data-mode="export"]) :is([data-bang-hidden], [data-bang-later]) { visibility: hidden; }
 /* Set after the first mouse flick: a page-turner remote is driving the deck, and its drags would otherwise select text or drag images on every press. */

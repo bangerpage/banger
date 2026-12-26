@@ -23,7 +23,10 @@ export interface Box {
 const COLOR_ATTRS = ["style", "fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"];
 const MEASURED_SVG = new Set(["path", "ellipse", "circle", "rect", "line", "polyline", "polygon", "text", "image", "use"]);
 const COLOR_LITERAL =
-  /(?<!url\(\s*["']?)#[0-9a-fA-F]{3,8}(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/i;
+  /#[0-9a-fA-F]{3,8}(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/i;
+
+/** A `url()` names a file or a fragment such as `sprite.svg#abc`, not a colour. */
+const URL_FUNCTION = /url\(\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*)\s*\)/gi;
 
 /** How far `rect` sticks out of `box` per axis, in layout px; within the tolerance counts as 0. */
 export function overflowOf(box: Box, rect: Box, scale: number): { x: number; y: number } {
@@ -39,7 +42,7 @@ export function overflowOf(box: Box, rect: Box, scale: number): { x: number; y: 
 
 /** The first colour code in a declaration or attribute value, or null. */
 export function findColorLiteral(value: string): string | null {
-  return COLOR_LITERAL.exec(value)?.[0] ?? null;
+  return COLOR_LITERAL.exec(value.replace(URL_FUNCTION, "url()"))?.[0] ?? null;
 }
 
 /** End index of the leading `@charset`/`@import` rule starting at `from`, or -1. Skips quoted strings and parentheses so a `;` inside `url(...)` does not end it. */

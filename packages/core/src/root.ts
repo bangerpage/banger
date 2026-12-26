@@ -43,8 +43,10 @@ import { readRoadmap, roadmapWarnings, type BangRoadmap } from "./content/roadma
 import { inRoadmapSkip, isRoadmapPart, isRoadmapStructure } from "./content/roadmap-parts.js";
 import {
   clamp,
+  dataStepOf,
   frameStep,
   frameWindowSource,
+  isDataStep,
   next,
   parseAt,
   parseHash,
@@ -147,10 +149,11 @@ const CURSOR_WAKE_PX = 60;
 const CURSOR_WAKE_MOVES = 3;
 const CURSOR_WAKE_MS = 500;
 
-/** Enter and Space activate these natively, so a key press on one must not also advance the slide. */
-function isActivatable(target: EventTarget | null): boolean {
+/** The focused element acts on this Enter or Space itself, so the press must not also advance the slide. Space does not activate a link. */
+function isActivatable(target: EventTarget | null, key: string): boolean {
   if (!(target instanceof Element)) return false;
-  return target.closest("a[href], button, summary, [role='button'], [role='link']") !== null;
+  if (target.closest("video[controls], audio[controls], button, summary, [role='button']")) return true;
+  return key === "Enter" && target.closest("a[href], [role='link']") !== null;
 }
 
 /** The host is skipped: a shadow DOM collapses the event target to it, and it must not exempt every tap. */
@@ -164,6 +167,15 @@ function deepActiveElement(): HTMLElement | null {
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   if (!(active instanceof HTMLElement) || active === document.body || active === document.documentElement) return null;
   return active;
+}
+
+/** Safari throws after about a hundred calls in a short time; the move itself must still be announced and synced. */
+function replaceAddress(url: string): void {
+  try {
+    history.replaceState(null, "", url);
+  } catch {
+    // The address catches up on a later move.
+  }
 }
 
 function isEditable(target: EventTarget | null): boolean {
@@ -195,7 +207,9 @@ export class BangRoot extends BangElement {
         display: block;
         position: fixed;
         inset: 0;
+        /* A hidden box still scrolls for a fragment link or a moved focus and nothing scrolls it back; a clip box never scrolls. */
         overflow: hidden;
+        overflow: clip;
         background: var(--bang-color-line);
         color: var(--bang-color-ink);
         font-family: var(--bang-font-sans);
@@ -224,6 +238,7 @@ export class BangRoot extends BangElement {
         position: relative;
         flex: none;
         overflow: hidden;
+        overflow: clip;
       }
       :host([data-bang-nocursor]),
       :host([data-bang-nocursor]) * {
@@ -236,6 +251,7 @@ export class BangRoot extends BangElement {
         position: absolute;
         inset: 0;
         overflow: hidden;
+        overflow: clip;
       }
       .canvas {
         position: absolute;
@@ -660,7 +676,7 @@ export class BangRoot extends BangElement {
       if (typeof BroadcastChannel !== "undefined") {
         this.openSync(syncIdOf(location.search));
       }
-      if (this.multilingual) document.fonts?.addEventListener("loadingdone", this.onFontsLoaded);
+      document.fonts?.addEventListener("loadingdone", this.onFontsLoaded);
     }
     if (this.mode === "presenter") {
       this.startedAt = Date.now();
@@ -733,7 +749,7 @@ export class BangRoot extends BangElement {
     void this.commit(this.current, { animate: false, source: "hash", overview: this.inOverview });
     const url = new URL(location.href);
     url.searchParams.set("lang", lang);
-    history.replaceState(null, "", url.href);
+    replaceAddress(url.href);
     if (broadcast) this.sync?.sendLanguage(lang);
     return true;
   }
@@ -886,7 +902,7 @@ export class BangRoot extends BangElement {
   private handleHelpKey(event: KeyboardEvent): void {
     if (event.key === "Escape" || event.key === "?") {
       event.preventDefault();
-      this.closeHelp();
+      if (!event.repeat) this.closeHelp();
     } else if (event.key === "Tab") {
       event.preventDefault();
       this.focusHelpPanel();
@@ -1439,7 +1455,11 @@ export class BangRoot extends BangElement {
       const skipped = (el: Element) => el.closest("bang-frame") !== f.el || el.localName === "bang-period" || inRoadmapSkip(el);
       for (const el of f.el.querySelectorAll("[data-step]")) {
         if (skipped(el)) continue;
-        const n = Number(el.getAttribute("data-step"));
+        const raw = el.getAttribute("data-step")!;
+        if (!isDataStep(raw)) {
+          warnOnce(`${el.localName}|data-step|${raw}`, `[banger] <${el.localName} data-step="${raw}"> is not an integer from 0 to 999`);
+        }
+        const n = Number(raw);
         if (Number.isFinite(n)) el.toggleAttribute("data-bang-hidden", step < n);
       }
       for (const el of f.el.querySelectorAll("[data-lit]")) {
@@ -1563,7 +1583,7 @@ export class BangRoot extends BangElement {
     const moved = this.moveCamera(poseFor(rect, this.stageNow), opts.animate, slides ? { pullBack: false } : undefined, arrival);
     this.applyClip();
     if (opts.source !== "hash" && opts.source !== "address" && location.hash !== serializeHash(state)) {
-      history.replaceState(null, "", serializeHash(state));
+      replaceAddress(serializeHash(state));
     }
     this.dispatchEvent(
       new CustomEvent("bang:statechange", {
@@ -1723,10 +1743,13 @@ export class BangRoot extends BangElement {
     }
     const origin = event.composedPath()[0] ?? event.target;
     if (isEditable(origin)) return;
-    if ((event.key === "Enter" || event.key === " ") && isActivatable(origin)) return;
+    if ((event.key === "Enter" || event.key === " ") && isActivatable(origin, event.key)) return;
     const last = this.path.stops.length - 1;
     let action: (() => unknown) | null = null;
-    switch (event.key) {
+    // A held key must not flip a setting back and forth; only moving repeats.
+    let toggle = true;
+    // Caps Lock must not disable the letter shortcuts.
+    switch (event.key.length === 1 ? event.key.toLowerCase() : event.key) {
       case "?":
         action = this.openHelp;
         break;
@@ -1738,17 +1761,21 @@ export class BangRoot extends BangElement {
       case " ":
       case "PageDown":
       case "Enter":
+        toggle = false;
         action = () => this.next();
         break;
       case "ArrowLeft":
       case "Backspace":
       case "PageUp":
+        toggle = false;
         action = () => this.prev();
         break;
       case "Home":
+        toggle = false;
         action = () => this.goto(0, 0);
         break;
       case "End":
+        toggle = false;
         action = () => this.goto(Math.max(last, 0), "last");
         break;
       case "Escape":
@@ -1765,15 +1792,17 @@ export class BangRoot extends BangElement {
         break;
       case "f":
         action = () => {
+          // Some browsers, such as Safari on iPhone, have no fullscreen API for a page.
           const request = document.fullscreenElement
-            ? document.exitFullscreen()
-            : document.documentElement.requestFullscreen();
-          request.catch(() => undefined);
+            ? document.exitFullscreen?.()
+            : document.documentElement.requestFullscreen?.();
+          request?.catch(() => undefined);
         };
         break;
     }
     if (!action) return;
     event.preventDefault();
+    if (toggle && event.repeat) return;
     void action();
   }
 }
@@ -1836,8 +1865,8 @@ function stepsNeeded(frame: Element, language: string): number {
   for (const el of frame.querySelectorAll("*")) {
     if (!inLanguage(el) || el.closest("bang-frame") !== frame) continue;
     if (isRoadmapStructure(el) ? !adopted.has(el) : inRoadmapSkip(el)) continue;
-    const data = Number(el.getAttribute("data-step"));
-    if (el.hasAttribute("data-step") && Number.isFinite(data)) needed = Math.max(needed, data);
+    const data = dataStepOf(el);
+    if (data !== null) needed = Math.max(needed, data);
     const lit = parseLit(el.getAttribute("data-lit"));
     if (lit) needed = Math.max(needed, litNeeded(lit));
     const count = (el as { stepCount?: unknown }).stepCount;

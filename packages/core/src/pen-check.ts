@@ -1,18 +1,13 @@
 import { selectorOf } from "./element.js";
 import { inLanguage } from "./language.js";
 import { findPenTarget } from "./pen-target.js";
-
-function dataStep(el: Element): number | null {
-  if (!el.hasAttribute("data-step")) return null;
-  const n = Number(el.getAttribute("data-step"));
-  return Number.isFinite(n) ? n : null;
-}
+import { dataStepOf } from "./state.js";
 
 /** The step at which `el` is shown, worked out from attributes alone (the check opens a deck at its last step, so the DOM cannot tell). */
 export function revealStep(el: Element, frame: Element): number {
   let step = 0;
   for (let node: Element | null = el; node && node !== frame; node = node.parentElement) {
-    step = Math.max(step, dataStep(node) ?? 0);
+    step = Math.max(step, dataStepOf(node) ?? 0);
     const list = node.parentElement;
     if (node.localName === "li" && list?.localName === "bang-list" && list.parentElement?.localName !== "bang-list") {
       // A fading list shows every item from the start, so its step does not delay them.
@@ -49,7 +44,7 @@ export function penWarnings(root: Element): string[] {
         `${sel}: target="${id}" is inside the child frame "${found.child.id || selectorOf(found.child)}"; a bang-pen marks only the content of its own frame, so put one inside that frame`,
       );
     } else {
-      const penStep = dataStep(pen) ?? 0;
+      const penStep = dataStepOf(pen) ?? 0;
       const targetStep = revealStep(found.el, found.frame);
       if (penStep < targetStep) {
         out.push(

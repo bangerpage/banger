@@ -19,6 +19,14 @@ describe("free-check", () => {
     }
   });
 
+  it("findColorLiteral does not read the fragment of a url() as a colour", () => {
+    for (const miss of ["url(sprite.svg#abc)", 'url("sprite.svg#abc")', "url( './a b.svg#face' )", "url(https://x.test/s.svg#bed) no-repeat"]) {
+      expect(findColorLiteral(miss), miss).toBeNull();
+    }
+    expect(findColorLiteral("url(sprite.svg#abc) #fff")).toBe("#fff");
+    expect(findColorLiteral('url("a)b.svg#abc"); color: #123456')).toBe("#123456");
+  });
+
   it("AC-OVF-1 overflowOf ignores the tolerance and rounds what is beyond it", () => {
     expect(overflowOf(box, { ...box, left: -1 }, 1)).toEqual({ x: 0, y: 0 });
     expect(overflowOf(box, { ...box, left: -3 }, 1)).toEqual({ x: 3, y: 0 });

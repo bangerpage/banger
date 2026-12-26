@@ -789,7 +789,7 @@ export class BangRoadmap extends BangElement {
         data-top=${vertical.top}
         data-rows=${vertical.rows}
         aria-hidden=${p.out ? "true" : nothing}
-        ><span class="band"><span class="label"><span class="text">${label}</span><span class="sr"
+        ><span class="band"><span class="label"><span class="text" aria-hidden="true">${label}</span><span class="sr"
               >${label ? `${label}, ${dates}` : dates}</span
             ></span></span></span
       >`;
