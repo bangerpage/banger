@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { CliError, cannotWrite } from "../errors.js";
+import { CliError, cannotWrite, printable } from "../errors.js";
 import { withFileLock, writeFileAtomic } from "./safe-write.js";
 import { isObject, parseDeckResult, parseMe, parseUploadPlan } from "./shapes.js";
 
@@ -314,7 +314,7 @@ export async function exchangeCode(
   const response = await reach(host, () => fetchImpl(`${host}/oauth/token`, { method: "POST", body, signal: AbortSignal.timeout(API_TIMEOUT_MS) }));
   const data = (await response.json().catch(() => ({}))) as { access_token?: string; error?: string; error_description?: string };
   if (!response.ok || !data.access_token) {
-    throw new ApiError(response.status, data.error ?? `http_${response.status}`, data.error_description ?? data.error ?? "the token request failed");
+    throw new ApiError(response.status, data.error ?? `http_${response.status}`, printable(String(data.error_description ?? data.error ?? "the token request failed")));
   }
   return data.access_token;
 }
@@ -470,11 +470,22 @@ export class PlatformClient {
     return this.call<UploadPlan>("POST", "/api/v1/uploads", { files }, parseUploadPlan);
   }
 
+  /** The URL and the method come from the site's answer, so they are held to what an upload needs before any deck bytes leave. */
   async putBlob(url: string, body: Uint8Array, method = "PUT"): Promise<void> {
+    const target = new URL(url);
+    const site = new URL(this.host);
+    // Plain http only between a local platform and this machine (tests and development).
+    const local = site.protocol === "http:" && LOOPBACK.has(site.hostname) && target.protocol === "http:" && LOOPBACK.has(target.hostname);
+    if (target.protocol !== "https:" && !local) {
+      throw new CliError(1, `${this.host} asked to upload to ${target.protocol}//${target.host}, which is not https; nothing was sent there`);
+    }
+    if (method !== "PUT") {
+      throw new CliError(1, `${this.host} asked to upload to ${target.host} with ${method}; only PUT is allowed, so nothing was sent there`);
+    }
     // A large file gets longer than an API call: at least 50 KB/s on top of the usual limit.
     const timeoutMs = API_TIMEOUT_MS + Math.ceil(body.byteLength / 50_000) * 1000;
     const response = await reach(new URL(url).host, () =>
-      this.fetchImpl(url, { method, body: body as BodyInit, signal: AbortSignal.timeout(timeoutMs) }),
+      this.fetchImpl(url, { method, body: body as BodyInit, redirect: "error", signal: AbortSignal.timeout(timeoutMs) }),
     );
     if (!response.ok) throw await apiError(response);
   }
@@ -538,7 +549,7 @@ async function apiError(response: Response): Promise<ApiError> {
   try {
     const data = (await response.json()) as { error?: { code?: string; message?: string; details?: unknown } };
     if (data.error?.code) code = data.error.code;
-    if (data.error?.message) message = data.error.message;
+    if (data.error?.message) message = printable(String(data.error.message));
     details = data.error?.details;
   } catch {
     // Not JSON: keep the status line.

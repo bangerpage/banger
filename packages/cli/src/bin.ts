@@ -13,7 +13,7 @@ import { runSnap } from "./commands/snap.js";
 import { runUnpack } from "./commands/unpack.js";
 import { runTheme } from "./commands/theme.js";
 import { runTime } from "./commands/time.js";
-import { CliError } from "./errors.js";
+import { CliError, printable } from "./errors.js";
 import { checkSkill } from "./skill-check.js";
 import { checkForUpdate } from "./update-check.js";
 
@@ -154,14 +154,14 @@ export async function main(argv: string[]): Promise<number> {
     return await dispatch(argv);
   } catch (error) {
     if (error instanceof BrowserNotFoundError) {
-      process.stderr.write(`banger: ${error.message}; ${installHint()}\n`);
+      process.stderr.write(printable(`banger: ${error.message}; ${installHint()}\n`));
       return 2;
     }
     if (error instanceof CliError) {
-      process.stderr.write(`banger: ${error.message}\n`);
+      process.stderr.write(printable(`banger: ${error.message}\n`));
       return error.exitCode;
     }
-    process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+    process.stderr.write(printable(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`));
     return 1;
   }
 }

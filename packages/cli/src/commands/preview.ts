@@ -1,6 +1,6 @@
 import { deckFile, parseArgsStrict } from "../args.js";
 import { CORE_PACKAGE, coreVersion } from "../core-package.js";
-import { CliError, readInput } from "../errors.js";
+import { CliError, readInput, printable } from "../errors.js";
 import { runtimeVersionWarning } from "../html-transform.js";
 import { createStatusProvider } from "../platform/status.js";
 import { startServer } from "../server.js";
@@ -26,7 +26,7 @@ export async function runPreview(argv: string[]): Promise<number> {
   }
 
   const warning = runtimeVersionWarning(readInput(file), CORE_PACKAGE, coreVersion());
-  if (warning) process.stderr.write(`warning: ${warning.message}\n`);
+  if (warning) process.stderr.write(printable(`warning: ${warning.message}\n`));
 
   // Listen before printing the URL: a caller may send SIGINT as soon as it reads it.
   const stopped = new Promise<void>((resolveStop) => process.once("SIGINT", resolveStop));
@@ -38,11 +38,11 @@ export async function runPreview(argv: string[]): Promise<number> {
     status: createStatusProvider({ file }),
     onRefusedHost: (name) =>
       process.stderr.write(
-        `banger: refused a request for ${name}; if you opened the preview through it (a proxy such as tailscale serve), restart with --allow-host ${name}\n`,
+        printable(`banger: refused a request for ${name}; if you opened the preview through it (a proxy such as tailscale serve), restart with --allow-host ${name}\n`),
       ),
-    onNotShared: (path) => process.stderr.write(`banger: not shared: ${path} (banger publish would not send it)\n`),
+    onNotShared: (path) => process.stderr.write(printable(`banger: not shared: ${path} (banger publish would not send it)\n`)),
     onIgnoreFileError: (message) =>
-      process.stderr.write(`banger: .bangerignore has an error, so the shared view serves only the entry file: ${message}\n`),
+      process.stderr.write(printable(`banger: .bangerignore has an error, so the shared view serves only the entry file: ${message}\n`)),
   });
   process.stdout.write(`${server.url}\n`);
   await stopped;

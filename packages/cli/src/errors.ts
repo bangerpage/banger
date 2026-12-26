@@ -15,6 +15,17 @@ export class CliError extends Error {
   }
 }
 
+// C0 except tab and line feed, DEL, C1, and the bidi controls.
+const UNPRINTABLE = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g;
+
+/** `text` for a terminal: what a deck, a file name or a server put in it cannot move the cursor, hide a line or set the clipboard. */
+export function printable(text: string): string {
+  return text.replace(UNPRINTABLE, (char) => {
+    const code = char.charCodeAt(0);
+    return code < 0x100 ? `\\x${code.toString(16).padStart(2, "0")}` : `\\u${code.toString(16).padStart(4, "0")}`;
+  });
+}
+
 /** Reads a deck file as UTF-8; a missing file is `CliError(2)`. */
 export function readInput(file: string): string {
   if (!existsSync(file) || !statSync(file).isFile()) throw new CliError(2, `file not found: ${file}`);

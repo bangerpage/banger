@@ -58,7 +58,7 @@ export function parseBangerignore(text: string): IgnoreRule[] {
   const lines = text.replace(/^\uFEFF/, "").split("\n");
   lines.forEach((raw, index) => {
     const line = index + 1;
-    const pattern = raw.trim();
+    const pattern = raw.normalize("NFC").trim();
     if (pattern === "" || pattern.startsWith("#")) return;
     const fail = (reason: string): never => {
       throw new CliError(2, `.bangerignore line ${line}: ${reason}: ${pattern}`);
@@ -81,25 +81,45 @@ export function parseBangerignore(text: string): IgnoreRule[] {
   return rules;
 }
 
-const globCache = new Map<string, RegExp>();
+/** Whether one segment matches, `*` standing for any run of characters. No backtracking, so a rule with many `*` cannot stall. */
 function glob(pattern: string, name: string): boolean {
-  let re = globCache.get(pattern);
-  if (!re) {
-    re = new RegExp(`^${pattern.split("*").map((part) => part.replace(/[.+^${}()|\\]/g, "\\$&")).join("[^/]*")}$`);
-    globCache.set(pattern, re);
+  const parts = pattern.split("*");
+  if (parts.length === 1) return name === pattern;
+  const head = parts[0];
+  const tail = parts[parts.length - 1];
+  const end = name.length - tail.length;
+  if (end < head.length || !name.startsWith(head) || !name.endsWith(tail)) return false;
+  let from = head.length;
+  for (const part of parts.slice(1, -1)) {
+    const at = name.indexOf(part, from);
+    if (at < 0 || at + part.length > end) return false;
+    from = at + part.length;
   }
-  return re.test(name);
+  return true;
 }
 
 function matchSegments(pattern: readonly string[], path: readonly string[]): boolean {
-  if (pattern.length === 0) return path.length === 0;
-  const [head, ...rest] = pattern;
-  if (head === "**") {
-    if (rest.length === 0) return path.length >= 1;
-    for (let k = 0; k <= path.length; k++) if (matchSegments(rest, path.slice(k))) return true;
-    return false;
-  }
-  return path.length >= 1 && glob(head, path[0]) && matchSegments(rest, path.slice(1));
+  // Several `**` would otherwise try the same positions again and again.
+  const seen = new Map<number, boolean>();
+  const from = (i: number, j: number): boolean => {
+    const key = i * (path.length + 1) + j;
+    let result = seen.get(key);
+    if (result === undefined) {
+      result = step(i, j);
+      seen.set(key, result);
+    }
+    return result;
+  };
+  const step = (i: number, j: number): boolean => {
+    if (i === pattern.length) return j === path.length;
+    if (pattern[i] === "**") {
+      if (i === pattern.length - 1) return j < path.length;
+      for (let k = j; k <= path.length; k++) if (from(i + 1, k)) return true;
+      return false;
+    }
+    return j < path.length && glob(pattern[i], path[j]) && from(i + 1, j + 1);
+  };
+  return from(0, 0);
 }
 
 /** Whether `rule` hits the first `k` segments of `segs` (the whole path when k is its length). */
@@ -110,7 +130,8 @@ function matchesAt(rule: IgnoreRule, segs: readonly string[], k: number): boolea
 
 /** Why a publishable file is left out, or `null` to send it. Like `.gitignore`: a file inside an excluded folder is not brought back by a later `!`. */
 export function leftOutReason(rel: string, rules: readonly IgnoreRule[]): LeftOutReason | null {
-  const segs = rel.split("/");
+  // macOS can hand back a name decomposed (NFD) while the rule was typed composed.
+  const segs = rel.normalize("NFC").split("/");
   const lastMatch = (k: number): IgnoreRule | undefined => {
     for (let i = rules.length - 1; i >= 0; i--) if (matchesAt(rules[i], segs, k)) return rules[i];
     return undefined;
@@ -184,10 +205,10 @@ export function mentionedPaths(sources: readonly TextSource[], candidates: reado
         const resolved = posix.normalize(posix.join(folder, form));
         if (resolved !== ".." && !resolved.startsWith("../")) forms.push(resolved);
       }
-      for (const form of forms) seen.add(form);
+      for (const form of forms) seen.add(form.normalize("NFC"));
     }
-    seen.delete(source.path);
+    seen.delete(source.path.normalize("NFC"));
     for (const form of seen) named.add(form);
   }
-  return new Set(candidates.filter((c) => named.has(c)));
+  return new Set(candidates.filter((c) => named.has(c.normalize("NFC"))));
 }

@@ -140,6 +140,49 @@ describe("requests outside the API client", () => {
   });
 });
 
+describe("where an upload may go", () => {
+  const recording = () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response("{}");
+    }) as unknown as typeof fetch;
+    return { calls, fetchImpl };
+  };
+  const put = (host: string, url: string, method?: string) => {
+    const { calls, fetchImpl } = recording();
+    return { calls, result: new PlatformClient(host, "t", fetchImpl).putBlob(url, new Uint8Array(1), method) };
+  };
+
+  it.each([
+    ["https://banger.page", "http://blob.example.test/x"],
+    ["https://banger.page", "http://127.0.0.1:8787/x"],
+    ["http://127.0.0.1:8787", "http://blob.example.test/x"],
+    ["https://banger.page", "data:text/plain,x"],
+  ])("refuses, for %s, the URL %s", async (host, url) => {
+    const { calls, result } = put(host, url);
+    await expect(result).rejects.toMatchObject({ exitCode: 1 });
+    expect(calls).toEqual([]);
+  });
+
+  it.each(["DELETE", "POST", "PATCH"])("refuses the method %s", async (method) => {
+    const { calls, result } = put("https://banger.page", "https://blob.example.test/x", method);
+    await expect(result).rejects.toThrow(`https://banger.page asked to upload to blob.example.test with ${method}`);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["http://127.0.0.1:8787", "http://localhost:8787/x"],
+    ["http://localhost:8787", "http://[::1]:8787/x"],
+    ["https://banger.page", "https://blob.example.test/x"],
+  ])("sends, for %s, to %s without following redirects", async (host, url) => {
+    const { calls, result } = put(host, url);
+    await result;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.init).toMatchObject({ method: "PUT", redirect: "error" });
+  });
+});
+
 describe("credentials file", () => {
   it("writes atomically and names an unreadable file", () => {
     const base = mkdtempSync(join(tmpdir(), "banger-cred-"));

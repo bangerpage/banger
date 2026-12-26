@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { checkLangOption, deckFile, parseArgsStrict } from "../args.js";
 import { captureState, expandStates, forEachLanguage, formatReadyFailure, parseStopFile, stopFileName } from "../capture.js";
-import { CliError } from "../errors.js";
+import { CliError, printable } from "../errors.js";
 import { commitStaged, stagedSet, stageFile, withOutputStage, writeFileAtomic, type OutputStage, type StagedSet } from "../output-set.js";
 import { snapDiff } from "../diff.js";
 import { snapSheet } from "../sheet.js";
@@ -110,6 +110,6 @@ export async function runSnap(argv: string[]): Promise<number> {
       await commitStaged(sets);
     });
   }
-  for (const line of failures) process.stderr.write(`${line}\n`);
+  for (const line of failures) process.stderr.write(printable(`${line}\n`));
   return failures.size > 0 ? 1 : 0;
 }

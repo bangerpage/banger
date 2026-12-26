@@ -1,5 +1,5 @@
 import { parseArgsStrict } from "../args.js";
-import { CliError } from "../errors.js";
+import { CliError, printable } from "../errors.js";
 import { authorizeInBrowser } from "../platform/browser-login.js";
 import {
   ApiError,
@@ -95,13 +95,13 @@ export async function runLogin(argv: string[], deps: LoginDeps = {}): Promise<nu
   } catch (error) {
     if (issued !== undefined) {
       await revokeToken(host, issued, fetchImpl).catch((revokeError: Error) => {
-        process.stderr.write(`warning: could not revoke the new token on ${host} (${revokeError.message}); remove it on the settings page\n`);
+        process.stderr.write(printable(`warning: could not revoke the new token on ${host} (${revokeError.message}); remove it on the settings page\n`));
       });
     }
     throw error;
   }
 
-  process.stdout.write(`logged in to ${host} as ${username}${profile === undefined ? "" : ` (profile ${profile})`}\n`);
+  process.stdout.write(printable(`logged in to ${host} as ${username}${profile === undefined ? "" : ` (profile ${profile})`}\n`));
 
   // The old token is revoked only after the new one is saved, and only when it was made by a browser login of this same account
   // and no other saved login holds the same string.
@@ -112,7 +112,7 @@ export async function runLogin(argv: string[], deps: LoginDeps = {}): Promise<nu
       : undefined;
   if (stale !== undefined) {
     await revokeToken(host, stale, fetchImpl).catch((error: Error) => {
-      process.stderr.write(`warning: could not revoke the previous token on ${host} (${error.message}); remove it on the settings page\n`);
+      process.stderr.write(printable(`warning: could not revoke the previous token on ${host} (${error.message}); remove it on the settings page\n`));
     });
   }
   return 0;
@@ -143,7 +143,7 @@ export async function runLogout(argv: string[], deps: Pick<LoginDeps, "fetchImpl
       const moved = quarantineCredentials();
       if (moved !== undefined) {
         process.stdout.write(
-          `moved ${error.file}, which could not be read, to ${moved}; every login in it is logged out here, but its tokens were not revoked and are still in that file; revoke them on the settings page, or delete the file when you no longer need it\n`,
+          printable(`moved ${error.file}, which could not be read, to ${moved}; every login in it is logged out here, but its tokens were not revoked and are still in that file; revoke them on the settings page, or delete the file when you no longer need it\n`),
         );
         return 0;
       }
@@ -152,7 +152,7 @@ export async function runLogout(argv: string[], deps: Pick<LoginDeps, "fetchImpl
     }
   }
   if (!account) {
-    process.stdout.write(profile === undefined ? `not logged in to ${host}\n` : `profile ${profile} is not logged in to ${host}\n`);
+    process.stdout.write(printable(profile === undefined ? `not logged in to ${host}\n` : `profile ${profile} is not logged in to ${host}\n`));
     return 0;
   }
   let kept = "";
@@ -162,11 +162,11 @@ export async function runLogout(argv: string[], deps: Pick<LoginDeps, "fetchImpl
     try {
       await revokeToken(host, account.token, deps.fetchImpl ?? fetch);
     } catch (error) {
-      process.stderr.write(`warning: could not revoke the token on ${host} (${(error as Error).message}); remove it on the settings page\n`);
+      process.stderr.write(printable(`warning: could not revoke the token on ${host} (${(error as Error).message}); remove it on the settings page\n`));
     }
   }
   forgetToken(host, process.env, profile);
-  process.stdout.write(`logged out of ${host}${suffix}${kept}\n`);
+  process.stdout.write(printable(`logged out of ${host}${suffix}${kept}\n`));
   return 0;
 }
 
@@ -182,13 +182,13 @@ export async function runWhoami(argv: string[], deps: Pick<LoginDeps, "fetchImpl
   const resolved = resolveToken(host, selectedProfile(values.profile));
   if (!resolved) throw new CliError(2, `not logged in to ${host}; run banger login`);
   const fromProfile = resolved.source.kind === "profile" ? resolved.source.name : undefined;
-  process.stdout.write(`site: ${host}\n`);
-  process.stdout.write(`token: ${fromProfile === undefined ? "BANGER_TOKEN" : `profile ${fromProfile}`}\n`);
+  process.stdout.write(printable(`site: ${host}\n`));
+  process.stdout.write(printable(`token: ${fromProfile === undefined ? "BANGER_TOKEN" : `profile ${fromProfile}`}\n`));
   try {
     const me = await new PlatformClient(host, resolved.token, deps.fetchImpl ?? fetch).me();
-    process.stdout.write(`account: @${me.username}${me.display_name ? ` (${me.display_name})` : ""}\n`);
+    process.stdout.write(printable(`account: @${me.username}${me.display_name ? ` (${me.display_name})` : ""}\n`));
     if (fromProfile !== undefined && resolved.username !== undefined && resolved.username !== me.username) {
-      process.stderr.write(`warning: profile ${fromProfile} was saved as @${resolved.username}; the site says @${me.username}\n`);
+      process.stderr.write(printable(`warning: profile ${fromProfile} was saved as @${resolved.username}; the site says @${me.username}\n`));
     }
     return 0;
   } catch (error) {
@@ -199,7 +199,7 @@ export async function runWhoami(argv: string[], deps: Pick<LoginDeps, "fetchImpl
       throw new CliError(2, `${host} did not accept the token of profile ${fromProfile}; run banger login${flag} --token <token> again`);
     }
     const saved = fromProfile !== undefined && resolved.username !== undefined ? `@${resolved.username}` : "unknown";
-    process.stdout.write(`account: ${saved} (unverified)\n`);
+    process.stdout.write(printable(`account: ${saved} (unverified)\n`));
     throw new CliError(1, `could not verify the token with ${host}: ${error.message}`);
   }
 }
@@ -220,7 +220,7 @@ export async function runProfiles(argv: string[]): Promise<number> {
   const hostWidth = Math.max(...rows.map((r) => r.host.length));
   const nameWidth = Math.max(...rows.map((r) => r.name.length));
   for (const row of rows) {
-    process.stdout.write(`${row.host.padEnd(hostWidth)}  ${row.name.padEnd(nameWidth)}  ${row.username ? `@${row.username}` : "(account name not saved)"}\n`);
+    process.stdout.write(printable(`${row.host.padEnd(hostWidth)}  ${row.name.padEnd(nameWidth)}  ${row.username ? `@${row.username}` : "(account name not saved)"}\n`));
   }
   return 0;
 }

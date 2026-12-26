@@ -13,6 +13,7 @@ import {
 import type { StopInfo } from "./core-package.js";
 import { commitStaged, stagedSet, stageFile, withOutputStage, type StagedSet } from "./output-set.js";
 import { composeGrid, pageFileName, SHEET_FILE_PATTERN, withWorkbench, type GridCell } from "./workbench.js";
+import { printable } from "./errors.js";
 
 export const SHEET_CELLS_PER_PAGE = 20;
 export const SHEET_COLUMNS = 4;
@@ -139,7 +140,7 @@ export async function snapSheet(file: string, opts: SheetOptions): Promise<numbe
     });
     await commitStaged(sets);
   });
-  for (const line of wrote) process.stdout.write(line);
-  for (const line of failures) process.stderr.write(`${line}\n`);
+  for (const line of wrote) process.stdout.write(printable(line));
+  for (const line of failures) process.stderr.write(printable(`${line}\n`));
   return failures.size > 0 ? 1 : 0;
 }

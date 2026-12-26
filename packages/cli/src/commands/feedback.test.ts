@@ -217,6 +217,7 @@ describe("scanDraft", () => {
 
   it.each([
     ["a stored Banger token", "see tok_abcdefgh1234 here"],
+    ["a banger.page token", `token bgr_${"a1B2_".repeat(4)}`],
     ["a GitHub token", `x ghp_${"a".repeat(20)}`],
     ["a GitHub token", `github_pat_${"a".repeat(22)}`],
     ["an API key", `sk-${"a".repeat(20)}`],

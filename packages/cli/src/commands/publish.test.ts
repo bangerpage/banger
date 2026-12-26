@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1349,6 +1349,36 @@ describe("the record file (AC-RC-16, AC-RC-18, AC-RC-20, AC-RC-21)", () => {
     expect(Object.keys(state.pending)).toEqual(["elsewhere"]);
     expect(state.decks[HOST].slug).toBe("talk");
     expect(state.decks[HOST].accounts.sotarok).toMatchObject({ slug: "talk" });
+  });
+});
+
+describe("a record file that is not the folder's own", () => {
+  beforeEach(() => login("bgr_a", "sotarok"));
+
+  it("stops on a symbolic link at deck.json and copies nothing it points at", async () => {
+    const outside = join(root, "secret.json");
+    writeFileSync(outside, '{"hosts":{"token":"SECRET"}}');
+    mkdirSync(join(deck, ".banger"), { recursive: true });
+    symlinkSync(outside, stateFile());
+    const site = fakeSite();
+    await expect(run(site)).rejects.toMatchObject({ exitCode: 2, message: `${stateFile()} is not a regular file; delete it` });
+    expect(site.calls.filter((c) => c.method !== "GET")).toEqual([]);
+    expect(lstatSync(stateFile()).isSymbolicLink()).toBe(true);
+    expect(readFileSync(outside, "utf8")).toBe('{"hosts":{"token":"SECRET"}}');
+  });
+
+  it("stops on a .banger that is a symbolic link", async () => {
+    const outside = join(root, "elsewhere");
+    mkdirSync(outside);
+    symlinkSync(outside, join(deck, ".banger"));
+    await expect(run(fakeSite())).rejects.toMatchObject({ exitCode: 2, message: `${join(deck, ".banger")} is a symbolic link; delete it` });
+    expect(readdirSync(outside)).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("writes the record for its owner only", async () => {
+    expect(await run(fakeSite())).toBe(0);
+    expect(statSync(stateFile()).mode & 0o777).toBe(0o600);
+    expect(statSync(join(deck, ".banger")).mode & 0o777).toBe(0o700);
   });
 });
 

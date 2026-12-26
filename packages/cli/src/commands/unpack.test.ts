@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,43 @@ describe("unpackHtml", () => {
     expect(readFileSync(join(talk, "images/img-01.png"), "utf8")).toBe("mine");
     unpackHtml({ source, dir: talk, cwd: dir, force: true });
     expect(readFileSync(join(talk, "images/img-01.png")).length).toBe(3000);
+  });
+
+  it.each([false, true])("does not write through a symbolic link, even one that leads nowhere (force: %s)", (force) => {
+    const source = join(dir, "slides.html");
+    writeFileSync(source, `<img src="data:image/png;base64,${png(3000)}">`);
+    const talk = join(dir, "talk");
+    mkdirSync(join(talk, "images"), { recursive: true });
+    const outside = join(dir, "outside.png");
+    symlinkSync(outside, join(talk, "images/img-01.png"));
+    expect(() => unpackHtml({ source, dir: talk, cwd: dir, force })).toThrow(/talk\/images\/img-01\.png is a symbolic link/);
+    expect(existsSync(outside)).toBe(false);
+    expect(existsSync(join(talk, STRIPPED))).toBe(false);
+  });
+
+  it("does not write into a folder that is a symbolic link", () => {
+    const source = join(dir, "slides.html");
+    writeFileSync(source, `<img src="data:image/png;base64,${png(3000)}">`);
+    const talk = join(dir, "talk");
+    const outside = join(dir, "outside");
+    mkdirSync(talk);
+    mkdirSync(outside);
+    symlinkSync(outside, join(talk, "images"));
+    expect(() => unpackHtml({ source, dir: talk, cwd: dir, force: true })).toThrow(expect.objectContaining({ exitCode: 2 }));
+    expect(existsSync(join(outside, "img-01.png"))).toBe(false);
+  });
+
+  it("stops with exit 2 on a source that is a folder", () => {
+    expect(() => unpackHtml({ source: dir, dir: join(dir, "talk") })).toThrow(
+      expect.objectContaining({ exitCode: 2, message: `not a file: ${dir}` }),
+    );
+  });
+
+  it("stops with exit 2 when a file cannot be written", () => {
+    const source = join(dir, "slides.html");
+    writeFileSync(source, "<p>hi</p>");
+    writeFileSync(join(dir, "talk"), "a file where the folder should be");
+    expect(() => unpackHtml({ source, dir: join(dir, "talk") })).toThrow(expect.objectContaining({ exitCode: 2 }));
   });
 
   it("stops on a missing source with exit 2 and writes nothing", () => {

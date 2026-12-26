@@ -1,6 +1,6 @@
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { CliError, cannotWrite, errnoOf } from "./errors.js";
+import { CliError, cannotWrite, errnoOf, printable } from "./errors.js";
 
 /** One folder's worth of output: the new files, written under `from`, and the folder they replace files in. */
 export interface StagedSet {
@@ -61,7 +61,7 @@ async function asideFolders(stage: string): Promise<string[]> {
 }
 
 function reportAside(asides: readonly string[]): void {
-  process.stderr.write(`banger: files an earlier run set aside and could not put back are still in ${asides.join(", ")}\n`);
+  process.stderr.write(printable(`banger: files an earlier run set aside and could not put back are still in ${asides.join(", ")}\n`));
 }
 
 /**

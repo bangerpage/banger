@@ -16,7 +16,7 @@ import {
   type StopRef,
 } from "./capture.js";
 import type { StopInfo } from "./core-package.js";
-import { CliError } from "./errors.js";
+import { CliError, printable } from "./errors.js";
 import { commitStaged, stagedSet, stageFile, withOutputStage, type StagedSet } from "./output-set.js";
 import { chunk, renderShots, truncateLabel, LABEL_FRAME_MAX } from "./sheet.js";
 import {
@@ -408,7 +408,7 @@ async function compareDecks(file: string, baseline: Exclude<Baseline, { kind: "g
         const noBaseline = () => {
           missing.push(language.language);
           process.stderr.write(
-            `error: ${language.tag}the baseline has no language ${language.language}; every stop is reported as added, so nothing was compared\n`,
+            printable(`error: ${language.tag}the baseline has no language ${language.language}; every stop is reported as added, so nothing was compared\n`),
           );
           for (const id of ids) items.push(addedItem(id));
         };
@@ -483,7 +483,7 @@ async function compareDecks(file: string, baseline: Exclude<Baseline, { kind: "g
               baselineFailed += baselineFailures.size;
               if (baselineFailures.size > 0) {
                 process.stderr.write(
-                  `warning: ${language.tag}the baseline had ${baselineFailures.size} ready failure(s); changed may be overstated\n`,
+                  printable(`warning: ${language.tag}the baseline had ${baselineFailures.size} ready failure(s); changed may be overstated\n`),
                 );
               }
               finish(results, added, removed);
@@ -497,7 +497,7 @@ async function compareDecks(file: string, baseline: Exclude<Baseline, { kind: "g
           } else {
             if (folder.shadowedFlat) {
               process.stderr.write(
-                `warning: ${language.tag}${baseline.dir} has stop PNGs both in ${language.language}/ and directly; comparing against ${language.language}/\n`,
+                printable(`warning: ${language.tag}${baseline.dir} has stop PNGs both in ${language.language}/ and directly; comparing against ${language.language}/\n`),
               );
             }
             const { paired, added, removed } = pairStates(folderIds(folder.files, opts.selection), ids);
@@ -547,9 +547,9 @@ async function compareDecks(file: string, baseline: Exclude<Baseline, { kind: "g
   if (opts.json) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    process.stdout.write(`${formatDiffLines(report, { tags, selection: opts.selection, pages }).join("\n")}\n`);
+    process.stdout.write(printable(`${formatDiffLines(report, { tags, selection: opts.selection, pages }).join("\n")}\n`));
   }
-  for (const line of failures) process.stderr.write(`${line}\n`);
+  for (const line of failures) process.stderr.write(printable(`${line}\n`));
   return failures.size > 0 || missing.length > 0 ? 1 : 0;
 }
 

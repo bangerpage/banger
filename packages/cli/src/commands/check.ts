@@ -2,7 +2,7 @@ import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { deckFile, parseArgsStrict } from "../args.js";
 import { expandStates, forEachLanguage, formatReadyFailure } from "../capture.js";
 import { CORE_PACKAGE, coreVersion, type Diagnostic, type StopInfo } from "../core-package.js";
-import { readInput } from "../errors.js";
+import { readInput, printable } from "../errors.js";
 import { SANDBOX_OFF_WARNING } from "../browser.js";
 import { findRuntimeScript, runtimeVersionWarning } from "../html-transform.js";
 
@@ -93,10 +93,10 @@ export async function checkDeck(file: string): Promise<CheckResult> {
   let tag = "";
   const onWarning = (message: string) => {
     // Not a problem with the deck: the person turned the sandbox off on purpose.
-    if (message === SANDBOX_OFF_WARNING) process.stderr.write(`note: ${message}\n`);
+    if (message === SANDBOX_OFF_WARNING) process.stderr.write(printable(`note: ${message}\n`));
     else if (message === pinned) {
       if (oldRuntime) warnings.push(oldRuntime);
-      else process.stderr.write(`note: ${message}\n`);
+      else process.stderr.write(printable(`note: ${message}\n`));
     } else warnings.push(`${tag}${message}`);
   };
   const found = new Map<string, CheckDiagnostic>();
@@ -145,9 +145,9 @@ export async function runCheck(argv: string[]): Promise<number> {
   if (values.json) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
-    for (const line of result.failed) process.stdout.write(`${line}\n`);
-    for (const line of result.warnings) process.stdout.write(`warning: ${line}\n`);
-    for (const line of result.notes) process.stdout.write(`note: ${line} (layout checked with fallback fonts)\n`);
+    for (const line of result.failed) process.stdout.write(printable(`${line}\n`));
+    for (const line of result.warnings) process.stdout.write(printable(`warning: ${line}\n`));
+    for (const line of result.notes) process.stdout.write(printable(`note: ${line} (layout checked with fallback fonts)\n`));
     const problems = result.failed.length + result.warnings.length;
     process.stdout.write(
       problems === 0 ? `ok: ${result.stops} stops, no problems\n` : `${problems} problem${problems === 1 ? "" : "s"} in ${result.stops} stops\n`,

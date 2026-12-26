@@ -172,6 +172,7 @@ const PATTERNS: { kind: string; test: RegExp }[] = [
   { kind: "a GitHub token", test: /\bgithub_pat_[A-Za-z0-9_]{20,}/ },
   { kind: "an API key", test: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { kind: "a JWT", test: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ },
+  { kind: "a banger.page token", test: /\bbgr_[A-Za-z0-9_]{8,}/ },
   { kind: "a private key", test: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   { kind: "an AWS access key", test: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
   { kind: "a Slack token", test: /\bxox[abprs]-[A-Za-z0-9-]{10,}/ },

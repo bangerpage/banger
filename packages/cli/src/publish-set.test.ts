@@ -237,3 +237,32 @@ describe("readIgnoreRules (AC-17)", () => {
       expect(error.message.startsWith(".bangerignore could not be read (")).toBe(true);
     }));
 });
+
+describe(".bangerignore matching", () => {
+  const out = (rule: string, path: string) => leftOutReason(path, parseBangerignore(rule)) !== null;
+
+  it("answers at once for a rule with many wildcards", () => {
+    const started = Date.now();
+    expect(out("*a*a*a*a*a*a*a*a*a*a*a*a*b", "a".repeat(60))).toBe(false);
+    expect(out(`${"**/a/".repeat(12)}b`, "a/".repeat(60) + "c")).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("matches the pieces between wildcards in order and without overlap", () => {
+    expect(out("ab*ba", "abba")).toBe(true);
+    expect(out("ab*ba", "aba")).toBe(false);
+    expect(out("a*b*c", "a-b-b-c")).toBe(true);
+    expect(out("a*b*c", "a-c-b")).toBe(false);
+    expect(out("*ab*b", "ab")).toBe(false);
+  });
+
+  it("compares names and rules in one Unicode form, whichever the disk and the editor used", () => {
+    const composed = "ドラフト.pdf".normalize("NFC");
+    const decomposed = composed.normalize("NFD");
+    expect(decomposed).not.toBe(composed);
+    expect(out(composed, decomposed)).toBe(true);
+    expect(out(decomposed, composed)).toBe(true);
+    expect(mentionedPaths([{ path: "index.html", text: `<a href="${composed}">` }], [decomposed])).toEqual(new Set([decomposed]));
+    expect(mentionedPaths([{ path: "index.html", text: `<a href="${encodeURIComponent(decomposed)}">` }], [composed])).toEqual(new Set([composed]));
+  });
+});

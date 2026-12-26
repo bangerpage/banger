@@ -1,5 +1,5 @@
 import { checkLangOption, deckFile, parseArgsStrict } from "../args.js";
-import { CliError } from "../errors.js";
+import { CliError, printable } from "../errors.js";
 import { exportPdfs } from "../export/pdf.js";
 import type { StepSelection } from "../capture.js";
 
@@ -27,7 +27,7 @@ export async function runExport(argv: string[]): Promise<number> {
     out: values.out,
     steps: values.steps as StepSelection | undefined,
   });
-  for (const outcome of outcomes) if (outcome.path) process.stdout.write(`${outcome.path}\n`);
+  for (const outcome of outcomes) if (outcome.path) process.stdout.write(printable(`${outcome.path}\n`));
   const failed = outcomes.filter((outcome) => outcome.failures.length > 0);
   if (failed.length > 0) {
     throw new CliError(

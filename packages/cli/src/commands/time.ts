@@ -1,6 +1,6 @@
 import { deckFile, parseArgsStrict } from "../args.js";
 import { forEachLanguage } from "../capture.js";
-import { CliError } from "../errors.js";
+import { CliError, printable } from "../errors.js";
 import { estimateLanguage, formatEstimate, type LanguageEstimate } from "../time-estimate.js";
 
 const USAGE = "usage: banger time [file] [--slot <minutes>] [--json]";
@@ -33,7 +33,7 @@ export async function runTime(argv: string[]): Promise<number> {
     const report = slot === undefined ? { languages: estimates } : { slotMinutes: slot, languages: estimates };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    for (const estimate of estimates) process.stdout.write(`${formatEstimate(estimate, slot).join("\n")}\n`);
+    for (const estimate of estimates) process.stdout.write(printable(`${formatEstimate(estimate, slot).join("\n")}\n`));
   }
   return 0;
 }

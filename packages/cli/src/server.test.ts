@@ -1,8 +1,8 @@
-import { request } from "node:http";
+import { request, type IncomingHttpHeaders } from "node:http";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopFileName } from "./capture.js";
 import { listDeck } from "./commands/publish.js";
@@ -204,7 +204,7 @@ describe("server", () => {
     it("hostAllowed", () => {
       expect(hostAllowed("127.0.0.1:80", 80)).toBe(true);
       expect(hostAllowed("[::1]:80", 80)).toBe(true);
-      expect(hostAllowed("localhost", 80)).toBe(false);
+      expect(hostAllowed("localhost", 80)).toBe(true);
       expect(hostAllowed(undefined, 80)).toBe(false);
       expect(hostAllowed("a.ts.net", 80, ["a.ts.net"])).toBe(true);
       expect(hostAllowed("b.a.ts.net", 80, ["a.ts.net"])).toBe(false);
@@ -526,5 +526,131 @@ describe("server", () => {
     await sleep(800);
     sub.stop();
     expect(sub.events.filter((e) => e === "reload")).toHaveLength(1);
+  });
+});
+
+/** A raw request with any headers, keeping the response headers. */
+const rawRequest = (port: number, path: string, headers: Record<string, string>, method = "GET") =>
+  new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, headers, method }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+describe("Service Worker registration", () => {
+  it("answers a worker script request with one that unregisters itself", async () => {
+    await writeFile(join(dir, "sw.js"), "self.onfetch = () => {};");
+    server = await startServer({ file: join(dir, "deck.html"), watch: false, port: 0 });
+    const worker = await fetch(`${origin(server)}/sw.js`, { headers: { "service-worker": "script" } });
+    expect(worker.headers.get("content-type")).toContain("text/javascript");
+    expect(await worker.text()).toContain("self.registration.unregister()");
+    expect(await (await fetch(`${origin(server)}/sw.js`)).text()).toBe("self.onfetch = () => {};");
+  });
+});
+
+describe("a request passed on by a proxy", () => {
+  it.each(["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded", "tailscale-user-login"])(
+    "is treated as shared when it carries %s, whatever its Host says",
+    async (name) => {
+      await writeFile(join(dir, "notes.md"), "private notes");
+      server = await startServer({
+        file: join(dir, "deck.html"),
+        watch: false,
+        port: 0,
+        status: async () => ({ account: { state: "logged_out" }, deck: { state: "none" } }),
+      });
+      const port = portOf(server);
+      const headers = { host: `127.0.0.1:${port}`, [name]: "100.64.0.2" };
+      expect((await rawRequest(port, "/__banger/status", headers)).status).toBe(403);
+      expect((await rawRequest(port, "/notes.md", headers)).status).toBe(404);
+      expect((await rawRequest(port, "/deck.html", headers)).status).toBe(200);
+      expect((await rawRequest(port, "/notes.md", { host: headers.host })).status).toBe(200);
+    },
+  );
+});
+
+describe("Range requests", () => {
+  const start = async () => {
+    await writeFile(join(dir, "clip.mp4"), "0123456789");
+    await writeFile(join(dir, "empty.mp4"), "");
+    server = await startServer({ file: join(dir, "deck.html"), watch: false, port: 0 });
+    const port = portOf(server);
+    return (range?: string, method?: string, path = "/clip.mp4") =>
+      rawRequest(port, path, { host: `127.0.0.1:${port}`, ...(range ? { range } : {}) }, method);
+  };
+
+  it.each([
+    ["bytes=2-4", "234", "bytes 2-4/10"],
+    ["bytes=7-", "789", "bytes 7-9/10"],
+    ["bytes=-3", "789", "bytes 7-9/10"],
+    ["bytes=8-99", "89", "bytes 8-9/10"],
+    ["bytes=-99", "0123456789", "bytes 0-9/10"],
+  ])("answers %s with 206", async (range, body, contentRange) => {
+    const get = await start();
+    const res = await get(range);
+    expect(res.status).toBe(206);
+    expect(res.body).toBe(body);
+    expect(res.headers["content-range"]).toBe(contentRange);
+    expect(res.headers["content-length"]).toBe(String(body.length));
+    const head = await get(range, "HEAD");
+    expect(head.status).toBe(206);
+    expect(head.headers["content-range"]).toBe(contentRange);
+    expect(head.headers["content-length"]).toBe(String(body.length));
+    expect(head.body).toBe("");
+  });
+
+  it("answers 416 for a range outside the file", async () => {
+    const get = await start();
+    for (const range of ["bytes=10-", "bytes=-0"]) {
+      const res = await get(range);
+      expect(res.status).toBe(416);
+      expect(res.headers["content-range"]).toBe("bytes */10");
+    }
+  });
+
+  it("sends the whole file with its length without a single byte range", async () => {
+    const get = await start();
+    for (const range of [undefined, "bytes=0-1,5-6", "bytes=4-2", "items=0-1"]) {
+      const res = await get(range);
+      expect(res.status).toBe(200);
+      expect(res.body).toBe("0123456789");
+      expect(res.headers["accept-ranges"]).toBe("bytes");
+      expect(res.headers["content-length"]).toBe("10");
+    }
+    const empty = await get(undefined, "GET", "/empty.mp4");
+    expect([empty.status, empty.body, empty.headers["content-length"]]).toEqual([200, "", "0"]);
+  });
+});
+
+describe("edge paths", () => {
+  it("takes a Host without a port as port 80", () => {
+    expect(hostAllowed("127.0.0.1", 80)).toBe(true);
+    expect(hostAllowed("localhost", 80)).toBe(true);
+    expect(hostAllowed("127.0.0.1", 4321)).toBe(false);
+  });
+
+  it("serves from a deck folder that is the root of the file system", () => {
+    expect(resolveWithin("/", "/index.html")).toBe(resolve("/index.html"));
+  });
+
+  it("keeps the page reloading while the entry file is gone", async () => {
+    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
+    // FSEvents can replay the writes from beforeEach right after the watcher starts.
+    await sleep(500);
+    await rm(join(dir, "deck.html"));
+    const res = await fetch(server.url);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(await res.text()).toContain("EventSource");
+    const sub = await subscribe(origin(server));
+    await sleep(200);
+    await writeFile(join(dir, "deck.html"), deck);
+    await sleep(800);
+    sub.stop();
+    expect(sub.events).toContain("reload");
   });
 });

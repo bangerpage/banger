@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { BrowserNotFoundError, BrowserSandboxError, installHint, launchBrowser, type BrowserLaunchers } from "./browser.js";
 import { CORE_PACKAGE, coreVersion, type Diagnostic, type ReadyReport, type StopInfo } from "./core-package.js";
-import { CliError, readInput } from "./errors.js";
+import { CliError, readInput, printable } from "./errors.js";
 import { runtimeVersionWarning } from "./html-transform.js";
 import { startServer } from "./server.js";
 import type { StopRef } from "./snap-names.js";
@@ -118,7 +118,7 @@ export function pageQuery(lang?: string): string {
 }
 
 export const defaultOnWarning = (message: string) => {
-  process.stderr.write(`warning: ${message}\n`);
+  process.stderr.write(printable(`warning: ${message}\n`));
 };
 
 /** Screenshots the current state (call `session.goto` first). The 1920x1080 stage is the whole page, so the clip is the full viewport by default. */

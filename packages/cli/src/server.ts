@@ -1,9 +1,9 @@
 import { createReadStream, lstatSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { basename, dirname, extname, join, normalize, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { CORE_PACKAGE, coreDistDir } from "./core-package.js";
-import { CliError, readInput } from "./errors.js";
+import { CliError, printable, readInput } from "./errors.js";
 import type { PresenterStatus } from "./platform/status.js";
 import { injectBeforeBodyEnd, rewriteRuntimeScript } from "./html-transform.js";
 import { isPrivateName, readIgnoreRules, selectFile } from "./publish-set.js";
@@ -39,6 +39,12 @@ export function contentType(file: string): string {
   return CONTENT_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
 }
 
+/** Whether `full` is below the folder `base`; a prefix test would fail for `/`, which already ends in a separator. */
+function below(base: string, full: string): boolean {
+  const rel = relative(base, full);
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
 /** Resolves a URL path under `root`; null when it escapes `root` or contains a NUL. */
 export function resolveWithin(root: string, urlPath: string): string | null {
   let decoded: string;
@@ -50,7 +56,7 @@ export function resolveWithin(root: string, urlPath: string): string | null {
   if (decoded.includes("\0")) return null;
   const base = resolve(root);
   const full = normalize(join(base, decoded));
-  return full === base || full.startsWith(base + sep) ? full : null;
+  return full === base || below(base, full) ? full : null;
 }
 
 /**
@@ -61,7 +67,7 @@ export function servableFile(root: string, target: string): string | null {
   try {
     const real = realpathSync(target);
     const realRoot = realpathSync(root);
-    if (!real.startsWith(realRoot + sep) || !statSync(real).isFile()) return null;
+    if (!below(realRoot, real) || !statSync(real).isFile()) return null;
     return real;
   } catch {
     return null;
@@ -85,7 +91,8 @@ export function hostAllowed(host: string | undefined, port: number, allowHosts: 
   const parts = splitHost(host);
   if (!parts) return false;
   const [name, hostPort] = parts;
-  if (LOOPBACK_NAMES.has(name)) return hostPort === String(port);
+  // A browser leaves the default port out of the Host header.
+  if (LOOPBACK_NAMES.has(name)) return (hostPort ?? "80") === String(port);
   return allowHosts.some((allowed) => allowed.toLowerCase() === name);
 }
 
@@ -110,6 +117,34 @@ export function sharedHost(host: string | undefined): boolean {
   const parts = splitHost(host);
   return parts !== null && !LOOPBACK_NAMES.has(parts[0]);
 }
+
+const PROXY_HEADERS = new Set(["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"]);
+
+/** Whether a proxy passed the request on; such a request can carry a loopback Host and still come from another machine. */
+export function proxied(headers: IncomingHttpHeaders): boolean {
+  return Object.keys(headers).some((name) => PROXY_HEADERS.has(name) || name.startsWith("tailscale-"));
+}
+
+type ByteRange = { start: number; end: number };
+
+/** The part of a `size`-byte file a Range header asks for. `undefined` sends the whole file (no header, or one that is not a single byte range). */
+function byteRange(header: string | undefined, size: number): ByteRange | "unsatisfiable" | undefined {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (!match) return undefined;
+  const [, first, last] = match as unknown as [string, string, string];
+  if (first === "") {
+    if (last === "") return undefined;
+    const length = Math.min(Number(last), size);
+    return length === 0 ? "unsatisfiable" : { start: size - length, end: size - 1 };
+  }
+  const start = Number(first);
+  if (last !== "" && Number(last) < start) return undefined;
+  if (start >= size) return "unsatisfiable";
+  return { start, end: last === "" ? size - 1 : Math.min(Number(last), size - 1) };
+}
+
+/** Takes the place of any Service Worker a deck registered on this origin, which would otherwise read every later preview on the port. */
+const UNREGISTER_WORKER = `self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",()=>self.registration.unregister());`;
 
 /** `target` as the disk spells it, relative to the real root; null when it cannot be resolved. */
 function diskRelative(diskRoot: string, target: string): string | null {
@@ -170,6 +205,7 @@ export async function startServer(opts: {
       return send(res, 403, "forbidden");
     }
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "method not allowed");
+    if (req.headers["service-worker"] === "script") return send(res, 200, UNREGISTER_WORKER, "text/javascript; charset=utf-8");
     const urlPath = (req.url ?? "/").split("?")[0] ?? "/";
 
     if (urlPath === EVENTS_PATH && live) {
@@ -182,7 +218,7 @@ export async function startServer(opts: {
 
     if (urlPath === STATUS_PATH && opts.status) {
       // The account is for this machine only, not for the names `allowHosts` adds.
-      if (!hostAllowed(req.headers.host, listenPort)) return send(res, 403, "forbidden");
+      if (!hostAllowed(req.headers.host, listenPort) || proxied(req.headers)) return send(res, 403, "forbidden");
       if (req.method === "HEAD") return send(res, 200, "", "application/json; charset=utf-8");
       opts.status().then(
         (status) => send(res, 200, JSON.stringify(status), "application/json; charset=utf-8"),
@@ -193,7 +229,7 @@ export async function startServer(opts: {
 
     const isCore = urlPath.startsWith(CORE_PREFIX);
     const base = isCore ? coreDistDir() : root;
-    const target = resolveWithin(base, isCore ? urlPath.slice(CORE_PREFIX.length) : urlPath === "/" ? basename(file) : urlPath);
+    const target = resolveWithin(base, isCore ? urlPath.slice(CORE_PREFIX.length) : urlPath === "/" ? encodeURIComponent(basename(file)) : urlPath);
     if (!target) return send(res, 404, "not found");
     let real: string;
     if (isCore) {
@@ -207,13 +243,15 @@ export async function startServer(opts: {
         if (live) {
           if (missing.size >= MISSING_LIMIT) missing.delete(missing.values().next().value as string);
           missing.add(target);
+          // The entry page keeps listening, so it comes back by itself when an editor or a branch switch restores the file.
+          if (target === file) return send(res, 404, req.method === "HEAD" ? "" : `not found${RELOAD_SNIPPET}`, "text/html; charset=utf-8");
         }
         return send(res, 404, "not found");
       }
       if (privatePath(realRoot, found)) return send(res, 404, "not found");
       real = found;
       const rel = relative(root, target).split(sep).join("/");
-      if (sharedHost(req.headers.host) && rel !== basename(file)) {
+      if ((sharedHost(req.headers.host) || proxied(req.headers)) && rel !== basename(file)) {
         let rules;
         try {
           rules = readIgnoreRules(root);
@@ -261,10 +299,28 @@ export async function startServer(opts: {
       if (live) html = injectBeforeBodyEnd(html, RELOAD_SNIPPET);
       return send(res, 200, req.method === "HEAD" ? "" : html, type);
     }
-    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
-    if (req.method === "HEAD") return res.end();
+    let size: number;
+    try {
+      size = statSync(real).size;
+    } catch {
+      return send(res, 404, "not found");
+    }
+    const headers = { "content-type": type, "cache-control": "no-store", "accept-ranges": "bytes" };
+    const range = byteRange(req.headers.range, size);
+    if (range === "unsatisfiable") {
+      res.writeHead(416, { ...headers, "content-range": `bytes */${size}`, "content-length": 0 });
+      return res.end();
+    }
+    const { start, end } = range ?? { start: 0, end: size - 1 };
+    res.writeHead(range ? 206 : 200, {
+      ...headers,
+      ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+      "content-length": end - start + 1,
+    });
+    if (req.method === "HEAD" || size === 0) return res.end();
     // The file can disappear between the stat above and the open; an unhandled stream error would end the preview.
-    createReadStream(real)
+    // `end` keeps a file that grew meanwhile from overrunning Content-Length.
+    createReadStream(real, { start, end })
       .on("error", () => res.destroy())
       .pipe(res);
   });
@@ -300,7 +356,7 @@ export async function startServer(opts: {
     watcher?.close();
     for (const client of clients) client.end();
     clients.clear();
-    process.stderr.write(`banger: live reload is off: ${reason}; refresh the page to see changes\n`);
+    process.stderr.write(printable(`banger: live reload is off: ${reason}; refresh the page to see changes\n`));
   };
 
   try {
