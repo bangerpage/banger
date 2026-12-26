@@ -18,6 +18,15 @@ describe("scrubText", () => {
     expect(out).toBe("key [redacted] and [redacted] and [redacted] and [redacted]");
   });
 
+  it("hides a banger token, an AWS access key and a PEM private key, also after an escaped newline", () => {
+    const token = "bgr_0123456789abcdef";
+    const pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----";
+    expect(scrubText(`t ${token} k AKIAIOSFODNN7EXAMPLE s ASIAIOSFODNN7EXAMPLE\n${pem}\nz`, ctx())).toBe("t [redacted] k [redacted] s [redacted]\n[redacted]\nz");
+    const line = JSON.stringify({ text: `a\n${token}\nAKIAIOSFODNN7EXAMPLE\n${pem}` });
+    expect(JSON.parse(scrubText(line, ctx())).text).toBe("a\n[redacted]\n[redacted]\n[redacted]");
+    expect(scrubText("rgb_to_bgr_conversion", ctx())).toBe("rgb_to_bgr_conversion");
+  });
+
   it("hides a credential by its name and a URL with userinfo whatever its name is", () => {
     const c = scrubContextFrom(
       { ANTHROPIC_API_KEY: "plain-api-value", CLAUDE_CODE_OAUTH_TOKEN: "plain-oauth-value", HTTPS_PROXY: "http://user:secretpass@proxy.example:8080", SAMPLE_SERVICE_CRED: "ordinary-value-here", NO_AUTH_URL: "http://proxy.example:8080" },

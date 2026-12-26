@@ -3,7 +3,7 @@ import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { homedir, tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { gradeEnv, generateEnv, LIMITS, setupEnv, type AgentRunner } from "./agent.js";
-import { findDraft, parseSelfReport } from "./draft.js";
+import { findDraft, isRealDir, parseSelfReport } from "./draft.js";
 import { EvalError } from "./errors.js";
 import type { RunOptions } from "./options.js";
 import {
@@ -23,9 +23,13 @@ import { claudeProjectSlug } from "./slug.js";
 import { fullPrompt, loadTasks, taskHash, type LoadedTask } from "./task.js";
 import { createTranscriptParser, scoreProcess, type TranscriptFacts } from "./transcript.js";
 
+/** The agent runs in its own process group, so it outlives the harness unless the harness stops it on each of these. */
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+type StopSignal = (typeof STOP_SIGNALS)[number];
+
 export interface SignalSource {
-  on(event: "SIGINT", fn: () => void): unknown;
-  off(event: "SIGINT", fn: () => void): unknown;
+  on(event: StopSignal, fn: () => void): unknown;
+  off(event: StopSignal, fn: () => void): unknown;
 }
 
 export interface RunnerDeps {
@@ -51,7 +55,7 @@ export interface Grader {
 const sha12 = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 12);
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
-/** Thrown to unwind `runEval` when SIGINT arrives between steps. */
+/** Thrown to unwind `runEval` when a stop signal arrives between steps. */
 class Interrupted extends Error {}
 
 async function resolveCli(value: string, exec: Exec, childEnv: NodeJS.ProcessEnv, scrubEnv: NodeJS.ProcessEnv, cwd: string): Promise<string> {
@@ -69,7 +73,7 @@ const describeCli = (resolved: string): string => (resolved.endsWith(".tgz") ? r
 export async function runEval(opts: RunOptions, deps: RunnerDeps): Promise<{ labelDir: string; results: RunResult[]; interrupted: boolean }> {
   const controller = new AbortController();
   const abort = () => controller.abort();
-  deps.signals.on("SIGINT", abort);
+  for (const name of STOP_SIGNALS) deps.signals.on(name, abort);
   const labelDir = join(deps.pkgRoot, "results", opts.label);
   const results: RunResult[] = [];
   let release: (() => void) | undefined;
@@ -128,7 +132,7 @@ export async function runEval(opts: RunOptions, deps: RunnerDeps): Promise<{ lab
     if (error instanceof Interrupted || (controller.signal.aborted && !(error instanceof EvalError))) return { labelDir, results, interrupted: true };
     throw error;
   } finally {
-    deps.signals.off("SIGINT", abort);
+    for (const name of STOP_SIGNALS) deps.signals.off(name, abort);
     if (graderDir) rmSync(graderDir, { recursive: true, force: true });
     release?.();
   }
@@ -174,8 +178,8 @@ function copyDeck(from: string, sharedTo: string, localTo: string, ctx: ScrubCon
 }
 
 function pngsUnder(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? pngsUnder(join(dir, e.name)).map((f) => join(e.name, f)) : e.name.endsWith(".png") ? [e.name] : []));
+  if (!isRealDir(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? pngsUnder(join(dir, e.name)).map((f) => join(e.name, f)) : e.isFile() && e.name.endsWith(".png") ? [e.name] : []));
 }
 
 export async function runOne(
@@ -196,19 +200,6 @@ export async function runOne(
   let keepPartial = false;
   try {
     mkdirSync(partial, { recursive: true });
-    try {
-      runDir = await prepareRunDir({ task, cli: opts.cliResolved, skill: opts.skill, repoRoot: deps.repoRoot, guardSource: deps.guardSource, exec, head: deps.head, env: deps.env, setupEnv: setupEnv(deps.env) });
-    } catch (error) {
-      if (signal.aborted) return null;
-      throw error;
-    }
-    if (signal.aborted) return null;
-    const run = runDir;
-    const dirs = [run.dir, run.realDir];
-    const scrub = scrubContextFrom(deps.env, dirs);
-    configDir = configDirFor(deps.env, run.realDir);
-    const generate = generateEnv(deps.env, run.realDir, configDir);
-    const grade = gradeEnv(deps.env, run.realDir);
     const prompt = fullPrompt(task.def);
     const base = {
       label: opts.label,
@@ -217,13 +208,10 @@ export async function runOne(
       opts,
       cliResolved: opts.cliResolved,
       graderVersion: grader.version,
-      runDir: run,
       promptHash: sha12(prompt),
       taskHash: taskHash(task),
-      startedAt: deps.now().toISOString(),
     };
-
-    const commit = (result: RunResult): RunResult => {
+    const commit = (result: RunResult, scrub: ScrubContext): RunResult => {
       try {
         writeFileSync(join(partial, "result.json"), scrubText(`${JSON.stringify(result, null, 2)}\n`, scrub));
         renameSync(partial, resultDir);
@@ -234,12 +222,54 @@ export async function runOne(
       return result;
     };
 
+    // Preparing needs the registry, so one failure is retried; a second one costs this run only.
+    let prepareError: unknown;
+    for (let attempt = 1; attempt <= 2 && runDir === null; attempt++) {
+      try {
+        runDir = await prepareRunDir({ task, cli: opts.cliResolved, skill: opts.skill, repoRoot: deps.repoRoot, guardSource: deps.guardSource, exec, head: deps.head, env: deps.env, setupEnv: setupEnv(deps.env) });
+      } catch (error) {
+        if (signal.aborted) return null;
+        prepareError = error;
+      }
+    }
+    if (signal.aborted) return null;
+    if (runDir === null) {
+      const scrub = scrubContextFrom(deps.env, []);
+      writeFileSync(join(partial, "transcript.jsonl"), "");
+      const result = buildResult({
+        ...base,
+        runDir: null,
+        startedAt: deps.now().toISOString(),
+        agent: null,
+        facts: null,
+        metrics: null,
+        deck: null,
+        check: null,
+        snap: null,
+        selfReport: null,
+        expectations: null,
+        uses: null,
+        validity: { valid: false, invalidReasons: ["harness-error"], limitHit: null },
+        extraInvalid: ["harness-error"],
+        leftoverProcesses: false,
+      });
+      result.harnessError = scrubText(prepareError instanceof Error ? `${prepareError.name}: ${prepareError.message}` : String(prepareError), scrub);
+      return commit(result, scrub);
+    }
+    const run = runDir;
+    const dirs = [run.dir, run.realDir];
+    const scrub = scrubContextFrom(deps.env, dirs);
+    configDir = configDirFor(deps.env, run.realDir);
+    const generate = generateEnv(deps.env, run.realDir, configDir);
+    const grade = gradeEnv(deps.env, run.realDir);
+    const ran = { ...base, runDir: run, startedAt: deps.now().toISOString() };
+
     const earlyInvalid = [...(run.selfTest.ok ? [] : ["hook-selftest-failed"]), ...(run.skillRuntime?.mismatch ? ["skill-runtime-mismatch"] : [])];
     if (earlyInvalid.length > 0) {
       writeFileSync(join(partial, "transcript.jsonl"), "");
       return commit(
         buildResult({
-          ...base,
+          ...ran,
           agent: null,
           facts: null,
           metrics: null,
@@ -253,6 +283,7 @@ export async function runOne(
           extraInvalid: earlyInvalid,
           leftoverProcesses: false,
         }),
+        scrub,
       );
     }
 
@@ -311,7 +342,12 @@ export async function runOne(
       let snap: RunResult["snap"] = null;
       let snapRes: Awaited<ReturnType<Exec>> | null = null;
       const snapDir = join(run.realDir, ".snap");
-      if (deck.deckOutcome === "ok") {
+      // `snap` writes into `.snap` and removes old pictures there, so it must not be a link to somewhere else.
+      const snapDirUnsafe = lstatSync(snapDir, { throwIfNoEntry: false }) !== undefined && !isRealDir(snapDir);
+      if (deck.deckOutcome === "ok" && snapDirUnsafe) {
+        snap = { exitCode: null, files: 0 };
+        extraInvalid.push("snap-failed");
+      } else if (deck.deckOutcome === "ok") {
         const res = await exec("node", [grader.bin, "snap", "--steps", "all", "--out-dir", snapDir], { cwd: run.dir, env: grade, timeoutMs: LIMITS.commandMs.snap });
         snapRes = res;
         if (signal.aborted || res.aborted) return null;
@@ -329,7 +365,7 @@ export async function runOne(
       const html = deckFound ? readFileSync(deckFile, "utf8") : null;
       const expectations = expectationsFor(task.def, deck.deckOutcome === "ok" ? html : null, check?.stops ?? null);
       const validity = judgeValidity({ agent, facts, extraInvalid, cliVersion: run.cliVersion, metrics });
-      staged = buildResult({ ...base, agent, facts, metrics, deck, check, snap, selfReport, expectations, uses: html === null ? null : usesOf(html), validity, extraInvalid, leftoverProcesses: leftover });
+      staged = buildResult({ ...ran, agent, facts, metrics, deck, check, snap, selfReport, expectations, uses: html === null ? null : usesOf(html), validity, extraInvalid, leftoverProcesses: leftover });
 
       if (draft) writeFileSync(join(partial, "draft.md"), scrubText(draft.text, scrub));
       for (const rel of pngsUnder(snapDir)) {
@@ -341,11 +377,11 @@ export async function runOne(
     } catch (error) {
       failure = error;
     }
-    if (staged && failure === undefined) return commit(staged);
+    if (staged && failure === undefined) return commit(staged, scrub);
 
     const message = failure instanceof Error ? `${failure.name}: ${failure.message.split("\n")[0]}\n${(failure.stack ?? "").split("\n").slice(1, 6).join("\n")}` : String(failure);
     const result = buildResult({
-      ...base,
+      ...ran,
       agent,
       facts,
       metrics,
@@ -360,7 +396,7 @@ export async function runOne(
       leftoverProcesses: agent.leftoverProcesses,
     });
     result.harnessError = scrubText(message, scrub);
-    return commit(result);
+    return commit(result, scrub);
   } finally {
     if (runDir) {
       rmSync(runDir.dir, { recursive: true, force: true });

@@ -11,7 +11,13 @@ export interface ScrubContext {
 /** Account names that containers and CI images run as; as words they are too common to hide without breaking CSS (`:root`) and commands (`node`). */
 const COMMON_USERS = new Set(["root", "node", "runner", "user", "admin", "ubuntu"]);
 
+// A transcript line is JSON, where the newline before a token is the two characters `\n`, and `n` is a word character.
+const TOKEN_START = String.raw`(?:\b|(?<=\\[nrt]))`;
+
 const TOKEN_PATTERNS = [
+  new RegExp(`${TOKEN_START}bgr_[A-Za-z0-9_]{8,}`, "g"),
+  new RegExp(`${TOKEN_START}(?:AKIA|ASIA)[0-9A-Z]{16}\\b`, "g"),
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
   /\bsk-[A-Za-z0-9_-]{20,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/g,

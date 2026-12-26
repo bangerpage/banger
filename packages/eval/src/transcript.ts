@@ -223,7 +223,7 @@ export function scoreProcess(
   for (const e of events) {
     const command = e.name === "Bash" ? str(e.input.command) : null;
     const isCheck = command !== null && bangerInvocations(command).some((i) => firstWord(i.args) === "check");
-    const checkExit1 = isCheck && e.result?.isError === true && e.result.text.startsWith("Exit code 1");
+    const checkExit1 = isCheck && e.result?.isError === true && /^Exit code 1(?!\d)/.test(e.result.text);
     if (isCheck) {
       metrics.checkRuns++;
       if (checkExit1) metrics.checkFails++;

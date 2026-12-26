@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Must equal the headings of `SECTIONS` in packages/cli/src/commands/feedback.ts; draft.contract.test.ts compares them
@@ -49,17 +49,20 @@ export function parseSelfReport(text: string | null): SelfReport {
   return report;
 }
 
-/** The newest feedback.md under `<runDir>/.tmp/banger-feedback-<random>/`. */
+/** Whether `path` is a directory itself. The agent writes the run dir, and a symlink it left there may point anywhere. */
+export const isRealDir = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+
+/** The newest feedback.md under `<runDir>/.tmp/banger-feedback-<random>/`. Symlinks on the way are not followed. */
 export function findDraft(runDir: string): { path: string; text: string } | null {
   const tmp = join(runDir, ".tmp");
-  if (!existsSync(tmp)) return null;
+  if (!isRealDir(tmp)) return null;
   let best: { path: string; mtime: number } | null = null;
   for (const name of readdirSync(tmp)) {
-    if (!name.startsWith("banger-feedback-")) continue;
+    if (!name.startsWith("banger-feedback-") || !isRealDir(join(tmp, name))) continue;
     const path = join(tmp, name, "feedback.md");
-    if (!existsSync(path)) continue;
-    const mtime = statSync(path).mtimeMs;
-    if (!best || mtime > best.mtime) best = { path, mtime };
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (!stat?.isFile()) continue;
+    if (!best || stat.mtimeMs > best.mtime) best = { path, mtime: stat.mtimeMs };
   }
   return best ? { path: best.path, text: readFileSync(best.path, "utf8") } : null;
 }

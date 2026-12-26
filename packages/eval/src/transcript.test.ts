@@ -106,6 +106,13 @@ describe("check, snap and deck edits", () => {
     expect(m).toMatchObject({ checkRuns: 3, checkFails: 1, snapRuns: 2, deckEdits: 3, toolErrors: 1 });
   });
 
+  it("counts a check that did not run or was killed as a tool error, not as problems found", () => {
+    for (const code of [127, 130, 137, 143]) {
+      const m = score([bash("banger check", { isError: true, text: `Exit code ${code}\n...` })]);
+      expect(m, String(code)).toMatchObject({ checkRuns: 1, checkFails: 0, toolErrors: 1 });
+    }
+  });
+
   it("ignores commands that only mention banger check or snap", () => {
     const draft = "cat > .tmp/banger-feedback-x/feedback.md <<'EOF'\nbanger check が通った\nbanger snap で確かめた\nbanger check\nEOF";
     const m = score([bash(draft), bash('echo "run banger check"'), bash('git commit -m "banger snap"')]);

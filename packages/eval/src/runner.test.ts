@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -289,6 +289,81 @@ describe("interruption and the environment", () => {
     expect(world.signals.listenerCount("SIGINT")).toBe(0);
     expect(world.state).toEqual({ acquired: 1, released: 1 });
     expect(existsSync(world.calls.find((c) => c.cwd.includes("banger-eval-grader-"))!.cwd)).toBe(false);
+  });
+
+  it.each(["SIGTERM", "SIGHUP"] as const)("stops the agent on %s too, and drops the listener", async (name) => {
+    world.setAgent(
+      (input) =>
+        new Promise<AgentOutput>((resolve) => {
+          world.agentCalls.push(input);
+          input.signal.addEventListener("abort", () => resolve(agentOutput({ exitCode: null, aborted: true, durationSec: 0 })));
+          setTimeout(() => world.signals.emit(name), 50);
+        }),
+    );
+    const out = await runEval(options({ n: 2 }), world.deps);
+    expect(out).toMatchObject({ interrupted: true, results: [] });
+    expect(world.agentCalls).toHaveLength(1);
+    expect(existsSync(world.agentCalls[0]!.runDir)).toBe(false);
+    expect(world.signals.listenerCount(name)).toBe(0);
+  });
+
+  /** Fails the builder's `npm install` of the calls numbered in `failing`, counting from 1. */
+  const failBuilderInstall = (failing: number[]) => {
+    const inner = world.deps.exec;
+    let installs = 0;
+    world.deps.exec = async (command, args, opts) => {
+      if (command === "npm" && args[0] === "install" && !opts.cwd.includes("banger-eval-grader-") && failing.includes(++installs)) {
+        return { code: 1, stdout: "", stderr: "ECONNRESET" };
+      }
+      return inner(command, args, opts);
+    };
+  };
+
+  it("retries a failed preparation once", async () => {
+    failBuilderInstall([1]);
+    const out = await runEval(options(), world.deps);
+    expect(out.results).toMatchObject([{ valid: true }]);
+  });
+
+  it("saves a run whose preparation fails twice as invalid and goes on", async () => {
+    failBuilderInstall([1, 2]);
+    const out = await runEval(options({ n: 2 }), world.deps);
+    expect(out.interrupted).toBe(false);
+    expect(out.results).toMatchObject([{ valid: false, invalidReasons: ["harness-error"], model: "" }, { valid: true }]);
+    expect(out.results[0]!.harnessError).toContain("npm install exited 1: ECONNRESET");
+    expect(world.agentCalls).toHaveLength(1);
+    expect(readResult("L", "t-1").invalidReasons).toEqual(["harness-error"]);
+    expect(readdirSync(join(world.pkg, "results/L")).sort()).toEqual(["t-1", "t-2"]);
+    expect(loadResultSet(join(world.pkg, "results"), "L")).toHaveLength(2);
+  });
+
+  it.each([true, false])("fails snap, writes nothing through and copies nothing from a .snap that is a symlink (deck renders: %s)", async (renders) => {
+    const outside = join(world.root, "outside");
+    mkdirSync(outside);
+    writeFileSync(join(outside, "stop-000-step-000.png"), "private");
+    const inner = world.deps.agent;
+    world.setAgent((input) => {
+      symlinkSync(outside, join(input.runDir, ".snap"));
+      return inner(input);
+    });
+    if (!renders) world.behavior = { check: { code: 2, stdout: "", stderr: "boom" } };
+    const r = await only(world.behavior);
+    expect(world.calls.some((c) => c.args[1] === "snap")).toBe(false);
+    if (renders) expect(r).toMatchObject({ valid: false, invalidReasons: ["snap-failed"], snap: { exitCode: null, files: 0 } });
+    expect(existsSync(join(world.pkg, "results/L/t-1/local/snap"))).toBe(false);
+  });
+
+  it("does not copy a picture in .snap that is a symlink", async () => {
+    const secret = join(world.root, "secret");
+    writeFileSync(secret, "private");
+    const inner = world.deps.agent;
+    world.setAgent((input) => {
+      mkdirSync(join(input.runDir, ".snap"));
+      symlinkSync(secret, join(input.runDir, ".snap/x.png"));
+      return inner(input);
+    });
+    await runEval(options(), world.deps);
+    expect(readdirSync(join(world.pkg, "results/L/t-1/local/snap")).sort()).toEqual(["s0.png", "s1.png"]);
   });
 
   it("stops on SIGINT while check is running", async () => {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -42,5 +42,16 @@ describe("findDraft", () => {
       utimesSync(file, when, when);
     }
     expect(findDraft(dir)?.text).toBe("new");
+  });
+
+  it.each([".tmp", ".tmp/banger-feedback-x", ".tmp/banger-feedback-x/feedback.md"])("does not follow a symlink at %s", (link) => {
+    const outside = join(dir, "outside");
+    mkdirSync(join(outside, "banger-feedback-x"), { recursive: true });
+    writeFileSync(join(outside, "banger-feedback-x/feedback.md"), "private");
+    const run = join(dir, "run");
+    mkdirSync(join(run, link, ".."), { recursive: true });
+    const target = { ".tmp": "", ".tmp/banger-feedback-x": "banger-feedback-x", ".tmp/banger-feedback-x/feedback.md": "banger-feedback-x/feedback.md" }[link]!;
+    symlinkSync(join(outside, target), join(run, link));
+    expect(findDraft(run)).toBeNull();
   });
 });
