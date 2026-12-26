@@ -27,6 +27,13 @@ describe("scrubText", () => {
     expect(scrubText("rgb_to_bgr_conversion", ctx())).toBe("rgb_to_bgr_conversion");
   });
 
+  it("hides an API key, a GitHub token and a JWT that follow an escaped newline in a transcript line", () => {
+    const tokens = [`sk-${"a".repeat(24)}`, `ghp_${"b".repeat(24)}`, `github_pat_${"c".repeat(24)}`, `eyJ${"d".repeat(10)}.${"e".repeat(10)}.${"f".repeat(10)}`];
+    const line = JSON.stringify({ text: tokens.map((token) => `x\n${token}`).join(" ") });
+    expect(JSON.parse(scrubText(line, ctx())).text).toBe(tokens.map(() => "x\n[redacted]").join(" "));
+    expect(scrubText("a task-list and a mask-image", ctx())).toBe("a task-list and a mask-image");
+  });
+
   it("hides a credential by its name and a URL with userinfo whatever its name is", () => {
     const c = scrubContextFrom(
       { ANTHROPIC_API_KEY: "plain-api-value", CLAUDE_CODE_OAUTH_TOKEN: "plain-oauth-value", HTTPS_PROXY: "http://user:secretpass@proxy.example:8080", SAMPLE_SERVICE_CRED: "ordinary-value-here", NO_AUTH_URL: "http://proxy.example:8080" },

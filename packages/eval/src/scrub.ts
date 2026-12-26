@@ -18,10 +18,10 @@ const TOKEN_PATTERNS = [
   new RegExp(`${TOKEN_START}bgr_[A-Za-z0-9_]{8,}`, "g"),
   new RegExp(`${TOKEN_START}(?:AKIA|ASIA)[0-9A-Z]{16}\\b`, "g"),
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
-  /\bsk-[A-Za-z0-9_-]{20,}/g,
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  new RegExp(`${TOKEN_START}sk-[A-Za-z0-9_-]{20,}`, "g"),
+  new RegExp(`${TOKEN_START}gh[pousr]_[A-Za-z0-9]{20,}`, "g"),
+  new RegExp(`${TOKEN_START}github_pat_[A-Za-z0-9_]{20,}`, "g"),
+  new RegExp(`${TOKEN_START}eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}`, "g"),
 ];
 
 // The lookbehind and lookahead keep `@bangerpage/core@0.3.1-rc.1` (preceded by `/`, or a version) from reading as an address.
