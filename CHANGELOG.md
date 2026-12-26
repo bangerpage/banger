@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.8.1
+
+### Runtime (`@bangerpage/core`)
+
+- A link to a frame's id (`<a href="#detail">`) or a Tab press onto an element off screen no longer scrolls the stage and leaves every later stop out of place.
+- An element that is not shown yet (`data-step`, a `bang-list` item) stays invisible in `snap`, PDF and `check` when the deck's own CSS sets `opacity` on it or it has `show="near"`. It used to appear there, though not in the live view.
+- A `data-step` that is not a whole number no longer leaves the talk stuck on that stop: it rounds up, and `ready()` (so `banger check`) reports it once.
+- `lang` on a `bang-frame` inside another frame is ignored, as the check says; it used to hide that frame in the other languages.
+- `bang-chart` holds still whenever motion is off (`motion="none"`, the `m` key, reduced motion, export, the presenter window), also when its option says `"animation": true`, and it redraws in the new colours when the theme changes.
+- `bang-code` reports a line that is cut off from the layout at the time of `ready()`. A width measured before the web font arrived could fail `banger check` for a deck that fits.
+- The lines `bang-code` has not shown yet are no longer read by a screen reader or copied with a selection in the live view.
+- A deck with one language aims the camera at a focus stop again once its web font arrives.
+- Space advances from a link that has focus (Enter still opens it), Space and Enter are left to a `<video controls>` or `<audio controls>` that has focus, holding `o`, `f` or `m` no longer flips the setting back and forth, the letter keys work with Caps Lock on, and `f` does nothing where the browser has no fullscreen.
+- Pressing `p` a second time brings the presenter window forward instead of loading it again, so the elapsed time stays. A window that joins a `?sync=` pair takes the position and the language of the window already there, so a move made while the presenter window was loading is not lost.
+- A `history.replaceState` that the browser refuses (Safari does after many calls in a short time) no longer stops the presenter window from following.
+- `bang-list` items that are not shown yet no longer flash when the deck opens.
+- `url(sprite.svg#abc)` in a `bang-free` is not reported as a colour code, a `bang-notes` without `lang` next to per-language ones is not reported as a missing translation, the `lang` warning of `bang-code` suggests a syntax name that works, and a screen reader reads the name of a roadmap band once.
+
+### CLI (`@bangerpage/cli`)
+
+- A deck without stops (no `bang-stop` inside a `bang-path`) is an error for `check`, `snap`, `export`, `time` and `publish`. `check` used to answer `ok: 0 stops, no problems`.
+- `.bangerignore` rules match names with dakuten and other combined characters whichever way the file system stores them. A rule typed in an editor could miss a file made in Finder, and the file was published.
+- `banger preview`: a deck can no longer leave a Service Worker that keeps reading whatever is previewed later on the same port (a registration gets a script that unregisters it). A request that a proxy passed on is a shared view even when it is addressed to `127.0.0.1`, so it does not see the account or the files `publish` leaves out. Video and audio play in Safari (the server answers `Range` requests), `--port 80` and a deck at the root of the file system work, an entry file that disappears and comes back reloads by itself, and `--port` rejects a value that is not a whole number.
+- `banger unpack` stops rather than write through a symbolic link inside the output folder, keeps `url(&quot;data:...&quot;)` and each data URI of a `srcset` intact, and reports a folder given as the source or a failed write as a usage error.
+- `banger publish` refuses a `.banger/deck.json` (or `.banger`) that is a symbolic link and writes the record readable by you only. It uploads only to an `https` address with `PUT` and does not follow a redirect.
+- Text that comes from a deck, a file name or banger.page is printed with control characters escaped, so it cannot move the cursor, hide a line or set the clipboard in your terminal.
+- A `.bangerignore` rule with many `*` no longer stalls `publish` and the shared preview.
+- `banger feedback send` also stops on a banger.page token in the draft. With `--via inbox`, a wrong `BANGER_HOST` is reported as such, and a timeout or an answer without an id says the message may have arrived and to run the same command again.
+- `banger theme init` and `theme apply` replace the file in one step, so a failure part way cannot leave the deck empty.
+- `banger init --help` and `banger skill --help` print the usage, a browser that is installed but cannot start says why instead of asking you to install one, and a network that cannot reach the npm registry no longer delays every command by the update check.
+### Eval harness (@bangerpage/eval, not published)
+
+- A run no longer copies what a symbolic link made by the agent points at (the draft, the snap images) into the results, and transcripts also hide banger.page tokens, AWS keys and private key blocks. Closing the terminal or a SIGTERM stops the agent too, a failed setup marks that run invalid and goes on to the next one, and `Exit code 127` or `143` is no longer counted as a `check` that found problems.
+
 ## 0.8.0
 
 ### Runtime (`@bangerpage/core`)
