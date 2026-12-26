@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Browser, Page } from "playwright-core";
+import { afterAll } from "vitest";
 import { SANDBOX_OFF_WARNING } from "../../src/browser.js";
 
 const cliRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -75,31 +77,42 @@ export function pngSize(buffer: Buffer): { width: number; height: number } {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
+let workbench: Promise<{ browser: Browser; page: Page }> | undefined;
+
+/** The one browser a test file reads and compares images in: launched at the first use, closed after the file. */
+export function imageWorkbench(): Promise<{ browser: Browser; page: Page }> {
+  workbench ??= (async () => {
+    const { launchBrowser } = await import("../../src/browser.js");
+    const browser = await launchBrowser();
+    return { browser, page: await browser.newPage() };
+  })();
+  return workbench;
+}
+
+afterAll(async () => {
+  await (await workbench)?.browser.close();
+  workbench = undefined;
+});
+
 /** The color of one pixel of a PNG as `#RRGGBB`, read back through a canvas in the browser. */
 export async function pixelAt(png: Buffer, x: number, y: number): Promise<string> {
-  const { launchBrowser } = await import("../../src/browser.js");
-  const browser = await launchBrowser();
-  try {
-    const page = await browser.newPage();
-    return await page.evaluate(
-      async ({ url, x, y }) => {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("no 2d context");
-        context.drawImage(image, 0, 0);
-        const [r, g, b] = context.getImageData(x, y, 1, 1).data;
-        return `#${[r, g, b].map((v) => (v ?? 0).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
-      },
-      { url: `data:image/png;base64,${png.toString("base64")}`, x, y },
-    );
-  } finally {
-    await browser.close();
-  }
+  const { page } = await imageWorkbench();
+  return page.evaluate(
+    async ({ url, x, y }) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no 2d context");
+      context.drawImage(image, 0, 0);
+      const [r, g, b] = context.getImageData(x, y, 1, 1).data;
+      return `#${[r, g, b].map((v) => (v ?? 0).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+    },
+    { url: `data:image/png;base64,${png.toString("base64")}`, x, y },
+  );
 }
 
 /**
@@ -111,15 +124,13 @@ export async function snapshotsMatch(
   b: Buffer,
   opts: { channelTolerance?: number; maxRatio?: number } = {},
 ): Promise<{ match: boolean; differing: number; total: number }> {
-  const { readPngSize, withWorkbench, compareImages } = await import("../../src/workbench.js");
+  const { readPngSize, compareImages } = await import("../../src/workbench.js");
   const sizeA = readPngSize(a);
   const sizeB = readPngSize(b);
   if (!sizeA || !sizeB) throw new Error("snapshotsMatch needs PNG images");
   if (sizeA.width !== sizeB.width || sizeA.height !== sizeB.height) {
     return { match: false, differing: Number.POSITIVE_INFINITY, total: sizeA.width * sizeA.height };
   }
-  const { differing, total } = await withWorkbench((wb) =>
-    compareImages(wb, a, b, { tolerance: opts.channelTolerance ?? 48 }),
-  );
+  const { differing, total } = await compareImages(await imageWorkbench(), a, b, { tolerance: opts.channelTolerance ?? 48 });
   return { match: differing <= total * (opts.maxRatio ?? 0.002), differing, total };
 }

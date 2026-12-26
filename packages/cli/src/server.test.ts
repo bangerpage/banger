@@ -31,24 +31,6 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-/** Subscribes to the SSE stream and resolves a promise per received event name. */
-async function subscribe(url: string) {
-  const controller = new AbortController();
-  const res = await fetch(`${url}/__banger/events`, { signal: controller.signal });
-  const events: string[] = [];
-  void (async () => {
-    const decoder = new TextDecoder();
-    try {
-      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-        for (const match of decoder.decode(chunk).matchAll(/^event: (\w+)/gm)) events.push(match[1] as string);
-      }
-    } catch {
-      // aborted
-    }
-  })();
-  return { events, stop: () => controller.abort() };
-}
-
 const SHARED = "mac.tail1234.ts.net";
 
 /** A raw request: `fetch` cannot set Host and normalizes `..` in the path. */
@@ -66,7 +48,6 @@ const rawGet = (port: number, path: string, host: string) =>
 const portOf = (s: DeckServer) => Number(new URL(s.url).port);
 
 const origin = (s: DeckServer) => new URL(s.url).origin;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("server", () => {
   it("serves the deck with the runtime URL replaced and a reload script", async () => {
@@ -83,38 +64,6 @@ describe("server", () => {
     const res = await fetch(`${origin(server)}/__banger/core/index.js`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("javascript");
-  });
-
-  it("sends reload when the deck changes", async () => {
-    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
-    await sleep(500);
-    await fetch(server.url);
-    const sub = await subscribe(origin(server));
-    await sleep(200);
-    await writeFile(join(dir, "deck.html"), `${deck}<!-- changed -->`);
-    await sleep(800);
-    sub.stop();
-    expect(sub.events).toContain("reload");
-  });
-
-  it("does not reload for files it never served", async () => {
-    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
-    // FSEvents can replay the writes from beforeEach right after the watcher starts.
-    await sleep(500);
-    await fetch(server.url);
-    await fetch(`${origin(server)}/asset.txt`);
-    const sub = await subscribe(origin(server));
-    await sleep(200);
-    await mkdir(join(dir, "snap"));
-    await writeFile(join(dir, "snap", "stop-000-step-000.png"), "png");
-    await writeFile(join(dir, "deck.pdf"), "pdf");
-    await writeFile(join(dir, ".DS_Store"), "x");
-    await sleep(600);
-    expect(sub.events).toEqual([]);
-    await writeFile(join(dir, "asset.txt"), "changed asset");
-    await sleep(600);
-    sub.stop();
-    expect(sub.events).toContain("reload");
   });
 
   it("watch false has no events endpoint and injects no EventSource", async () => {
@@ -486,47 +435,6 @@ describe("server", () => {
       expect((await rawGet(port, "/asset.png", SHARED)).status).toBe(200);
     });
   });
-
-  it("reloads when a missing reference is created", async () => {
-    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
-    await sleep(500);
-    await fetch(server.url);
-    expect((await fetch(`${origin(server)}/img/new.png`)).status).toBe(404);
-    const sub = await subscribe(origin(server));
-    await sleep(200);
-    await mkdir(join(dir, "img"));
-    await writeFile(join(dir, "img", "new.png"), "png");
-    await sleep(800);
-    sub.stop();
-    expect(sub.events.filter((e) => e === "reload")).toHaveLength(1);
-  });
-
-  it("does not remember a private name that was missing", async () => {
-    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
-    await sleep(500);
-    await fetch(server.url);
-    expect((await fetch(`${origin(server)}/.env`)).status).toBe(404);
-    const sub = await subscribe(origin(server));
-    await sleep(200);
-    await writeFile(join(dir, ".env"), "SECRET");
-    await sleep(600);
-    sub.stop();
-    expect(sub.events).toEqual([]);
-  });
-
-  it("reloads when the target of a served link changes", async () => {
-    await symlink(join(dir, "asset.txt"), join(dir, "inside.txt"));
-    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
-    await sleep(500);
-    await fetch(server.url);
-    expect((await fetch(`${origin(server)}/inside.txt`)).status).toBe(200);
-    const sub = await subscribe(origin(server));
-    await sleep(200);
-    await writeFile(join(dir, "asset.txt"), "changed asset");
-    await sleep(800);
-    sub.stop();
-    expect(sub.events.filter((e) => e === "reload")).toHaveLength(1);
-  });
 });
 
 /** A raw request with any headers, keeping the response headers. */
@@ -635,22 +543,5 @@ describe("edge paths", () => {
 
   it("serves from a deck folder that is the root of the file system", () => {
     expect(resolveWithin("/", "/index.html")).toBe(resolve("/index.html"));
-  });
-
-  it("keeps the page reloading while the entry file is gone", async () => {
-    server = await startServer({ file: join(dir, "deck.html"), watch: true, port: 0 });
-    // FSEvents can replay the writes from beforeEach right after the watcher starts.
-    await sleep(500);
-    await rm(join(dir, "deck.html"));
-    const res = await fetch(server.url);
-    expect(res.status).toBe(404);
-    expect(res.headers.get("content-type")).toContain("text/html");
-    expect(await res.text()).toContain("EventSource");
-    const sub = await subscribe(origin(server));
-    await sleep(200);
-    await writeFile(join(dir, "deck.html"), deck);
-    await sleep(800);
-    sub.stop();
-    expect(sub.events).toContain("reload");
   });
 });

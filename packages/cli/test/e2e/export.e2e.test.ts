@@ -36,12 +36,14 @@ async function deckCopy(name: string, transform: (html: string) => string = (htm
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
-/** A copy of the 0.8 intro deck that loads the built standalone runtime from its own folder, optionally transformed. */
-async function pointDeckCopy(name: string, transform: (html: string) => string = (html) => html): Promise<string> {
+const introDeck = join(repoRoot, "examples/whats-new-0.8.0/index.html");
+
+/** A copy of a deck that loads the built standalone runtime from its own folder, optionally transformed. */
+async function standaloneCopy(source: string, name: string, transform: (html: string) => string = (html) => html): Promise<string> {
   const dir = join(work, name);
   await mkdir(dir, { recursive: true });
   await copyFile(join(repoRoot, "packages/core/dist/standalone.js"), join(dir, "standalone.js"));
-  const html = (await readFile(join(repoRoot, "examples/whats-new-0.8.0/index.html"), "utf8")).replace(
+  const html = (await readFile(source, "utf8")).replace(
     /https:\/\/cdn\.jsdelivr\.net\/npm\/[^"']+\/dist\/index\.js/,
     "./standalone.js",
   );
@@ -242,7 +244,8 @@ describe("export", () => {
     ]);
   });
 
-  it("an unloadable runtime script ends with exit code 1 instead of hanging (AC-EXP-12)", async () => {
+  // These two each wait out the runtime load deadline, so they wait at the same time.
+  it.concurrent("an unloadable runtime script ends with exit code 1 instead of hanging (AC-EXP-12)", async ({ expect }) => {
     const file = await deckCopy("noruntime", (html) =>
       html.replace(CDN_PATTERN, (_url, name: string) => `http://127.0.0.1:9/${name}/index.js`),
     );
@@ -256,7 +259,7 @@ describe("export", () => {
     }
   });
 
-  it("a deck without <bang-root> ends with a banger: error and exit code 1", async () => {
+  it.concurrent("a deck without <bang-root> ends with a banger: error and exit code 1", async ({ expect }) => {
     const file = await deckCopy("nobang", (html) => html.replace(/<(\/?)bang-root\b/g, "<$1div"));
     const result = await runBin(["export", file, "--pdf"]);
     expect(result.code).toBe(1);
@@ -403,8 +406,14 @@ describe("check", () => {
     expect(result.notes.every((note) => note.startsWith("font load failed: ") || note === "fonts timed out")).toBe(true);
   });
 
+  it("the 0.8 intro deck passes check with this runtime", async () => {
+    const checked = await runBin(["check", await standaloneCopy(introDeck, "intro-deck"), "--json"]);
+    expect(checked.code, checked.stdout + checked.stderr).toBe(0);
+    expect((JSON.parse(checked.stdout) as { warnings: string[] }).warnings).toEqual([]);
+  });
+
   it("the 0.8 point chart checks and exports its final highlight", async () => {
-    const deck = await pointDeckCopy("point-deck");
+    const deck = await standaloneCopy(fixture("point-chart.html"), "point-deck");
     const checked = await runBin(["check", deck, "--json"]);
     expect(checked.code, checked.stdout + checked.stderr).toBe(0);
     const { warnings, stops } = JSON.parse(checked.stdout) as { warnings: string[]; stops: number };
@@ -451,7 +460,7 @@ describe("check", () => {
       [true, true],
     ]);
 
-    const wrong = await pointDeckCopy("point-deck-wrong", (html) =>
+    const wrong = await standaloneCopy(fixture("point-chart.html"), "point-deck-wrong", (html) =>
       html
         .replace('languages="ja en"', 'languages="ja"')
         .replace(/<bang-chart lang="en"[\s\S]*?<\/bang-chart>\s*/g, "")

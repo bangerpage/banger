@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,6 +14,7 @@ import { delimiter, dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  checksumProblems,
   classifyView,
   distTag,
   integrityOf,
@@ -75,8 +78,14 @@ function harness(views, publishStatus = {}) {
   return { runNpm, log, publishes, out, err };
 }
 
-function run(h, version = VERSION, directory = dir) {
-  return main([version, directory], { runNpm: h.runNpm, log: h.log });
+/** What the build job hands over: `sha256sum` of every file in `directory`. */
+const checksumsOf = (directory) =>
+  readdirSync(directory)
+    .map((name) => `${createHash("sha256").update(readFileSync(join(directory, name))).digest("hex")}  ${name}\n`)
+    .join("");
+
+function run(h, version = VERSION, directory = dir, checksums = checksumsOf(directory)) {
+  return main([version, directory], { runNpm: h.runNpm, log: h.log, env: { RELEASE_SHA256: checksums } });
 }
 
 const core = `@bangerpage/core@${VERSION}`;
@@ -178,6 +187,53 @@ describe("release-publish", () => {
     }
   });
 
+  /** A release directory of its own, and the checksums of what is in it. */
+  function release() {
+    const directory = mkdtempSync(join(tmpdir(), "release-publish-sums-"));
+    writeFileSync(join(directory, `bangerpage-core-${VERSION}.tgz`), "core bytes");
+    writeFileSync(join(directory, `bangerpage-cli-${VERSION}.tgz`), "cli bytes");
+    writeFileSync(join(directory, "notes.md"), "notes");
+    return { directory, checksums: checksumsOf(directory) };
+  }
+
+  const tamperings = [
+    ["a replaced tarball", (d) => writeFileSync(join(d, `bangerpage-core-${VERSION}.tgz`), "other bytes"), /core-.* differs from the file the build made/],
+    ["replaced notes", (d) => writeFileSync(join(d, "notes.md"), "other"), /notes\.md differs/],
+    ["an added file", (d) => writeFileSync(join(d, "extra.tgz"), "x"), /not a file the build made: extra\.tgz/],
+    ["a removed file", (d) => rmSync(join(d, "notes.md")), /missing: notes\.md/],
+  ];
+  for (const [label, tamper, message] of tamperings) {
+    it(`publishes nothing and fails --verify for ${label}`, () => {
+      const { directory, checksums } = release();
+      try {
+        assert.equal(main(["--verify", directory], { env: { RELEASE_SHA256: checksums } }), 0);
+        tamper(directory);
+        for (const version of [VERSION, "--verify"]) {
+          const h = harness({ [core]: absent, [cli]: absent });
+          assert.equal(run(h, version, directory, checksums), 1);
+          assert.equal(h.publishes.length, 0);
+          assert.match(h.err.join("\n"), message);
+        }
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    });
+  }
+
+  it("publishes nothing without checksums, or with ones it cannot read", () => {
+    const { directory } = release();
+    try {
+      for (const checksums of [undefined, "", "abc  notes.md"]) {
+        assert.equal(checksumProblems(directory, checksums).length, 1);
+        const h = harness({ [core]: absent, [cli]: absent });
+        assert.equal(main([VERSION, directory], { runNpm: h.runNpm, log: h.log, env: { RELEASE_SHA256: checksums } }), 1);
+        assert.equal(h.publishes.length, 0);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("returns 2 for a bad version or missing arguments", () => {
     const h = harness({});
     assert.equal(main(["latest", dir], h), 2);
@@ -221,6 +277,7 @@ if (process.argv[2] === "view") {
           encoding: "utf8",
           env: {
             ...process.env,
+            RELEASE_SHA256: checksumsOf(dir),
             PATH: `${bin}${delimiter}${process.env.PATH}`,
           },
         });

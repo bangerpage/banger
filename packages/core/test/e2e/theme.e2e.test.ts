@@ -231,7 +231,9 @@ describe("custom theme", () => {
     });
 
     it("AC-CTHEME-FONT-3 warns when the theme stylesheet times out", async () => {
-      const { page } = await variant(withJson(fontJson(themed)), { routes: routes(() => new Promise(() => {})) });
+      // Without the chart: it waits for the fonts on its own fixed deadline, which would outlast the one given here.
+      const edit = (html: string) => withJson(fontJson(themed))(html).replace(/<bang-chart[\s\S]*?<\/bang-chart>/, "");
+      const { page } = await variant(edit, { routes: routes(() => new Promise(() => {})) });
       const report = await ready(page, { fontsTimeoutMs: 500 });
       expect(report.ok).toBe(true);
       expect(report.warnings).toContain("theme fonts stylesheet timed out; the font stack falls back");

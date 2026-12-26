@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      sha256: ${{ steps.checksums.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -63,6 +65,15 @@ jobs:
           for pkg in packages/core packages/cli; do
             pnpm -C "$pkg" pack --pack-destination "$RUNNER_TEMP/release"
           done
+      # The jobs that use the artifact check it against this: a later job can replace the artifact, not this output.
+      - name: Checksums of the release files
+        id: checksums
+        run: |
+          {
+            echo 'sha256<<CHECKSUMS'
+            (cd "$RUNNER_TEMP/release" && sha256sum -- *)
+            echo 'CHECKSUMS'
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release
@@ -121,18 +132,29 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Publish core, then cli
+        env:
+          RELEASE_SHA256: ${{ needs.build.outputs.sha256 }}
         run: node scripts/release-publish.mjs "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/release"
 
   github-release:
-    needs: publish
+    needs: [build, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: scripts/release-publish.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release
           path: ${{ runner.temp }}/release
+      - name: Check the release files
+        env:
+          RELEASE_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: node scripts/release-publish.mjs --verify "$RUNNER_TEMP/release"
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -44,7 +44,7 @@ describe("release workflow", () => {
   it("AC-4 chains build, verify, publish, github-release", () => {
     assert.deepEqual(needs(verify), ["build"]);
     assert.ok(needs(publish).includes("verify"));
-    assert.deepEqual(needs(githubRelease), ["publish"]);
+    assert.deepEqual(needs(githubRelease), ["build", "publish"]);
   });
 
   it("AC-8 publish has only contents: read and id-token: write", () => {
@@ -65,10 +65,36 @@ describe("release workflow", () => {
     assert.doesNotMatch(publish, /fetch-depth/);
   });
 
+  it("build hands the checksums of the packed files to the jobs as its output, before the upload", () => {
+    assert.match(build, /^ {4}outputs:\n {6}sha256: \$\{\{ steps\.checksums\.outputs\.sha256 \}\}$/m);
+    const at = (text) => build.indexOf(text);
+    assert.ok(at("pack --pack-destination") < at("id: checksums"));
+    assert.ok(at("id: checksums") < at("actions/upload-artifact@"));
+    assert.match(build, /\(cd "\$RUNNER_TEMP\/release" && sha256sum -- \*\)/);
+  });
+
+  it("every job that acts on the artifact checks it against those checksums first", () => {
+    const env = "RELEASE_SHA256: ${{ needs.build.outputs.sha256 }}";
+    for (const block of [publish, githubRelease]) {
+      assert.ok(needs(block).includes("build"));
+      assert.ok(block.includes(env));
+    }
+    const check = githubRelease.indexOf('run: node scripts/release-publish.mjs --verify "$RUNNER_TEMP/release"');
+    assert.ok(check > githubRelease.indexOf("actions/download-artifact@"));
+    assert.ok(check < githubRelease.indexOf("gh release create"));
+    assert.match(githubRelease, /sparse-checkout: scripts\/release-publish\.mjs\n/);
+    assert.match(githubRelease, /persist-credentials: false/);
+  });
+
   it("verify has no id-token and checks out only its script", () => {
     assert.deepEqual(permissions(verify), ["contents: read"]);
     assert.match(verify, /sparse-checkout: scripts\/verify-packed\.mjs\n/);
     assert.match(verify, /persist-credentials: false/);
+  });
+
+  it("ci runs for branches and pull requests, and leaves tags to the release", () => {
+    assert.match(ci, /^on:\n {2}push:\n {4}branches:\n {6}- "\*\*"\n {2}pull_request:\n/m);
+    assert.doesNotMatch(ci, /tags/);
   });
 
   it("AC-10 runs the e2e once per workflow, on Node 24", () => {

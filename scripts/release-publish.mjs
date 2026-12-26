@@ -1,14 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Runs in the `publish` job, which has an OIDC token and checks out only this file: use Node built-ins only.
+// Runs in the `publish` and `github-release` jobs, which can publish or write and check out only this file: use Node
+// built-ins only.
 
 export const PACKAGES = ["core", "cli"];
 
-const USAGE = "usage: node scripts/release-publish.mjs <version> <directory with the tarballs>";
+const USAGE = "usage: node scripts/release-publish.mjs (<version> | --verify) <directory with the release files>";
 
 export function distTag(version) {
   return version.includes("-") ? "next" : "latest";
@@ -16,6 +17,32 @@ export function distTag(version) {
 
 export function integrityOf(file) {
   return `sha512-${createHash("sha512").update(readFileSync(file)).digest("base64")}`;
+}
+
+/**
+ * The problems that keep `dir` from being the files `build` made. `checksums` is the `sha256sum` output of that job,
+ * handed over as a job output: any job of the run can replace the artifact, but no job can change another's outputs.
+ */
+export function checksumProblems(dir, checksums) {
+  const expected = new Map();
+  for (const line of (checksums ?? "").split("\n")) {
+    if (line.trim() === "") continue;
+    const match = /^([0-9a-f]{64}) [ *]([^/]+)$/.exec(line.trimEnd());
+    if (!match) return [`not a sha256sum line: ${line}`];
+    expected.set(match[2], match[1]);
+  }
+  if (expected.size === 0) return ["RELEASE_SHA256 is empty: there is nothing to check the files against"];
+  const problems = [];
+  const present = new Set();
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    present.add(entry.name);
+    if (!expected.has(entry.name) || !entry.isFile()) problems.push(`not a file the build made: ${entry.name}`);
+    else if (createHash("sha256").update(readFileSync(join(dir, entry.name))).digest("hex") !== expected.get(entry.name)) {
+      problems.push(`${entry.name} differs from the file the build made`);
+    }
+  }
+  for (const name of expected.keys()) if (!present.has(name)) problems.push(`missing: ${name}`);
+  return problems;
 }
 
 export function classifyView({ status, stdout }) {
@@ -60,8 +87,9 @@ export function planRelease({ version, dir, runNpm }) {
   return { steps, problems };
 }
 
-export function publishRelease({ version, dir, runNpm, log }) {
+export function publishRelease({ version, dir, checksums, runNpm, log }) {
   const { steps, problems } = planRelease({ version, dir, runNpm });
+  if (problems.length === 0) problems.push(...checksumProblems(dir, checksums));
   if (problems.length > 0) {
     for (const problem of problems) log.err(problem);
     log.err("nothing was published");
@@ -97,12 +125,18 @@ const defaultLog = {
 export function main(argv, deps = {}) {
   const runNpm = deps.runNpm ?? defaultRunNpm;
   const log = deps.log ?? defaultLog;
+  const checksums = (deps.env ?? process.env).RELEASE_SHA256;
   const [version, dir] = argv;
-  if (argv.length !== 2 || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
+  if (argv.length !== 2 || !(version === "--verify" || /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version))) {
     log.err(USAGE);
     return 2;
   }
-  return publishRelease({ version, dir, runNpm, log });
+  if (version === "--verify") {
+    const problems = checksumProblems(dir, checksums);
+    for (const problem of problems) log.err(problem);
+    return problems.length > 0 ? 1 : 0;
+  }
+  return publishRelease({ version, dir, checksums, runNpm, log });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {

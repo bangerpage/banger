@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>point chart</title></head>
+<body>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@bangerpage/core@0.8.1-rc.1/dist/index.js"></script>
+<bang-root theme="light" languages="ja en">
+  <bang-frame id="cover" at="0,0">
+    <bang-title size="4xl">0.8.0</bang-title>
+  </bang-frame>
+
+  <bang-frame id="chart-points" at="1,0">
+    <bang-title>
+      <span lang="ja">レビュー待ちの中央値 (時間)</span>
+      <span lang="en">Median wait for review (hours)</span>
+    </bang-title>
+    <bang-chart lang="ja" step="1" step-unit="point" highlight-point="2025年">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["2022年", "2023年", "2024年", "2025年"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "data": [72, 40, 18, 4], "label": { "show": true, "position": "top" } }]
+        }
+      </script>
+    </bang-chart>
+    <bang-chart lang="en" step="1" step-unit="point" highlight-point="2025">
+      <script type="application/json">
+        {
+          "xAxis": { "type": "category", "data": ["2022", "2023", "2024", "2025"] },
+          "yAxis": { "type": "value" },
+          "series": [{ "type": "bar", "data": [72, 40, 18, 4], "label": { "show": true, "position": "top" } }]
+        }
+      </script>
+    </bang-chart>
+    <!-- A translated element must not be the last child of its frame. -->
+    <bang-text size="s">step-unit="point"</bang-text>
+  </bang-frame>
+
+  <bang-path>
+    <bang-stop frame="cover"></bang-stop>
+    <bang-stop frame="chart-points"></bang-stop>
+  </bang-path>
+</bang-root>
+</body>
+</html>

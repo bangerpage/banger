@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withCapture } from "../../src/capture.js";
@@ -9,6 +10,7 @@ import { CliError } from "../../src/errors.js";
 import { fixture, runBin } from "./helpers.js";
 
 const run = promisify(execFile);
+const shortenDeadline = join(dirname(fileURLToPath(import.meta.url)), "preload/shorten-state-deadline.mjs");
 
 let work = "";
 beforeAll(async () => {
@@ -87,10 +89,14 @@ describe("capture robustness", () => {
     }
   });
 
-  it("AC-CAP-5 banger snap with the default deadline exits 1 and says which state timed out", { timeout: 110_000 }, async () => {
+  it("AC-CAP-5 banger snap with the default deadline exits 1 and says which state timed out", async () => {
     const file = await deckFrom("basic.html", withScript(HANG_GOTO));
     const tmp = await folder();
-    const result = await runBin(["snap", file, "--out-dir", join(await folder(), "out")], { env: { TMPDIR: tmp } });
+    const out = join(await folder(), "out");
+    const started = Date.now();
+    const result = await runBin(["snap", file, "--out-dir", out], { env: { TMPDIR: tmp, NODE_OPTIONS: `--import ${shortenDeadline}` } });
+    // The preload shortens only a timer of exactly the default deadline; any other delay keeps the run past this.
+    expect(Date.now() - started).toBeLessThan(40_000);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("stop 0 step 0 did not finish rendering within 60000ms (the runtime may be hung)");
     expect(await untilNoBrowsers(tmp)).toBe(0);

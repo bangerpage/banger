@@ -1,7 +1,10 @@
 name: ci
 
+# A tag push is left to release.yml, which runs the same checks.
 on:
   push:
+    branches:
+      - "**"
   pull_request:
 
 permissions:

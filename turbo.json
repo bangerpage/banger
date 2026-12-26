@@ -13,6 +13,48 @@
     "test": {
       "dependsOn": ["build"]
     },
+    "@bangerpage/core#test": {
+      "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/CHANGELOG.md",
+        "$TURBO_ROOT$/LICENSE",
+        "$TURBO_ROOT$/NOTICE",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/README.ja.md",
+        "$TURBO_ROOT$/examples/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/packages/cli/src/core-package.ts",
+        "$TURBO_ROOT$/packages/cli/test/fixtures/**",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/scripts/copy-legal.mjs",
+        "$TURBO_ROOT$/scripts/gen-skill.mjs",
+        "$TURBO_ROOT$/skill/**"
+      ]
+    },
+    "@bangerpage/cli#test": {
+      "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/ISSUE_TEMPLATE/**",
+        "$TURBO_ROOT$/CHANGELOG.md",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/README.ja.md",
+        "$TURBO_ROOT$/examples/**",
+        "$TURBO_ROOT$/skill/**"
+      ]
+    },
+    "@bangerpage/eval#test": {
+      "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/package.json"
+      ]
+    },
     "typecheck": {
       "dependsOn": ["build"]
     },

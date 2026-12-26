@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { extractPdf, runBin, snapshotsMatch } from "./helpers.js";
+import { extractPdf, imageWorkbench, runBin, snapshotsMatch } from "./helpers.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "../../../..");
@@ -26,7 +26,7 @@ async function fontPreload(mode: "delay" | "fail"): Promise<string> {
     file,
     `import { chromium } from ${JSON.stringify(playwright)};
 const hold = async (route) => {
-  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await new Promise((resolve) => setTimeout(resolve, 500));
   ${mode === "fail" ? "await route.abort();" : "await route.continue();"}
 };
 const launch = chromium.launch.bind(chromium);
@@ -78,47 +78,41 @@ const bandDeck = (label: string) => `
 
 /** Reads a PNG in the browser: the band's box (the only ink-colored pixels; the lane has no name) and the light pixels inside it. */
 async function bandPixels(png: Buffer): Promise<{ box: number[]; foreground: number }> {
-  const { launchBrowser } = await import("../../src/browser.js");
-  const browser = await launchBrowser();
-  try {
-    const page = await browser.newPage();
-    return await page.evaluate(async (url) => {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext("2d")!;
-      context.drawImage(image, 0, 0);
-      const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
-      const at = (x: number, y: number) => {
-        const i = (y * width + x) * 4;
-        return [data[i], data[i + 1], data[i + 2]];
-      };
-      const dark = (c: number[]) => c[0] < 60 && c[1] < 60 && c[2] < 60;
-      let [x0, y0, x1, y1] = [width, height, -1, -1];
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          if (!dark(at(x, y))) continue;
-          x0 = Math.min(x0, x);
-          y0 = Math.min(y0, y);
-          x1 = Math.max(x1, x);
-          y1 = Math.max(y1, y);
-        }
+  const { page } = await imageWorkbench();
+  return page.evaluate(async (url) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
+    const at = (x: number, y: number) => {
+      const i = (y * width + x) * 4;
+      return [data[i], data[i + 1], data[i + 2]];
+    };
+    const dark = (c: number[]) => c[0] < 60 && c[1] < 60 && c[2] < 60;
+    let [x0, y0, x1, y1] = [width, height, -1, -1];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!dark(at(x, y))) continue;
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
       }
-      let foreground = 0;
-      for (let y = y0 + 10; y < y1 - 10; y++) {
-        for (let x = x0 + 14; x < x1 - 14; x++) {
-          const c = at(x, y);
-          if (c[0] > 160 && c[1] > 160 && c[2] > 160) foreground++;
-        }
+    }
+    let foreground = 0;
+    for (let y = y0 + 10; y < y1 - 10; y++) {
+      for (let x = x0 + 14; x < x1 - 14; x++) {
+        const c = at(x, y);
+        if (c[0] > 160 && c[1] > 160 && c[2] > 160) foreground++;
       }
-      return { box: [x0, y0, x1, y1], foreground };
-    }, `data:image/png;base64,${png.toString("base64")}`);
-  } finally {
-    await browser.close();
-  }
+    }
+    return { box: [x0, y0, x1, y1], foreground };
+  }, `data:image/png;base64,${png.toString("base64")}`);
 }
 
 describe("roadmap", () => {
@@ -132,10 +126,18 @@ describe("roadmap", () => {
       const result = await runBin(["snap", file, ...extra, "--out", out], { env });
       return { result, png: await readFile(out).catch(() => Buffer.alloc(0)) };
     };
-    const ok = await snap(labelled, delay, join(work, "ok.png"));
+    const directOut = join(work, "direct.png");
+    const allDir = join(work, "all");
+    const pdf = join(work, "labelled.pdf");
+    const [ok, none, failed, direct, all, exported] = await Promise.all([
+      snap(labelled, delay, join(work, "ok.png")),
+      snap(bare, delay, join(work, "bare.png")),
+      snap(labelled, fail, join(work, "failed.png")),
+      snap(labelled, delay, directOut, ["--stop", "1"]),
+      runBin(["snap", labelled, "--steps", "all", "--out-dir", allDir], { env: delay }),
+      runBin(["export", labelled, "--pdf", "--out", pdf], { env: delay }),
+    ]);
     expect(ok.result.code, ok.result.stderr).toBe(0);
-    const none = await snap(bare, delay, join(work, "bare.png"));
-    const failed = await snap(labelled, fail, join(work, "failed.png"));
     expect(failed.png.length).toBeGreaterThan(0);
 
     const okPixels = await bandPixels(ok.png);
@@ -147,17 +149,11 @@ describe("roadmap", () => {
     expect((await bandPixels(failed.png)).foreground).toBe(0);
 
     // The same stop reached directly and through the stop before it draws the same picture.
-    const directOut = join(work, "direct.png");
-    const direct = await snap(labelled, delay, directOut, ["--stop", "1"]);
     expect(direct.result.code, direct.result.stderr).toBe(0);
-    const allDir = join(work, "all");
-    const all = await runBin(["snap", labelled, "--steps", "all", "--out-dir", allDir], { env: delay });
     expect(all.code, all.stderr).toBe(0);
     const same = await snapshotsMatch(direct.png, await readFile(join(allDir, "stop-001-step-000.png")));
     expect(same.match, `${same.differing} of ${same.total} pixels differ`).toBe(true);
 
-    const pdf = join(work, "labelled.pdf");
-    const exported = await runBin(["export", labelled, "--pdf", "--out", pdf], { env: delay });
     expect(exported.code, exported.stderr).toBe(0);
     const info = await extractPdf(pdf);
     expect(info.texts[0]).toContain("ABCDEFGHIJ");
