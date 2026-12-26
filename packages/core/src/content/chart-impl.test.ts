@@ -37,6 +37,25 @@ describe("chart-impl", () => {
     expect(label({ type: "pie", label: { show: true } })).toHaveProperty("color", "#141414");
   });
 
+  it("buildOption turns off every animation the author wrote while motion is off", () => {
+    vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "#141414" }));
+    const option = {
+      animation: true,
+      xAxis: { type: "category", animation: true },
+      yAxis: [{ type: "value", animation: true }],
+      series: [{ type: "bar", animation: true }, { type: "line" }],
+    };
+    const animations = (e: typeof env) => {
+      const m = buildOption(option, e, {} as Element) as { animation: unknown; xAxis: typeof option.xAxis; yAxis: typeof option.yAxis; series: { animation?: boolean }[] };
+      return [m.animation, m.xAxis.animation, m.yAxis[0].animation, ...m.series.map((s) => s.animation)];
+    };
+    expect(animations({ exportMode: true, reducedMotion: false })).toEqual([false, false, false, false, false]);
+    expect(animations({ exportMode: false, reducedMotion: true })).toEqual([false, false, false, false, false]);
+    expect(animations({ exportMode: false, reducedMotion: false })).toEqual([true, true, true, true, undefined]);
+    expect(buildOption({}, { exportMode: false, reducedMotion: false }, {} as Element).animation).toBe(true);
+    expect(buildOption({ animation: false }, { exportMode: false, reducedMotion: false }, {} as Element).animation).toBe(false);
+  });
+
   it("validateChartOption keeps the type in the reason unless asked to leave it out", () => {
     expect(() => validateChartOption({ series: [{ type: "radar" }] })).toThrow("chart: unsupported series type: radar");
     expect(() => validateChartOption({ series: [{ type: "radar" }] }, true)).toThrow(/^chart: unsupported series type$/);

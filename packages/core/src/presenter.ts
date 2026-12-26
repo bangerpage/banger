@@ -15,6 +15,14 @@ interface LanguageMessage {
   sender: string;
 }
 
+/** Asks the other windows of the group where they are. They answer with a `lang` and a `state` message, never with another `hello`. */
+interface HelloMessage {
+  type: "hello";
+  sender: string;
+}
+
+type SyncMessage = StateMessage | LanguageMessage | HelloMessage;
+
 const SYNC_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The sync group named in the address, or null when it is missing or malformed. */
@@ -50,15 +58,26 @@ export class PresenterSync {
     this.channel.postMessage(message);
   }
 
+  sendHello(): void {
+    const message: HelloMessage = { type: "hello", sender: this.id };
+    this.channel.postMessage(message);
+  }
+
+  onHello(callback: () => void): void {
+    this.channel.addEventListener("message", (event: MessageEvent<SyncMessage>) => {
+      if (event.data?.type === "hello" && event.data.sender !== this.id) callback();
+    });
+  }
+
   onRemoteLanguage(callback: (lang: string) => void): void {
-    this.channel.addEventListener("message", (event: MessageEvent<StateMessage | LanguageMessage>) => {
+    this.channel.addEventListener("message", (event: MessageEvent<SyncMessage>) => {
       const data = event.data;
       if (data?.type === "lang" && typeof data.lang === "string" && data.sender !== this.id) callback(data.lang);
     });
   }
 
   onRemote(callback: (state: BangState) => void): void {
-    this.channel.addEventListener("message", (event: MessageEvent<StateMessage | LanguageMessage>) => {
+    this.channel.addEventListener("message", (event: MessageEvent<SyncMessage>) => {
       const data = event.data;
       if (data?.type === "state" && data.sender !== this.id && Number.isFinite(data.stop) && Number.isFinite(data.step)) callback({ stop: data.stop, step: data.step });
     });
@@ -141,11 +160,18 @@ export function renderPresenter(view: PresenterView): TemplateResult {
   </div>`;
 }
 
+/** The presenter's address for the deck at `href`, with the parameters in one order: the same address does not reload a window that already shows it. */
+export function presenterUrl(href: string, syncId: string | null): string {
+  const url = new URL(href);
+  const rest = [...url.searchParams].filter(([key]) => key !== "mode" && (key !== "sync" || syncId === null));
+  const own = syncId === null ? [["mode", "presenter"]] : [["mode", "presenter"], ["sync", syncId]];
+  url.search = new URLSearchParams([...own, ...rest]).toString();
+  // Opening an address with a fragment over the same page only moves within it; without one the browser loads the page again.
+  return syncId !== null && url.hash === "" ? `${url.href}#` : url.href;
+}
+
 export function openPresenter(syncId: string | null = null): Window | null {
   if (typeof BroadcastChannel === "undefined") return null;
-  const url = new URL(location.href);
-  url.searchParams.set("mode", "presenter");
-  if (syncId !== null) url.searchParams.set("sync", syncId);
   const name = syncId !== null ? `bang-presenter-${syncId}` : "bang-presenter";
-  return window.open(url.toString(), name, "popup,width=1100,height=720");
+  return window.open(presenterUrl(location.href, syncId), name, "popup,width=1100,height=720");
 }

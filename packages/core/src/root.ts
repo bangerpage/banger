@@ -39,6 +39,7 @@ import { canonicalLanguage, inLanguage, nextLanguage, parseLanguages, resolveLan
 import { newSyncId, openPresenter, PresenterSync, renderPresenter, syncIdOf } from "./presenter.js";
 import { parsePresenterStatus, type PresenterStatus } from "./presenter-status.js";
 import { collectReady, type ReadyReport } from "./ready.js";
+import type { BangCode } from "./content/code.js";
 import { readRoadmap, roadmapWarnings, type BangRoadmap } from "./content/roadmap.js";
 import { inRoadmapSkip, isRoadmapPart, isRoadmapStructure } from "./content/roadmap-parts.js";
 import {
@@ -523,6 +524,8 @@ export class BangRoot extends BangElement {
   private sync: PresenterSync | null = null;
   /** The sync group this window belongs to (`?sync=` in the address); null joins the shared group of every window on this page. */
   private syncId: string | null = null;
+  /** The presenter window this page opened, so a second `p` brings it forward instead of loading it again. */
+  private presenterWindow: Window | null = null;
   /** Whether the author wrote `inert` on a frame, read once: later reads would see the value this runtime wrote. */
   private authorInert = new WeakMap<Element, boolean>();
   private helpOpener: HTMLElement | null = null;
@@ -675,6 +678,7 @@ export class BangRoot extends BangElement {
       this.addEventListener("dragstart", this.onDragStart);
       if (typeof BroadcastChannel !== "undefined") {
         this.openSync(syncIdOf(location.search));
+        void this.followGroup();
       }
       document.fonts?.addEventListener("loadingdone", this.onFontsLoaded);
     }
@@ -855,7 +859,29 @@ export class BangRoot extends BangElement {
       void this.commit(clamp(remote, this.path), { animate: true, source: "remote", overview: false });
     });
     sync.onRemoteLanguage((lang) => this.setLanguage(lang, false));
+    sync.onHello(() => void this.answerHello(sync));
     this.sync = sync;
+  }
+
+  /**
+   * A window that joins a named group takes the position and language of the windows already in it, which may have moved
+   * while this one was loading. Windows without a sync id are not asked: they can be unrelated tabs at different places,
+   * and the answers would move every one of them.
+   */
+  private async followGroup(): Promise<void> {
+    const sync = this.sync;
+    if (!sync || this.syncId === null) return;
+    // A position that arrives before the first update has no path to land on.
+    await this.whenInitialized();
+    if (this.sync === sync) sync.sendHello();
+  }
+
+  private async answerHello(sync: PresenterSync): Promise<void> {
+    await this.whenInitialized();
+    if (this.sync !== sync || this.syncId === null) return;
+    // The language first: a language can change how many steps a stop has.
+    if (this.multilingual) sync.sendLanguage(this.currentLanguage);
+    sync.send(this.current);
   }
 
   private joinSync(id: string): void {
@@ -872,11 +898,17 @@ export class BangRoot extends BangElement {
   /** Embedded (banger.page's frame) the window name and address stay as they were: the host page keys its presenter request on them and picks the presenter page's address itself. */
   private openPresenterWindow(): void {
     const topLevel = window.top === window;
+    if (topLevel && this.presenterWindow && !this.presenterWindow.closed) {
+      this.presenterWindow.focus();
+      return;
+    }
     const id = topLevel ? (this.syncId ?? newSyncId()) : null;
-    if (!openPresenter(id)) {
+    const opened = openPresenter(id);
+    if (!opened) {
       this.showStatus("Presenter view could not be opened (popup blocked or unsupported).");
       return;
     }
+    if (topLevel) this.presenterWindow = opened;
     if (id !== null && id !== this.syncId) this.joinSync(id);
   }
 
@@ -961,6 +993,7 @@ export class BangRoot extends BangElement {
       if (key === this.themeKey) return;
       this.themeKey = key;
       this.applyFrameTones(themeColorTokens[theme === "dark" ? "dark" : "light"]);
+      this.redrawCharts();
       report(text === null ? [] : ['theme: <bang-theme> is ignored unless theme="custom"']);
       return;
     }
@@ -987,9 +1020,15 @@ export class BangRoot extends BangElement {
     for (const [name, value] of Object.entries(vars)) this.style.setProperty(name, value);
     this.themeVars = Object.keys(vars);
     this.applyFrameTones(resolved.colors);
+    this.redrawCharts();
     if (resolved.fontsRequest) ensureThemeFonts(resolved.fontsRequest);
     if (resolved.fontFiles.length > 0) ensureThemeFontFiles(resolved.fontFiles);
     report(warnings);
+  }
+
+  /** Charts write the theme's colors into their SVG, so they do not follow a CSS variable by themselves. */
+  private redrawCharts(): void {
+    for (const el of this.querySelectorAll("bang-chart")) (el as Partial<BangElement>).requestUpdate?.();
   }
 
   /** Translation mistakes are the same in every language, so only the first language's pass reports them. */
@@ -1048,7 +1087,7 @@ export class BangRoot extends BangElement {
     this.zeroDuration("--bang-duration-fast", this.mode === "export" || this.reducedMotion || authorNone);
     // Export and presenter capture must not catch the focus-spotlight fade (it uses the slow token) mid-way.
     this.zeroDuration("--bang-duration-slow", authorNone || this.mode !== "live");
-    // Turning the roadmap transitions off also cancels a move that is running, which a 0s duration would not.
+    // Turning the roadmap transitions off also cancels a move that is running, which a 0s duration would not. bang-chart reads the same value.
     if (authorNone || this.mode !== "live" || this.reducedMotion) this.style.setProperty("--bang-roadmap-transition", "none");
     else this.style.removeProperty("--bang-roadmap-transition");
   }
@@ -1678,6 +1717,7 @@ export class BangRoot extends BangElement {
       ...this.shortSteps,
       ...this.windowWarnings,
       ...roadmaps.flatMap((r) => r.layoutWarnings()),
+      ...[...this.querySelectorAll<BangCode>("bang-code")].flatMap((c) => c.layoutWarnings()),
     ]);
     for (const d of diagnostics) if (d.severity === "warning") warnings.add(d.message);
     return { ...report, warnings: [...warnings], diagnostics };

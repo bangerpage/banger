@@ -39,6 +39,17 @@ interface ChartDraw {
 
 const INTEGER = /^-?\d+$/;
 
+/** The theme values `chart-impl.ts` writes into the SVG; a change in any of them needs a new draw. */
+const THEME_VARS = [
+  "--bang-color-ink",
+  "--bang-color-ink-muted",
+  "--bang-color-paper",
+  "--bang-color-line",
+  "--bang-color-line-strong",
+  "--bang-color-signal-text",
+  "--bang-font-sans",
+];
+
 /**
  * A chart drawn from an ECharts option written as JSON in a `script` child. Text size and colors come from the
  * theme, so leave `fontSize` and `color` out of the option.
@@ -202,7 +213,7 @@ export class BangChart extends StepAware {
     return step === undefined ? total : Math.min(Math.max(this.frameStep - step + 1, 0), total);
   }
 
-  /** Whether the chart animates; false when exporting, when the viewer prefers reduced motion, and for the point drawing. */
+  /** Whether the chart animates; false when exporting, when motion is off (the viewer's system, the deck's `motion`, the `m` key, the presenter window), and for the point drawing. */
   get animationEnabled(): boolean {
     if (this.renderMode()) return false;
     return !this.env().exportMode && !this.env().reducedMotion;
@@ -220,8 +231,16 @@ export class BangChart extends StepAware {
   private env(): ChartEnv {
     return {
       exportMode: this.closest("bang-root")?.getAttribute("data-mode") === "export",
-      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      // bang-root sets this inherited value to none whenever it holds motion still.
+      reducedMotion:
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        getComputedStyle(this).getPropertyValue("--bang-roadmap-transition").trim() === "none",
     };
+  }
+
+  private themeKey(): string {
+    const style = getComputedStyle(this);
+    return THEME_VARS.map((name) => style.getPropertyValue(name).trim()).join("|");
   }
 
   connectedCallback(): void {
@@ -273,7 +292,7 @@ export class BangChart extends StepAware {
       warn: inLanguage(this),
     };
     if (!parsed) return { draw, key: "invalid" };
-    if (!extended) return { draw, key: `${visibleSeries}|${parsed.text}` };
+    if (!extended) return { draw, key: `${visibleSeries}|${this.themeKey()}|${parsed.text}` };
     const viewer = this.closest("bang-root")?.getAttribute("lang") ?? "";
     const key = JSON.stringify([
       mode?.kind,
@@ -286,6 +305,7 @@ export class BangChart extends StepAware {
       mode?.warning ?? null,
       visibleSeries,
       draw.warn,
+      this.themeKey(),
     ]);
     return { draw, key };
   }

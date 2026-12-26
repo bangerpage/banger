@@ -38,6 +38,8 @@ bang-root[data-bang-settling] bang-roadmap { --bang-roadmap-transition: none; }
 [data-bang-hidden], [data-bang-later] { opacity: 0 !important; pointer-events: none; }
 /* Not-yet-shown elements also leave the tab order, the accessibility tree and selection. visibility follows the opacity transition, so a hiding element stays operable until it has faded. Export keeps them visible: snap, check and PDF measure them. */
 bang-root:not([data-mode="export"]) :is([data-bang-hidden], [data-bang-later]) { visibility: hidden; }
+/* The same for the lines bang-code has not shown yet, which sit in its shadow DOM. */
+bang-root:not([data-mode="export"]) { --bang-later-visibility: hidden; }
 /* Set after the first mouse flick: a page-turner remote is driving the deck, and its drags would otherwise select text or drag images on every press. */
 html[data-bang-remote] { -webkit-user-select: none; user-select: none; }
 html[data-bang-remote] img { -webkit-user-drag: none; }

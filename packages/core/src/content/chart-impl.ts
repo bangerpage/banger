@@ -28,6 +28,7 @@ type Plain = Record<string, unknown>;
 
 export interface ChartEnv {
   exportMode: boolean;
+  /** Motion is off for the viewer: the system's setting, the deck's `motion`, the `m` key or the presenter window. */
   reducedMotion: boolean;
 }
 
@@ -95,7 +96,10 @@ export function resolveVar(el: Element, name: string): string {
   return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
-/** Merges the theme's text and line defaults under the author's option; the author's values win. */
+/**
+ * Merges the theme's text and line defaults under the author's option; the author's values win, except that nothing
+ * animates while motion is off.
+ */
 export function buildOption(option: Plain, env: ChartEnv, host: Element): Plain {
   const ink = resolveVar(host, "--bang-color-ink");
   const lineStrong = resolveVar(host, "--bang-color-line-strong");
@@ -104,7 +108,7 @@ export function buildOption(option: Plain, env: ChartEnv, host: Element): Plain 
   const merged: Plain = structuredClone(option);
 
   fillDefaults(merged, {
-    animation: !env.exportMode && !env.reducedMotion,
+    animation: true,
     color: [ink, resolveVar(host, "--bang-color-signal-text"), resolveVar(host, "--bang-color-ink-muted"), lineStrong],
     textStyle: { fontFamily: resolveVar(host, "--bang-font-sans"), ...text },
   });
@@ -127,6 +131,10 @@ export function buildOption(option: Plain, env: ChartEnv, host: Element): Plain 
     // The first bar series is filled with `ink`, so an `ink` label inside it would not show; ECharts picks a colour that does.
     const inside = series.type === "bar" && isInsideLabel(isPlain(series.label) ? series.label.position : undefined);
     fillDefaults(series, { label: inside ? { fontSize: CHART_FONT_SIZE } : text });
+  }
+  if (env.exportMode || env.reducedMotion) {
+    // A series or an axis with its own `animation` ignores the top-level one.
+    for (const part of [merged, ...asList(merged.series), ...asList(merged.xAxis), ...asList(merged.yAxis)]) part.animation = false;
   }
   return merged;
 }

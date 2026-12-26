@@ -82,7 +82,7 @@ export class BangCode extends StepAware {
       display: block;
       white-space: pre;
       min-height: 1.5em;
-      transition: opacity var(--bang-duration-fast, 200ms);
+      transition: opacity var(--bang-duration-fast, 200ms), visibility var(--bang-duration-fast, 200ms);
     }
     .line::before {
       content: attr(data-gutter);
@@ -91,8 +91,10 @@ export class BangCode extends StepAware {
     .line[data-state="faded"] {
       opacity: ${unsafeCSS(String(FADED_OPACITY))};
     }
+    /* The base style sets the variable to hidden except in export, where snap, check and PDF measure the lines. */
     .line[data-state="hidden"] {
       opacity: 0;
+      visibility: var(--bang-later-visibility, inherit);
     }
     .line[data-mark="add"] {
       background: color-mix(in srgb, var(--bang-color-signal-text) 12%, transparent);
@@ -133,6 +135,7 @@ export class BangCode extends StepAware {
   private lines: string[] = [];
   private lastKey: string | null = null;
   private observer: ResizeObserver | null = null;
+  private fitPrinted = false;
 
   private firstStep(): number | undefined {
     return this.hasAttribute("step") ? pickInt(this, "step", 1, 999, 0) || undefined : undefined;
@@ -196,10 +199,20 @@ export class BangCode extends StepAware {
     this.checkFit();
   }
 
+  /** Prints a cut line once. Only `layoutWarnings` reaches `ready()`: a width measured before the web font arrives is not final. */
   private checkFit(): void {
-    if (this.offsetWidth === 0) return;
+    if (this.fitPrinted) return;
+    for (const message of this.layoutWarnings()) {
+      this.fitPrinted = true;
+      console.warn(`[banger] ${message}`);
+    }
+  }
+
+  /** The line that is cut off on the layout as it is now, if any. */
+  layoutWarnings(): string[] {
+    if (this.offsetWidth === 0) return [];
     const box = this.renderRoot.querySelector<HTMLElement>(".code");
-    if (!box) return;
+    if (!box) return [];
     let widest = 0;
     let at = 0;
     box.querySelectorAll<HTMLElement>(".line").forEach((line, i) => {
@@ -209,12 +222,10 @@ export class BangCode extends StepAware {
       }
     });
     const over = widest - box.clientWidth;
-    if (over <= OVERFLOW_TOLERANCE_PX) return;
-    const selector = selectorOf(this);
-    warnOnce(
-      `code|fit|${selector}`,
-      `[banger] ${selector}: line ${at} is ${Math.round(over)}px wider than the box and is cut off; shorten the line or use a smaller size`,
-    );
+    if (over <= OVERFLOW_TOLERANCE_PX) return [];
+    return [
+      `${selectorOf(this)}: line ${at} is ${Math.round(over)}px wider than the box and is cut off; shorten the line or use a smaller size`,
+    ];
   }
 
   render() {
@@ -223,8 +234,8 @@ export class BangCode extends StepAware {
     const selector = selectorOf(this);
     const lang = this.getAttribute("lang");
     const languages = parseLanguages(this.closest("bang-root")?.getAttribute("languages") ?? null).languages;
-    if (langLooksLikeSyntax(lang, languages)) {
-      warnOnce(`code|lang|${selector}`, `[banger] ${selector}: lang is the page language; write syntax="${lang}"`);
+    if (lang !== null && langLooksLikeSyntax(lang, languages)) {
+      warnOnce(`code|lang|${selector}`, `[banger] ${selector}: lang is the page language; write syntax="${lang.toLowerCase()}"`);
     }
     const count = this.lines.length;
     const resolved = resolveCode({

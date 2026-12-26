@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelNameFor, newSyncId, syncIdOf } from "./presenter.js";
+import { channelNameFor, newSyncId, presenterUrl, syncIdOf } from "./presenter.js";
 
 describe("syncIdOf", () => {
   it("reads a well-formed id", () => {
@@ -28,6 +28,21 @@ describe("newSyncId", () => {
     expect(a).toMatch(/^[0-9a-f]{16}$/);
     expect(a).not.toBe(b);
     expect(syncIdOf(`?sync=${a}`)).toBe(a);
+  });
+});
+
+describe("presenterUrl", () => {
+  it("is the same address before and after the audience window has the sync id in its own", () => {
+    const first = presenterUrl("http://x.test/deck.html?lang=ja#stop=1&step=0", "abc");
+    expect(first).toBe("http://x.test/deck.html?mode=presenter&sync=abc&lang=ja#stop=1&step=0");
+    expect(presenterUrl("http://x.test/deck.html?lang=ja&sync=abc#stop=1&step=0", "abc")).toBe(first);
+    expect(presenterUrl("http://x.test/deck.html?sync=abc&lang=ja#stop=1&step=0", "abc")).toBe(first);
+  });
+  it("always has a fragment in a named group, so opening it again does not reload", () => {
+    expect(presenterUrl("http://x.test/deck.html", "abc")).toBe("http://x.test/deck.html?mode=presenter&sync=abc#");
+  });
+  it("adds only the mode without an id", () => {
+    expect(presenterUrl("http://x.test/deck.html?a=1", null)).toBe("http://x.test/deck.html?mode=presenter&a=1");
   });
 });
 

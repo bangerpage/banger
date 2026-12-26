@@ -19,7 +19,7 @@ afterAll(async () => {
 
 let counter = 0;
 async function open(body: string, opts: OpenOptions = {}) {
-  const name = `fullscan-small-${counter++}`;
+  const name = `edge-${counter++}`;
   server.virtual.set(
     name,
     `<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body>
