@@ -17,6 +17,7 @@
 - A `history.replaceState` that the browser refuses (Safari does after many calls in a short time) no longer stops the presenter window from following.
 - `bang-list` items that are not shown yet no longer flash when the deck opens.
 - `url(sprite.svg#abc)` in a `bang-free` is not reported as a colour code, a `bang-notes` without `lang` next to per-language ones is not reported as a missing translation, the `lang` warning of `bang-code` suggests a syntax name that works, and a screen reader reads the name of a roadmap band once.
+- `bang-roadmap`: a `bang-plan` or `bang-lane` replaced by an identical copy keeps its steps, a roadmap taken out of the page and put back follows its width again, and a screen reader no longer reads the name of a lane that is cut off entirely.
 
 ### CLI (`@bangerpage/cli`)
 

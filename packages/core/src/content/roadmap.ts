@@ -82,26 +82,29 @@ function localized(el: Element, name: string, language: string): string {
 }
 
 /** Everything the model is built from: the structure, the attributes other than the runtime's and the steps, and the language. */
-function signatureOf(roadmap: Element, language: string): string {
+function signatureOf(roadmap: Element, language: string): { key: string; els: Element[] } {
+  const els: Element[] = [];
   const parts: string[] = [language, roadmap.closest("bang-root")?.getAttribute("lang") ?? ""];
   const visit = (el: Element, depth: number) => {
+    els.push(el);
     parts.push(`${depth}<${el.localName}`);
     for (const attr of el.attributes) if (!attr.name.startsWith("data-")) parts.push(`${attr.name}=${attr.value}`);
     for (const child of el.children) visit(child, depth + 1);
   };
   visit(roadmap, 0);
-  return parts.join("\u0000");
+  return { key: parts.join("\u0000"), els };
 }
 
-const models = new WeakMap<Element, { key: string; model: RoadmapModel }>();
+const models = new WeakMap<Element, { key: string; els: Element[]; model: RoadmapModel }>();
 
 /** The lanes, plans and periods of a roadmap in `language`, with the mistakes found; cached until the structure, an attribute or the language changes. */
 export function readRoadmap(roadmap: BangRoadmap | Element, language: string): RoadmapModel {
-  const key = signatureOf(roadmap, language);
+  const { key, els } = signatureOf(roadmap, language);
   const cached = models.get(roadmap);
-  if (cached?.key === key) return cached.model;
+  // The model holds the elements to read step marks from, so an identical copy put in their place needs a new model.
+  if (cached?.key === key && els.every((el, i) => el === cached.els[i])) return cached.model;
   const model = buildModel(roadmap, language);
-  models.set(roadmap, { key, model });
+  models.set(roadmap, { key, els, model });
   return model;
 }
 
@@ -623,6 +626,8 @@ export class BangRoadmap extends BangElement {
   connectedCallback(): void {
     super.connectedCallback();
     document.fonts?.addEventListener("loadingdone", this.onFonts);
+    // Lit calls firstUpdated() once, but disconnectedCallback() stopped the observer.
+    if (this.hasUpdated) this.observeSize();
   }
 
   disconnectedCallback(): void {
@@ -816,7 +821,7 @@ export class BangRoadmap extends BangElement {
             };
       const detailVertical = (row: number) => fixed(R + row);
       const nameCls = `lane-name${laneMarks.hidden ? " hidden" : ""}${laneMarks.faded ? " faded" : ""}`;
-      return html`<li class="lane" style="--c:${color}" aria-hidden=${laneMarks.hidden ? "true" : nothing}>
+      return html`<li class="lane" style="--c:${color}">
         <div class=${nameCls}><span class="name-text">${lane.label}</span></div>
         <div class="track" data-bang-clip>
           <ul role="list" aria-label=${lane.label || nothing}>
@@ -862,6 +867,11 @@ export class BangRoadmap extends BangElement {
   }
 
   protected firstUpdated(): void {
+    this.observeSize();
+  }
+
+  private observeSize(): void {
+    if (this.resizes || !this.isConnected) return;
     const box = this.renderRoot.querySelector(".roadmap");
     if (box && typeof ResizeObserver !== "undefined") {
       this.resizes = new ResizeObserver(() => this.refit());
@@ -939,6 +949,9 @@ export class BangRoadmap extends BangElement {
     lanes.forEach((laneEl, i) => {
       const bottom = laneEl.offsetTop + laneEl.offsetHeight;
       if (cutLane < 0 && bottom > limit + 0.5) cutLane = i;
+      const below = laneEl.offsetTop + 2 + EDGE >= limit - 0.5;
+      if (below || laneEls[i]?.el.hasAttribute("data-bang-hidden")) laneEl.setAttribute("aria-hidden", "true");
+      else laneEl.removeAttribute("aria-hidden");
     });
     if (cutLane >= 0 && laneEls[cutLane]) {
       const over = Math.ceil(box.offsetHeight - limit);

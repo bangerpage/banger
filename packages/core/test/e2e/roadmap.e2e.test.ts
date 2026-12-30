@@ -929,5 +929,50 @@ describe("roadmap", () => {
     const cut = await page.locator("#c").ariaSnapshot();
     expect(cut).toContain("Three plan");
     expect(cut).not.toContain("Four plan");
+    expect(cut).toContain("Three");
+    expect(cut).not.toContain("Four");
+  });
+
+  it("reveals a plan that an identical copy replaced", async () => {
+    const body = `
+<bang-frame id="a" at="0,0"><bang-roadmap id="r" from="2027-01" to="2027-12"><bang-lane label="Product">
+  <bang-plan id="p" from="2027-01" to="2027-06" label="Base" data-step="1"></bang-plan>
+</bang-lane></bang-roadmap></bang-frame>
+<bang-path><bang-stop frame="a"></bang-stop></bang-path>`;
+    const { page } = await openHtml(deckHtml(body));
+    await ready(page);
+    const hidden = () => page.evaluate(() => document.getElementById("r")!.shadowRoot!.querySelector(".slot")!.classList.contains("hidden"));
+    expect(await hidden()).toBe(true);
+    await page.evaluate(() => {
+      const plan = document.getElementById("p")!;
+      plan.replaceWith(plan.cloneNode(true));
+    });
+    await go(page, 0, 1);
+    expect(await hidden()).toBe(false);
+    await go(page, 0, 0);
+    expect(await hidden()).toBe(true);
+  });
+
+  it("follows its width after it is taken out of the page and put back", async () => {
+    const body = `
+<bang-frame id="a" at="0,0"><bang-roadmap id="r" from="1" to="30"><bang-lane label="Product">
+  <bang-plan from="1" to="9" label="Base"></bang-plan>
+</bang-lane></bang-roadmap></bang-frame>
+<bang-path><bang-stop frame="a"></bang-stop></bang-path>`;
+    const { page } = await openHtml(deckHtml(body));
+    await ready(page);
+    const wide = await drawnTicks(page, "r", "bottom");
+    await page.evaluate(async () => {
+      const r = document.getElementById("r")!;
+      const parent = r.parentElement!;
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      r.remove();
+      await frame();
+      parent.append(r);
+      await frame();
+      r.style.flex = "none";
+      r.style.width = "500px";
+    });
+    await expect.poll(async () => (await drawnTicks(page, "r", "bottom")).length, { timeout: 3000 }).toBeLessThan(wide.length);
   });
 });
