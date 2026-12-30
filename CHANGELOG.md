@@ -31,6 +31,7 @@
 - `banger feedback send` also stops on a banger.page token in the draft. With `--via inbox`, a wrong `BANGER_HOST` is reported as such, and a timeout or an answer without an id says the message may have arrived and to run the same command again.
 - `banger theme init` and `theme apply` replace the file in one step, so a failure part way cannot leave the deck empty.
 - `banger init --help` and `banger skill --help` print the usage, a browser that is installed but cannot start says why instead of asking you to install one, and a network that cannot reach the npm registry no longer delays every command by the update check.
+
 ### Eval harness (@bangerpage/eval, not published)
 
 - A run no longer copies what a symbolic link made by the agent points at (the draft, the snap images) into the results, and transcripts also hide banger.page tokens, AWS keys and private key blocks. Closing the terminal or a SIGTERM stops the agent too, a failed setup marks that run invalid and goes on to the next one, and `Exit code 127` or `143` is no longer counted as a `check` that found problems.
